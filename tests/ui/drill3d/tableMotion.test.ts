@@ -9,6 +9,7 @@ import {
 import {
   ACTION_BUBBLE_CANVAS,
   formatSeatActionBubble,
+  HERO_ACTION_BUBBLE_CANVAS,
 } from '../../../src/ui/drill3d/scene/actionBubble';
 import { getSceneVisualKey, type SceneMotionState } from '../../../src/ui/drill3d/scene/motion';
 import {
@@ -1398,6 +1399,23 @@ describe('L1 fix1: chip conservation, closing call, monotonic progress, dealer d
     const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(mobileCam.quaternion);
     const projectY = (v: THREE.Vector3) => (-v.clone().project(mobileCam).y * 0.5 + 0.5) * mobileH;
 
+    /**
+     * Measured flat-cap ascent in texture px (`ctx.measureText('H').actualBoundingBoxAscent`,
+     * matching `'B'`, `'F'`, `'R'` and the full-label ink ascent of `'Bet'` / `'Bet 5'`)
+     * captured in headless Brave (HeadlessChrome/158) using the exact Hero draw font
+     * (`700 <fontSize>px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`)
+     * with `ctx.textBaseline = 'alphabetic'`.
+     */
+    const MEASURED_HERO_FLAT_CAP_PX: Readonly<Record<number, number>> = {
+      64: 45,
+      65: 46,
+    };
+    const measuredHeroFlatCapPx = MEASURED_HERO_FLAT_CAP_PX[HERO_ACTION_BUBBLE_CANVAS.fontSize];
+    expect(
+      measuredHeroFlatCapPx,
+      `No Brave-measured flat-cap height recorded for Hero fontSize ${HERO_ACTION_BUBBLE_CANVAS.fontSize}px`,
+    ).toBeDefined();
+
     for (const seatId of ALL_SEAT_IDS) {
       const layout = SEAT_LAYOUTS[seatId];
       const pos = layout.bubblePos;
@@ -1406,12 +1424,42 @@ describe('L1 fix1: chip conservation, closing call, monotonic progress, dealer d
       const topY = projectY(center.clone().addScaledVector(camUp, halfH));
       const botY = projectY(center.clone().addScaledVector(camUp, -halfH));
       const spriteCssPx = Math.abs(botY - topY);
-      const capHeightNormalPx =
-        spriteCssPx * ((ACTION_BUBBLE_CANVAS.fontSizeNormal * 0.72) / ACTION_BUBBLE_CANVAS.height);
-      const capHeightLongPx =
-        spriteCssPx * ((ACTION_BUBBLE_CANVAS.fontSizeLong * 0.72) / ACTION_BUBBLE_CANVAS.height);
-      expect(capHeightNormalPx).toBeGreaterThanOrEqual(9);
-      expect(capHeightLongPx).toBeGreaterThanOrEqual(9);
+      if (seatId === 'hero') {
+        const heroCapHeightPx =
+          spriteCssPx * (measuredHeroFlatCapPx! / HERO_ACTION_BUBBLE_CANVAS.height);
+        expect(heroCapHeightPx).toBeGreaterThanOrEqual(9);
+      } else {
+        const capHeightNormalPx =
+          spriteCssPx * ((ACTION_BUBBLE_CANVAS.fontSizeNormal * 0.72) / ACTION_BUBBLE_CANVAS.height);
+        const capHeightLongPx =
+          spriteCssPx * ((ACTION_BUBBLE_CANVAS.fontSizeLong * 0.72) / ACTION_BUBBLE_CANVAS.height);
+        expect(capHeightNormalPx).toBeGreaterThanOrEqual(9);
+        expect(capHeightLongPx).toBeGreaterThanOrEqual(9);
+      }
     }
+
+    // Small mobile 320x700 (306x306 canvas) live decision camera: Hero measured flat-cap height >= 9 CSS px
+    const smallW = 306;
+    const smallH = 306;
+    const smallCam = makeCamera('decision', smallW, smallH);
+    const smallCamUp = new THREE.Vector3(0, 1, 0).applyQuaternion(smallCam.quaternion);
+    const projectSmallY = (v: THREE.Vector3) => (-v.clone().project(smallCam).y * 0.5 + 0.5) * smallH;
+    const heroLayout = SEAT_LAYOUTS.hero;
+    const heroCenter = new THREE.Vector3(
+      heroLayout.bubblePos[0],
+      heroLayout.bubblePos[1],
+      heroLayout.bubblePos[2],
+    );
+    const heroHalfH = heroLayout.bubbleScale.y / 2;
+    const heroSpriteCssPx = Math.abs(
+      projectSmallY(heroCenter.clone().addScaledVector(smallCamUp, -heroHalfH)) -
+        projectSmallY(heroCenter.clone().addScaledVector(smallCamUp, heroHalfH)),
+    );
+    const heroCapAt320Px =
+      heroSpriteCssPx * (measuredHeroFlatCapPx! / HERO_ACTION_BUBBLE_CANVAS.height);
+    expect(
+      heroCapAt320Px,
+      `320x700 (306x306): Hero measured flat-cap height is ${heroCapAt320Px.toFixed(2)}px (need >= 9px)`,
+    ).toBeGreaterThanOrEqual(9);
   });
 });

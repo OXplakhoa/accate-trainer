@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { DENOMINATIONS, type ChipCounts } from '../../../engine';
 import type { PublicTableSeat, TableSeatId } from '../../sandbox/types';
 import type { LessonHighlight, SceneRival, SceneTableSnapshot } from '../contract';
-import { createActionBubbleTexture, formatSeatActionBubble } from './actionBubble';
+import {
+  createActionBubbleTexture,
+  formatSeatActionBubble,
+  HERO_ACTION_BUBBLE_CANVAS,
+} from './actionBubble';
 import {
   buildChipStacks,
   CHIP_DENOMS,
@@ -73,7 +77,26 @@ const CALL_POS = { x: 0.6, z: 0.56 } as const;
 const FALLBACK_DEAL_ORIGIN: readonly [number, number, number] = [0.0, 0.06, -0.72];
 
 export const ACTION_BUBBLE_SCALE = { x: 1.28, y: 0.37 } as const;
-export const HERO_ACTION_BUBBLE_SCALE = { x: 0.766, y: 0.325 } as const;
+const HERO_ACTION_BUBBLE_SCALE_Y = 0.246;
+export const HERO_ACTION_BUBBLE_SCALE = {
+  x:
+    HERO_ACTION_BUBBLE_SCALE_Y *
+    (HERO_ACTION_BUBBLE_CANVAS.maxWidth / HERO_ACTION_BUBBLE_CANVAS.height),
+  y: HERO_ACTION_BUBBLE_SCALE_Y,
+} as const;
+
+export function computeHeroBubbleScale(
+  canvasWidth: number,
+  canvasHeight: number,
+): { readonly x: number; readonly y: number } {
+  if (canvasWidth > 0 && canvasHeight > 0) {
+    return {
+      x: HERO_ACTION_BUBBLE_SCALE_Y * (canvasWidth / canvasHeight),
+      y: HERO_ACTION_BUBBLE_SCALE_Y,
+    };
+  }
+  return HERO_ACTION_BUBBLE_SCALE;
+}
 
 const HERO_CARD_OFFSETS: readonly { readonly x: number; readonly z: number; readonly rotY: number }[] = [
   { x: -0.175, z: 0.96, rotY: 0.065 },
@@ -150,7 +173,7 @@ export const SEAT_LAYOUTS: Readonly<Record<TableSeatId, SeatLayout>> = {
     betPos: [0.38, 0.56],
     actorRingPos: [0.0, 0.92],
     actorRingScale: [1.62, 0.92],
-    bubblePos: [1.34, 0.06, 0.74],
+    bubblePos: [1.32, 0.04, 0.78],
     bubbleScale: HERO_ACTION_BUBBLE_SCALE,
   },
 };
@@ -719,6 +742,21 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     seatBubbleKeys[seatId] = '';
   };
 
+  const resolveBubbleScale = (
+    seatId: TableSeatId,
+    texture: THREE.Texture,
+    fallback: { readonly x: number; readonly y: number },
+  ): { readonly x: number; readonly y: number } => {
+    if (seatId !== 'hero') {
+      return fallback;
+    }
+    const image = texture.image as { readonly width?: number; readonly height?: number } | undefined;
+    if (image && typeof image.width === 'number' && typeof image.height === 'number') {
+      return computeHeroBubbleScale(image.width, image.height);
+    }
+    return fallback;
+  };
+
   const updateSeatBubble = (seatId: TableSeatId, seat: PublicTableSeat | undefined, showLive: boolean) => {
     const spec = showLive && seat ? formatSeatActionBubble(seat) : null;
     if (!spec) {
@@ -728,11 +766,13 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
     const nextKey = `${spec.tone}:${spec.label}`;
     const textureOptions = seatId === 'hero' ? { compact: true } : undefined;
+    const layout = SEAT_LAYOUTS[seatId];
     let sprite = seatBubbles[seatId];
     if (!sprite) {
-      const layout = SEAT_LAYOUTS[seatId];
+      const texture = createActionBubbleTexture(spec, textureOptions);
+      const scale = resolveBubbleScale(seatId, texture, layout.bubbleScale);
       const bubbleMat = new THREE.SpriteMaterial({
-        map: createActionBubbleTexture(spec, textureOptions),
+        map: texture,
         transparent: true,
         depthTest: false,
         depthWrite: false,
@@ -740,7 +780,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
       sprite = new THREE.Sprite(bubbleMat);
       sprite.name = `SeatBubble-${seatId}`;
       sprite.position.set(layout.bubblePos[0], layout.bubblePos[1], layout.bubblePos[2]);
-      sprite.scale.set(layout.bubbleScale.x, layout.bubbleScale.y, 1);
+      sprite.scale.set(scale.x, scale.y, 1);
       liveSeatsRoot.add(sprite);
       seatBubbles[seatId] = sprite;
       seatBubbleKeys[seatId] = nextKey;
@@ -750,8 +790,11 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     if (seatBubbleKeys[seatId] !== nextKey) {
       const mat = sprite.material;
       const prevMap = mat.map;
-      mat.map = createActionBubbleTexture(spec, textureOptions);
+      const nextTexture = createActionBubbleTexture(spec, textureOptions);
+      const scale = resolveBubbleScale(seatId, nextTexture, layout.bubbleScale);
+      mat.map = nextTexture;
       mat.needsUpdate = true;
+      sprite.scale.set(scale.x, scale.y, 1);
       prevMap?.dispose();
       seatBubbleKeys[seatId] = nextKey;
     }
