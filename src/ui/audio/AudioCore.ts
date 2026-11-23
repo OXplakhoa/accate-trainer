@@ -1,5 +1,6 @@
 import { createRng, type Rng } from '../../engine';
 import type { AudioSettings } from '../sandbox/types';
+import { generateImpulseResponse, generateNoise, softClipCurve } from './buffers';
 import { LoungePad } from './LoungePad';
 
 const CHANNELS = ['music', 'chips', 'cards', 'timer', 'ui'] as const;
@@ -10,8 +11,20 @@ const MAX_PENDING_CUES = 8;
 const VOLUME_SCALE = 0.22;
 const SILENCE = 0.0001;
 
+/** One resonance of a noise-excited resonator: a high-Q band-pass with its own decay. */
+export interface ModalMode {
+  readonly frequency: number;
+  readonly q: number;
+  /** Rough output level relative to the layer volume (band-width compensated). */
+  readonly gain: number;
+  /** Seconds for this resonance to die away. */
+  readonly decay: number;
+}
+
 export interface SoundLayer {
   readonly wave: 'noise' | 'sine' | 'triangle';
+  /** Noise layers only: modal synthesis, one voice for all resonances. */
+  readonly modes?: readonly ModalMode[];
   readonly frequency: number;
   readonly endFrequency?: number;
   readonly filter?: BiquadFilterType;
@@ -25,7 +38,17 @@ export interface SoundLayer {
   readonly pan?: number;
 }
 
+const REVERB_SEND: Record<AudioChannel, number> = {
+  music: 0.3,
+  chips: 0.2,
+  cards: 0.17,
+  timer: 0,
+  ui: 0.12,
+};
+const REVERB_RETURN = 0.55;
+
 interface Voice {
+  readonly end: number;
   readonly channel: AudioChannel;
   readonly source: AudioScheduledSourceNode;
   readonly nodes: readonly AudioNode[];
@@ -47,12 +70,16 @@ export const DRILL_AUDIO_SETTINGS: AudioSettings = Object.freeze({
 
 /** Owns the Web Audio graph and the lifetime of every scheduled source. */
 export class AudioCore {
-  private context: AudioContext | null = null;
+  private context: BaseAudioContext | null = null;
+  private offline = false;
+  private masterLevel = 1;
+  private fixedStart: number | null = null;
   private master: GainNode | null = null;
   private readonly buses = new Map<AudioChannel, GainNode>();
   private readonly graph: AudioNode[] = [];
   private readonly voices = new Set<Voice>();
   private noiseBuffer: AudioBuffer | null = null;
+  private readonly irRng: Rng;
   private pending: Cue[] = [];
   private resumePending: { fromGesture: boolean } | null = null;
   private suspending = false;
@@ -67,6 +94,25 @@ export class AudioCore {
     rng: Rng = createRng('accate-audio'),
   ) {
     this.noiseRng = rng.fork('noise');
+    this.irRng = rng.fork('impulse');
+  }
+
+  /**
+   * Drive this graph from an existing (usually offline) context, for rendering demos.
+   * The context is treated as running; sound start times come from `startSoundsAt`.
+   */
+  attach(context: BaseAudioContext, masterLevel = 1): void {
+    this.dispose();
+    this.masterLevel = masterLevel;
+    this.context = context;
+    this.offline = true;
+    this.buildGraph(context);
+    this.syncSettings();
+  }
+
+  /** Offline rendering: schedule every following sound at this absolute time. `null` resets. */
+  startSoundsAt(time: number | null): void {
+    this.fixedStart = time;
   }
 
   isUnlocked(): boolean {
@@ -110,8 +156,8 @@ export class AudioCore {
     const context = this.context;
     if (!context || this.suspending || !this.canPlay(channel) || layers.length === 0) return;
     const cue = { channel, layers, pan };
-    if (context.state === 'running') {
-      this.schedule(cue, context.currentTime + 0.008);
+    if (this.offline || context.state === 'running') {
+      this.schedule(cue, this.fixedStart ?? context.currentTime + 0.008);
     } else if (this.resumePending?.fromGesture && this.pending.length < MAX_PENDING_CUES) {
       this.pending.push(cue);
     }
@@ -130,33 +176,83 @@ export class AudioCore {
     this.buses.clear();
     this.master = null;
     this.noiseBuffer = null;
+    this.fixedStart = null;
 
     const context = this.context;
     this.context = null;
-    if (context) {
-      context.onstatechange = null;
-      if (context.state !== 'closed') void context.close().catch(() => {});
+    if (context && !this.offline) {
+      const live = context as AudioContext;
+      live.onstatechange = null;
+      if (live.state !== 'closed') void live.close().catch(() => {});
     }
+    this.offline = false;
+    this.masterLevel = 1;
   }
 
-  private buildGraph(context: AudioContext): void {
+  private buildGraph(context: BaseAudioContext): void {
     const master = context.createGain();
     this.graph.push(master);
     this.master = master;
+    // Gentle glue compressor, then a fast limiter, then a soft clip as the last guard.
+    const glue = context.createDynamicsCompressor();
+    this.graph.push(glue);
+    glue.threshold.value = -20;
+    glue.knee.value = 16;
+    glue.ratio.value = 3;
+    glue.attack.value = 0.006;
+    glue.release.value = 0.2;
     const limiter = context.createDynamicsCompressor();
     this.graph.push(limiter);
-    limiter.threshold.value = -14;
-    limiter.knee.value = 14;
-    limiter.ratio.value = 5;
-    limiter.attack.value = 0.004;
-    limiter.release.value = 0.14;
+    limiter.threshold.value = -6;
+    limiter.knee.value = 2;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.09;
+    glue.connect(limiter);
     limiter.connect(master);
-    master.connect(context.destination);
+    if (typeof context.createWaveShaper === 'function') {
+      const shaper = context.createWaveShaper();
+      this.graph.push(shaper);
+      shaper.curve = softClipCurve();
+      shaper.oversample = '2x';
+      master.connect(shaper);
+      shaper.connect(context.destination);
+    } else {
+      master.connect(context.destination);
+    }
+
     for (const channel of CHANNELS) {
       const bus = context.createGain();
       this.graph.push(bus);
       this.buses.set(channel, bus);
-      bus.connect(limiter);
+      bus.connect(glue);
+    }
+
+    let reverbIn: GainNode | null = null;
+    if (typeof context.createConvolver === 'function') {
+      reverbIn = context.createGain();
+      const convolver = context.createConvolver();
+      const reverbOut = context.createGain();
+      this.graph.push(reverbIn, convolver, reverbOut);
+      const [left, right] = generateImpulseResponse(this.irRng, context.sampleRate);
+      const impulse = context.createBuffer(2, left.length, context.sampleRate);
+      impulse.getChannelData(0).set(left);
+      impulse.getChannelData(1).set(right);
+      convolver.buffer = impulse;
+      reverbOut.gain.value = REVERB_RETURN;
+      reverbIn.connect(convolver);
+      convolver.connect(reverbOut);
+      reverbOut.connect(glue);
+    }
+    if (reverbIn) {
+      for (const channel of CHANNELS) {
+        if (REVERB_SEND[channel] <= 0) continue;
+        const send = context.createGain();
+        this.graph.push(send);
+        send.gain.value = REVERB_SEND[channel];
+        this.buses.get(channel)!.connect(send);
+        send.connect(reverbIn);
+      }
     }
   }
 
@@ -177,7 +273,7 @@ export class AudioCore {
 
   private readonly syncSettings = (): void => {
     if (!this.master) return;
-    this.master.gain.value = this.isAudible() ? 1 : 0;
+    this.master.gain.value = this.isAudible() ? this.masterLevel : 0;
     for (const [channel, bus] of this.buses) bus.gain.value = this.volume(channel);
     this.pending = this.pending.filter(({ channel }) => this.canPlay(channel));
     for (const voice of this.voices) {
@@ -188,8 +284,13 @@ export class AudioCore {
 
   private readonly syncMusic = (): void => {
     const context = this.context;
-    if (context?.state === 'running' && !this.suspending && this.canPlay('music')) {
-      this.pad.start(context);
+    if (
+      context?.state === 'running' &&
+      !this.offline &&
+      !this.suspending &&
+      this.canPlay('music')
+    ) {
+      this.pad.start(context as AudioContext);
     } else {
       this.pad.stop();
       for (const voice of this.voices) {
@@ -211,11 +312,11 @@ export class AudioCore {
     }
   };
 
-  private async suspendContext(context: AudioContext): Promise<void> {
+  private async suspendContext(context: BaseAudioContext): Promise<void> {
     if (this.suspending) return;
     this.suspending = true;
     try {
-      await context.suspend();
+      await (context as AudioContext).suspend();
     } catch {
       // Visibility still gates playback if the browser could not suspend the context.
     }
@@ -225,7 +326,7 @@ export class AudioCore {
     this.syncMusic();
   }
 
-  private async resumeContext(context: AudioContext, fromGesture: boolean): Promise<void> {
+  private async resumeContext(context: BaseAudioContext, fromGesture: boolean): Promise<void> {
     if (this.suspending || context.state === 'running' || context.state === 'closed') return;
     if (this.resumePending && (!fromGesture || this.resumePending.fromGesture)) return;
 
@@ -233,7 +334,7 @@ export class AudioCore {
     this.resumePending = attempt;
     let resumed = false;
     try {
-      await context.resume();
+      await (context as AudioContext).resume();
       resumed = true;
     } catch {
       // A later gesture may retry if the browser blocks the visibility resume.
@@ -251,17 +352,26 @@ export class AudioCore {
   private schedule(cue: Cue, at: number): void {
     const context = this.context;
     const bus = this.buses.get(cue.channel);
-    if (!context || context.state !== 'running' || !bus || !this.canPlay(cue.channel)) return;
+    if (!context || (!this.offline && context.state !== 'running')) return;
+    if (!bus || !this.canPlay(cue.channel)) return;
     // Keep a few slots for the clock and brief UI cues when chip piles overlap.
     const limit = cue.channel === 'chips' ? MAX_AUDIO_VOICES - 8 : MAX_AUDIO_VOICES;
     for (const layer of cue.layers) {
-      if (this.voices.size >= limit) break;
+      if (this.voiceCount(at + (layer.delay ?? 0)) >= limit) break;
       this.startLayer(context, bus, cue, layer, at + (layer.delay ?? 0));
     }
   }
 
+  /** Offline renders schedule everything up front, so count only voices still sounding at that time. */
+  private voiceCount(at: number): number {
+    if (!this.offline) return this.voices.size;
+    let count = 0;
+    for (const voice of this.voices) if (voice.end > at) count++;
+    return count;
+  }
+
   private startLayer(
-    context: AudioContext,
+    context: BaseAudioContext,
     bus: GainNode,
     cue: Cue,
     layer: SoundLayer,
@@ -273,7 +383,8 @@ export class AudioCore {
       const end = at + layer.duration;
       const source = this.createSource(context, layer, nodes, at, end);
       let output: AudioNode = source;
-      if (layer.filter) {
+      const modal = layer.wave === 'noise' && layer.modes !== undefined && layer.modes.length > 0;
+      if (!modal && layer.filter) {
         const filter = context.createBiquadFilter();
         nodes.push(filter);
         filter.type = layer.filter;
@@ -293,7 +404,25 @@ export class AudioCore {
         envelope.gain.setValueAtTime(layer.volume, end - layer.release);
       }
       envelope.gain.exponentialRampToValueAtTime(SILENCE, end);
-      output.connect(envelope);
+      if (modal) {
+        for (const mode of layer.modes!) {
+          const resonator = context.createBiquadFilter();
+          const level = context.createGain();
+          nodes.push(resonator, level);
+          resonator.type = 'bandpass';
+          resonator.frequency.setValueAtTime(mode.frequency, at);
+          resonator.Q.value = mode.q;
+          // A narrow band passes little noise: lift it back to a usable level.
+          const lift = Math.sqrt(11025 / Math.max(1, mode.frequency / mode.q));
+          level.gain.setValueAtTime(mode.gain * lift, at);
+          level.gain.exponentialRampToValueAtTime(SILENCE, at + mode.decay);
+          source.connect(resonator);
+          resonator.connect(level);
+          level.connect(envelope);
+        }
+      } else {
+        output.connect(envelope);
+      }
       output = envelope;
 
       const panner = this.createPanner(context, layer.pan ?? cue.pan);
@@ -304,7 +433,7 @@ export class AudioCore {
       }
       output.connect(bus);
 
-      const playing: Voice = { channel: cue.channel, source, nodes };
+      const playing: Voice = { end, channel: cue.channel, source, nodes };
       voice = playing;
       this.voices.add(playing);
       source.onended = () => this.release(playing, false);
@@ -321,7 +450,7 @@ export class AudioCore {
   }
 
   private createSource(
-    context: AudioContext,
+    context: BaseAudioContext,
     layer: SoundLayer,
     nodes: AudioNode[],
     at: number,
@@ -344,14 +473,13 @@ export class AudioCore {
     return oscillator;
   }
 
-  private buildNoise(context: AudioContext): AudioBuffer {
+  private buildNoise(context: BaseAudioContext): AudioBuffer {
     const buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = this.noiseRng.next() * 2 - 1;
+    buffer.getChannelData(0).set(generateNoise(this.noiseRng, context.sampleRate));
     return buffer;
   }
 
-  private createPanner(context: AudioContext, pan: number): StereoPannerNode | null {
+  private createPanner(context: BaseAudioContext, pan: number): StereoPannerNode | null {
     if (typeof context.createStereoPanner !== 'function') return null;
     try {
       const panner = context.createStereoPanner();

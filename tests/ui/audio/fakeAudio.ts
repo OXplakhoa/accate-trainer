@@ -37,6 +37,11 @@ export function audioEnvironment(options: { state?: string; stereo?: boolean } =
   const gains: Array<ReturnType<typeof audioNode> & { gain: ReturnType<typeof parameter> }> = [];
   const filters: Array<ReturnType<typeof makeFilter>> = [];
   const panners: Array<ReturnType<typeof audioNode> & { pan: ReturnType<typeof parameter> }> = [];
+  const shapers: Array<
+    ReturnType<typeof audioNode> & { curve: Float32Array | null; oversample: string }
+  > = [];
+  const convolvers: Array<ReturnType<typeof audioNode> & { buffer: unknown; normalize: boolean }> =
+    [];
   const voices: ReturnType<typeof scheduledSource>[] = [];
   const oscillators: typeof voices = [];
   const bufferSources: typeof voices = [];
@@ -94,9 +99,13 @@ export function audioEnvironment(options: { state?: string; stereo?: boolean } =
         ratio: parameter(),
       }),
     ),
-    createBuffer: vi.fn((_channels: number, length: number) => {
-      const samples = new Float32Array(length);
-      return { getChannelData: () => samples };
+    createWaveShaper: () =>
+      record({ ...audioNode(), curve: null as Float32Array | null, oversample: 'none' }, shapers),
+    createConvolver: () =>
+      record({ ...audioNode(), buffer: null as unknown, normalize: true }, convolvers),
+    createBuffer: vi.fn((channels: number, length: number) => {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { getChannelData: (channel: number) => data[channel]!, channels: data };
     }),
     resume: vi.fn<() => Promise<void>>(),
     suspend: vi.fn<() => Promise<void>>(),
@@ -157,6 +166,8 @@ export function audioEnvironment(options: { state?: string; stereo?: boolean } =
     gains,
     filters,
     panners,
+    shapers,
+    convolvers,
     doc,
     listeners,
     AudioContextMock,

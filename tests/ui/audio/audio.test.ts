@@ -63,13 +63,22 @@ describe('shared audio graph', () => {
     expect(audio.unlockFromUserGesture()).toBe(false);
     vi.stubGlobal('window', { webkitAudioContext: env.AudioContextMock });
     expect(audio.unlockFromUserGesture()).toBe(true);
-    const compressor = env.context.createDynamicsCompressor.mock.results[0]!.value;
-    expect(compressor.connect).toHaveBeenCalledWith(env.gains[0]);
-    expect(compressor.ratio.value).toBeGreaterThan(1);
-    expect(env.gains[0]!.connect).toHaveBeenCalledWith(env.context.destination);
-    expect(
-      env.gains.slice(1).every(({ connect }) => connect.mock.calls[0]?.[0] === compressor),
-    ).toBe(true);
+    const [glue, limiter] = env.context.createDynamicsCompressor.mock.results.map(
+      ({ value }) => value,
+    );
+    expect(glue.connect).toHaveBeenCalledWith(limiter);
+    expect(limiter.connect).toHaveBeenCalledWith(env.gains[0]);
+    expect(glue.ratio.value).toBeGreaterThan(1);
+    expect(limiter.ratio.value).toBeGreaterThan(glue.ratio.value);
+    expect(env.gains[0]!.connect).toHaveBeenCalledWith(env.shapers[0]);
+    expect(env.shapers[0]!.connect).toHaveBeenCalledWith(env.context.destination);
+    expect(Math.max(...env.shapers[0]!.curve!)).toBeLessThanOrEqual(0.9);
+    expect(env.gains.slice(1, 6).every(({ connect }) => connect.mock.calls[0]?.[0] === glue)).toBe(
+      true,
+    );
+    // Reverb: a generated impulse response, built once, sits between the sends and the glue.
+    expect(env.convolvers).toHaveLength(1);
+    expect(env.convolvers[0]!.buffer).not.toBeNull();
 
     sounds.playChip(50);
     audio.dispose();
@@ -94,19 +103,19 @@ describe('shared audio graph', () => {
       ui!.value,
     ]).toEqual([1, 0, 0.165, 0.132, 0.11, 0.165]);
     sounds.playCardDeal(3);
-    expect(env.liveVoices()).toHaveLength(6);
+    expect(env.liveVoices()).toHaveLength(9);
     expect(env.panners[0]!.connect).toHaveBeenCalledWith(env.gains[3]);
     audio.updateSettings({ ...settings, muted: true });
     expect(master!.value).toBe(0);
     expect(env.liveVoices()).toHaveLength(0);
     expect(env.voices.every((voice) => voice.stop.mock.lastCall?.length === 0)).toBe(true);
     sounds.playChip(5);
-    expect(env.voices).toHaveLength(6);
+    expect(env.voices).toHaveLength(9);
 
     audio.updateSettings({ ...settings, cards: 0 });
     expect(cards!.value).toBe(0);
     sounds.playCardDeal();
-    expect(env.voices).toHaveLength(6);
+    expect(env.voices).toHaveLength(9);
     sounds.playCheck();
     sounds.playTimerTick(true);
     expect(env.liveVoices()).toHaveLength(5);
@@ -116,16 +125,16 @@ describe('shared audio graph', () => {
     expect(env.context.state).toBe('suspended');
     expect(env.liveVoices()).toHaveLength(0);
     sounds.playChip(100);
-    expect(env.voices).toHaveLength(11);
+    expect(env.voices).toHaveLength(14);
     await Promise.resolve();
     env.setHidden(false);
     expect(env.context.resume).toHaveBeenCalledOnce();
     expect(env.context.state).toBe('running');
     await Promise.resolve();
-    expect(env.voices).toHaveLength(11);
+    expect(env.voices).toHaveLength(14);
     sounds.playChip(100);
     expect(master!.value).toBe(1);
-    expect(env.liveVoices()).toHaveLength(4);
+    expect(env.liveVoices()).toHaveLength(2);
     audio.dispose();
   });
 
@@ -135,7 +144,7 @@ describe('shared audio graph', () => {
     const sounds = new TableSounds(audio, seed);
     audio.unlockFromUserGesture();
     sounds.playChip(5);
-    expect(env.liveVoices()).toHaveLength(4);
+    expect(env.liveVoices()).toHaveLength(2);
 
     audio.updateSettings({ ...settings, chips: NaN, cards: Infinity, timer: -Infinity });
     expect(env.gains.slice(2, 6).map(({ gain }) => gain.value)).toEqual([0, 0, 0, 0]);
@@ -144,7 +153,7 @@ describe('shared audio graph', () => {
     sounds.playCardDeal();
     sounds.playTimerTick(true);
     sounds.playOutOfTurn();
-    expect(env.voices).toHaveLength(4);
+    expect(env.voices).toHaveLength(2);
     audio.dispose();
   });
 
@@ -235,8 +244,9 @@ describe('shared audio graph', () => {
     sounds.playChip(5);
     sounds.playCardDeal(2);
     expect(env.panners).toHaveLength(0);
-    expect(env.context.createBuffer).toHaveBeenCalledTimes(1);
-    expect(env.bufferSources).toHaveLength(5);
+    // One mono noise buffer plus one stereo impulse response, each built once.
+    expect(env.context.createBuffer).toHaveBeenCalledTimes(2);
+    expect(env.bufferSources).toHaveLength(7);
     expect(env.bufferSources.every(({ buffer }) => buffer === env.bufferSources[0]!.buffer)).toBe(
       true,
     );
@@ -293,24 +303,38 @@ describe('shared audio graph', () => {
 });
 
 describe('table sound recipes', () => {
-  it('varies noise brightness, resonances and decay by denomination', () => {
+  it('gives each denomination its own partials, brightness, weight and decay', () => {
     const env = audioEnvironment();
     const audio = new AudioCore(settings, seed);
     const sounds = new TableSounds(audio, seed);
     audio.unlockFromUserGesture();
     for (const denomination of [5, 10, 50, 100] as const) sounds.playChip(denomination);
-    expect(env.filters.map((filter) => filter.frequency.setValueAtTime.mock.calls[0]![0])).toEqual([
-      4800, 3900, 2950, 2250,
-    ]);
-    const fundamentals = env.oscillators.filter((_, i) => i % 3 === 0);
-    expect(fundamentals.map((osc) => osc.frequency.setValueAtTime.mock.calls[0]![0])).toEqual([
-      1950, 1580, 1110, 790,
-    ]);
-    const lengths = fundamentals.map(
+    // Each chip: one modal voice (brightness + 4 inharmonic partials) and one body thud.
+    const modes = [0, 1, 2, 3].map((chip) =>
+      env.filters
+        .slice(chip * 5, chip * 5 + 5)
+        .map((filter) => filter.frequency.setValueAtTime.mock.calls[0]![0]),
+    );
+    expect(modes.every((set) => set.slice(1).every((f, i, a) => i === 0 || f > a[i - 1]!))).toBe(
+      true,
+    );
+    expect(new Set(modes.map((set) => set.join())).size).toBe(4);
+    const brightness = modes.map((set) => set[0]!);
+    const firstPartial = modes.map((set) => set[1]!);
+    expect(brightness).toEqual([...brightness].sort((a, b) => b - a));
+    expect(firstPartial).toEqual([...firstPartial].sort((a, b) => b - a));
+    const thuds = env.oscillators.map((osc) => osc.frequency.setValueAtTime.mock.calls[0]![0]);
+    expect(thuds).toEqual([...thuds].sort((a, b) => b - a));
+    expect(new Set(thuds).size).toBe(4);
+    const lengths = env.oscillators.map(
       (osc) => osc.stop.mock.calls[0]![0]! - osc.start.mock.calls[0]![0]!,
     );
     expect(lengths).toEqual([...lengths].sort((a, b) => a - b));
     expect(new Set(lengths).size).toBe(4);
+    const decays = env.gains
+      .filter((gain) => gain.gain.exponentialRampToValueAtTime.mock.calls.length > 0)
+      .map((gain) => gain.gain.exponentialRampToValueAtTime.mock.calls[0]![1]);
+    expect(decays.length).toBeGreaterThan(8);
     audio.dispose();
   });
 
@@ -328,12 +352,12 @@ describe('table sound recipes', () => {
     const small = startTimes().slice(1);
     expect(small).toHaveLength(4);
     expect(duration(small)).toBeGreaterThan(0.09);
-    expect(
-      env.filters
-        .slice(1)
+    const brightnessOf = (filters: typeof env.filters) =>
+      filters
+        .filter((_, i) => i % 5 === 0)
         .map((filter) => filter.frequency.setValueAtTime.mock.calls[0]![0])
-        .sort(),
-    ).toEqual([3900, 3900, 3900, 4800]);
+        .sort((a, b) => a - b);
+    expect(brightnessOf(env.filters.slice(5))).toEqual([4500, 4500, 4500, 5600]);
 
     env.advanceTo(2);
     sounds.playChips({ ...empty, 10: 14 });
@@ -345,11 +369,7 @@ describe('table sound recipes', () => {
     expect(large).toHaveLength(12);
     expect(duration(large)).toBeGreaterThan(duration(medium));
     expect(duration(medium)).toBeGreaterThan(duration(small));
-    expect(
-      new Set(
-        env.filters.slice(-12).map((filter) => filter.frequency.setValueAtTime.mock.calls[0]![0]),
-      ).size,
-    ).toBe(4);
+    expect(new Set(brightnessOf(env.filters.slice(-60))).size).toBe(4);
     for (let i = 0; i < 6; i++) sounds.playPotPush([{ chips: { ...empty, 5: 100 }, pan: 0 }]);
     expect(env.liveVoices().length).toBeLessThanOrEqual(MAX_AUDIO_VOICES);
     sounds.playTimerTick(true);
@@ -362,7 +382,7 @@ describe('table sound recipes', () => {
     const audio = new AudioCore(settings, seed);
     const sounds = new TableSounds(audio, seed);
     audio.unlockFromUserGesture();
-    for (let i = 0; i < 20; i++) sounds.playChip(5);
+    for (let i = 0; i < 40; i++) sounds.playChip(5);
     expect(env.liveVoices()).toHaveLength(MAX_AUDIO_VOICES - 8);
 
     sounds.playTimerTick(true);
@@ -388,16 +408,26 @@ describe('shared audio adapters', () => {
 
     const check = action({ type: 'check' });
     expect(audio.playTimelineEventOnce('check', check)).toBe(true);
-    expect(frequencies()).toEqual([191, 168]);
+    // Two knuckle taps: two body thuds and two resonant wood taps.
+    expect(frequencies()).toHaveLength(2);
     expect(env.bufferSources).toHaveLength(2);
+    const [first, second] = env.bufferSources.map((s) => s.start.mock.calls[0]![0]!);
+    expect(second! - first!).toBeGreaterThan(0.09);
     expect(new Set(env.panners.map(({ pan }) => pan.value))).toEqual(new Set([-0.7]));
     expect(audio.playTimelineEventOnce('check', check)).toBe(false);
     expect(env.voices).toHaveLength(4);
 
     audio.playTimelineEventOnce('bet', action({ type: 'bet', amount: 100, chips: shipment }));
-    expect(frequencies().slice(2)).toEqual([790, 1270, 2110]);
+    // One 100-chip: its own body thud.
+    expect(frequencies().slice(2)).toEqual([270]);
+    const beforeAllIn = env.oscillators.length;
     audio.playTimelineEventOnce('all-in', action({ type: 'call', chips: shipment }, true));
-    expect(frequencies().slice(-4)).toEqual([142, 790, 1270, 2110]);
+    expect(frequencies()[beforeAllIn]).toBe(118);
+    expect(
+      frequencies()
+        .slice(beforeAllIn + 1)
+        .every((f) => f === 270),
+    ).toBe(true);
 
     const beforeCards = env.bufferSources.length;
     audio.playTimelineEventOnce('flop', {
@@ -410,11 +440,12 @@ describe('shared audio adapters', () => {
       ],
     });
     const cards = env.bufferSources.slice(beforeCards);
-    expect(cards).toHaveLength(6);
+    expect(cards).toHaveLength(9);
     const starts = cards.map((source) => source.start.mock.calls[0]![0]!);
-    expect(starts[4]! - starts[0]!).toBeCloseTo(0.18);
+    expect(starts[6]! - starts[0]!).toBeCloseTo(0.18);
 
     const beforePayout = env.voices.length;
+    const beforePayoutPanners = env.panners.length;
     audio.playTimelineEventOnce('fold-win', { type: 'fold-win', winnerId: 'ca', amount: 110 });
     audio.playTimelineEventOnce('paid', {
       type: 'payout-settled',
@@ -424,20 +455,14 @@ describe('shared audio adapters', () => {
       ],
     });
     await Promise.resolve();
-    expect(env.voices.slice(beforePayout)).toHaveLength(10);
-    expect(
-      frequencies()
-        .slice(-6)
-        .sort((a, b) => a - b),
-    ).toEqual([790, 1270, 1580, 2110, 2460, 3890]);
-    expect(
-      env.panners
-        .slice(-8)
-        .map(({ pan }) => pan.value)
-        .sort(),
-    ).toEqual([-0.7, -0.7, -0.7, -0.7, 0.8, 0.8, 0.8, 0.8]);
+    expect(env.voices.length - beforePayout).toBeGreaterThanOrEqual(8);
+    const payoutPans = new Set(env.panners.slice(beforePayoutPanners).map(({ pan }) => pan.value));
+    expect(payoutPans.has(-0.7) && payoutPans.has(0.8)).toBe(true);
+    const beforeCue = env.oscillators.length;
     audio.playHeroTurnCue();
-    expect(frequencies().slice(-2)).toEqual([392, 523.25]);
+    // Two soft bells: fundamental plus a quiet upper partial each.
+    expect(frequencies().slice(beforeCue)).toHaveLength(4);
+    expect(frequencies()[beforeCue]).toBe(523.25);
     audio.dispose();
   });
 
@@ -461,11 +486,9 @@ describe('shared audio adapters', () => {
     audio.setSeatPan({ ca: -0.7, nong: 0.8 });
     audio.unlockFromUserGesture();
     audio.playTimelineEventOnce('fold', action({ type: 'fold' }));
-    expect(env.bufferSources).toHaveLength(2);
-    expect(env.filters.map(({ frequency }) => frequency.setValueAtTime.mock.calls[0]?.[0])).toEqual(
-      [1600, 840],
-    );
-    expect(env.panners.map(({ pan }) => pan.value)).toEqual([-0.7, -0.7]);
+    // Muck toss: skid, felt rub, soft landing tap and a flutter, all at the folder's seat.
+    expect(env.bufferSources).toHaveLength(4);
+    expect(env.panners.map(({ pan }) => pan.value)).toEqual(Array<number>(4).fill(-0.7));
 
     const exchange = {
       type: 'chip-exchange',
@@ -476,15 +499,15 @@ describe('shared audio adapters', () => {
       receive: { ...empty, 5: 2 },
     } as const;
     audio.playTimelineEventOnce('player-exchange', exchange);
-    const startTimes = env.bufferSources.slice(2).map((source) => source.start.mock.calls[0]![0]!);
+    const startTimes = env.bufferSources.slice(4).map((source) => source.start.mock.calls[0]![0]!);
     expect(startTimes).toHaveLength(3);
     expect(startTimes[1]! - startTimes[0]!).toBeCloseTo(0.085);
-    expect(env.panners.slice(2).map(({ pan }) => pan.value)).toEqual([
-      ...Array<number>(4).fill(-0.7),
-      ...Array<number>(8).fill(0.8),
+    expect(env.panners.slice(4).map(({ pan }) => pan.value)).toEqual([
+      ...Array<number>(2).fill(-0.7),
+      ...Array<number>(4).fill(0.8),
     ]);
     audio.playTimelineEventOnce('pot-exchange', { ...exchange, target: { kind: 'pot' } });
-    expect(env.panners.slice(-8).map(({ pan }) => pan.value)).toEqual(Array<number>(8).fill(0));
+    expect(env.panners.slice(-4).map(({ pan }) => pan.value)).toEqual(Array<number>(4).fill(0));
 
     const beforeRefund = env.voices.length;
     audio.playTimelineEventOnce('refund', {
@@ -494,9 +517,9 @@ describe('shared audio adapters', () => {
       amount: 50,
       chips: { ...empty, 50: 1 },
     });
-    expect(env.voices.slice(beforeRefund)).toHaveLength(4);
-    expect(env.filters.at(-1)!.frequency.setValueAtTime.mock.calls[0]?.[0]).toBe(2950);
-    expect(env.panners.slice(-4).map(({ pan }) => pan.value)).toEqual([0.8, 0.8, 0.8, 0.8]);
+    expect(env.voices.slice(beforeRefund)).toHaveLength(2);
+    expect(env.filters.at(-5)!.frequency.setValueAtTime.mock.calls[0]?.[0]).toBe(3300);
+    expect(env.panners.slice(-2).map(({ pan }) => pan.value)).toEqual([0.8, 0.8]);
 
     const beforePending = env.voices.length;
     expect(
@@ -522,7 +545,7 @@ describe('shared audio adapters', () => {
     expect(env.AudioContextMock).toHaveBeenCalledOnce();
     audio.play({ kind: 'correct' }, 'attempt');
     audio.play({ kind: 'correct' }, 'attempt');
-    expect(env.oscillators).toHaveLength(2);
+    expect(env.oscillators).toHaveLength(4);
     audio.setMuted(true);
     expect(env.liveVoices()).toHaveLength(0);
     audio.setMuted(false);
@@ -558,11 +581,11 @@ describe('shared audio adapters', () => {
     env.click(shellB);
     expect(env.AudioContextMock).toHaveBeenCalledTimes(2);
     b.play({ kind: 'correct' });
-    expect(env.oscillators).toHaveLength(3);
+    expect(env.oscillators).toHaveLength(5);
     expect(timer.count()).toBe(2);
     a.dispose();
     expect(env.contexts[0]!.close).toHaveBeenCalledOnce();
-    expect(env.liveVoices()).toHaveLength(2);
+    expect(env.liveVoices()).toHaveLength(4);
     expect(timer.count()).toBe(1);
     for (const [name] of gestureListeners) expect(env.listeners.get(name)?.size).toBe(1);
 
