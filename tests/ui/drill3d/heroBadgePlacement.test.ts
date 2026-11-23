@@ -27,19 +27,23 @@ vi.mock('../../../src/ui/drill3d/scene/actionBubble', async (importOriginal) => 
     typeof import('../../../src/ui/drill3d/scene/actionBubble')
   >();
   const three = await import('three');
+  // Measured in headless Brave (HeadlessChrome/158) with exact Hero draw font:
+  // `700 65px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
   const MEASURED_WIDTH_MAP: Record<string, number> = {
-    Fold: 130.22,
-    'All-in': 164.16,
-    Check: 179.59,
-    'Bet 50': 191.84,
-    'Call 50': 202.03,
-    'Bet 100': 228.66,
-    'Bet 500': 228.66,
-    'Call 100': 238.84,
-    'Call 500': 238.84,
-    'Raise 50': 248.47,
-    'Raise 100': 285.28,
-    'Raise 500': 285.28,
+    Bet: 102.13,
+    Fold: 132.25,
+    'Bet 5': 157.45,
+    'All-in': 166.72,
+    Check: 182.4,
+    'Bet 50': 194.84,
+    'Call 50': 205.19,
+    'Bet 100': 232.23,
+    'Bet 500': 232.23,
+    'Call 100': 242.58,
+    'Call 500': 242.58,
+    'Raise 50': 252.35,
+    'Raise 100': 289.74,
+    'Raise 500': 289.74,
   };
   return {
     ...actual,
@@ -130,6 +134,18 @@ const CANVAS_VIEWPORTS: readonly ViewportSpec[] = [
 
 const MIN_CLEARANCE_PX = 4;
 const MIN_NONG_EDGE_GAP_PX = 12;
+
+/**
+ * Measured flat-cap ascent in texture px (`ctx.measureText('H').actualBoundingBoxAscent`,
+ * matching `'B'`, `'F'`, `'R'` and the full-label ink ascent of `'Bet'` / `'Bet 5'`)
+ * captured in headless Brave (HeadlessChrome/158) using the exact Hero draw font
+ * (`700 <fontSize>px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`)
+ * with `ctx.textBaseline = 'alphabetic'`.
+ */
+const MEASURED_HERO_FLAT_CAP_PX: Readonly<Record<number, number>> = {
+  64: 45,
+  65: 46,
+};
 
 // Chip-stack bounding box dimensions derived from CHIP_RADIUS (0.072), column spacing (0.16),
 // CHIP_HEIGHT (0.022), and maxPerColumn (10 -> 0.22 tall for pot/call/bet).
@@ -510,14 +526,18 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
         `${vp.windowLabel}: Hero badge bottom edge margin is ${(vp.canvasHeight - heroRect.maxY).toFixed(1)}px (need >= ${MIN_CLEARANCE_PX}px)`,
       ).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
 
-      // 1b. Readability floor: projected cap height >= 9 CSS px even at 320x700 (306x306)
+      // 1b. Readability floor: measured flat-cap height >= 9 CSS px even at 320x700 (306x306)
       const heroHeightPx = heroRect.maxY - heroRect.minY;
+      const measuredFlatCapPx = MEASURED_HERO_FLAT_CAP_PX[HERO_ACTION_BUBBLE_CANVAS.fontSize];
+      expect(
+        measuredFlatCapPx,
+        `No Brave-measured flat-cap height recorded for Hero fontSize ${HERO_ACTION_BUBBLE_CANVAS.fontSize}px`,
+      ).toBeDefined();
       const capHeightPx =
-        heroHeightPx *
-        ((HERO_ACTION_BUBBLE_CANVAS.fontSize * 0.72) / HERO_ACTION_BUBBLE_CANVAS.height);
+        heroHeightPx * (measuredFlatCapPx! / HERO_ACTION_BUBBLE_CANVAS.height);
       expect(
         capHeightPx,
-        `${vp.windowLabel}: Hero badge cap height is ${capHeightPx.toFixed(2)}px (need >= 9px)`,
+        `${vp.windowLabel}: Hero badge measured flat-cap height is ${capHeightPx.toFixed(2)}px (need >= 9px)`,
       ).toBeGreaterThanOrEqual(9);
 
       // 2. Project all 5 board cards (including River) and both Hero hole cards from real geometry
@@ -788,20 +808,22 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
       fontSizeLong: 58,
     });
 
-    // Measured Brave 700 64px widths ordered monotonically from Fold through Raise 500
+    // Measured Brave 700 65px widths ordered monotonically from Bet through Raise 500
     const samples: readonly { readonly label: string; readonly measuredWidth: number }[] = [
-      { label: 'Fold', measuredWidth: 130.22 },
-      { label: 'All-in', measuredWidth: 164.16 },
-      { label: 'Check', measuredWidth: 179.59 },
-      { label: 'Bet 50', measuredWidth: 191.84 },
-      { label: 'Call 50', measuredWidth: 202.03 },
-      { label: 'Bet 100', measuredWidth: 228.66 },
-      { label: 'Bet 500', measuredWidth: 228.66 },
-      { label: 'Call 100', measuredWidth: 238.84 },
-      { label: 'Call 500', measuredWidth: 238.84 },
-      { label: 'Raise 50', measuredWidth: 248.47 },
-      { label: 'Raise 100', measuredWidth: 285.28 },
-      { label: 'Raise 500', measuredWidth: 285.28 },
+      { label: 'Bet', measuredWidth: 102.13 },
+      { label: 'Fold', measuredWidth: 132.25 },
+      { label: 'Bet 5', measuredWidth: 157.45 },
+      { label: 'All-in', measuredWidth: 166.72 },
+      { label: 'Check', measuredWidth: 182.4 },
+      { label: 'Bet 50', measuredWidth: 194.84 },
+      { label: 'Call 50', measuredWidth: 205.19 },
+      { label: 'Bet 100', measuredWidth: 232.23 },
+      { label: 'Bet 500', measuredWidth: 232.23 },
+      { label: 'Call 100', measuredWidth: 242.58 },
+      { label: 'Call 500', measuredWidth: 242.58 },
+      { label: 'Raise 50', measuredWidth: 252.35 },
+      { label: 'Raise 100', measuredWidth: 289.74 },
+      { label: 'Raise 500', measuredWidth: 289.74 },
     ];
 
     let prevWidth = 0;

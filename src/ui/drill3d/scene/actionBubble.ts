@@ -97,18 +97,18 @@ export const ACTION_BUBBLE_CANVAS = {
 } as const;
 
 /**
- * Variable-width compact pill canvas for Hero's badge: keeps 64px bold typography
- * inside a 92px-tall canvas (trimmed vertical padding) so projected cap height stays
- * >= 9 CSS px at 320x700 while canvas width grows monotonically from ctx.measureText
- * up to 300px, avoiding glyph squeeze on long labels (up to Raise 500) and freeing
- * vertical space to anchor closer to Hero's right hand.
+ * Variable-width compact pill canvas for Hero's badge: keeps 65px bold typography
+ * inside a 92px-tall canvas (trimmed vertical padding) so measured flat-cap height
+ * (46 texture px in Brave) projects to >= 9 CSS px at 320x700 (9.04 CSS px) while
+ * canvas width grows monotonically from ctx.measureText up to 300px, avoiding glyph
+ * squeeze on long labels (up to Raise 500) and freeing vertical space to anchor
+ * closer to Hero's right hand.
  */
 export const HERO_ACTION_BUBBLE_CANVAS = {
-  width: 300,
   minWidth: 196,
   maxWidth: 300,
   height: 92,
-  fontSize: 64,
+  fontSize: 65,
   fontWeight: 700,
   desiredHorizontalPadding: 40,
   minHorizontalPadding: 24,
