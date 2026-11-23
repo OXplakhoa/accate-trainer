@@ -239,16 +239,30 @@ Thứ tự khái niệm gợi ý: outs → % trúng → pot odds → so sánh �
 ## 7. Mode Bàn Sandbox
 Chơi trọn ván liên tục theo luật mục 3. Cuối mỗi ván có màn xem lại (timeline action, pot odds tại mỗi quyết định của hero, EV, nhãn chất lượng). Hero có thể bật **"dừng ở spot quan trọng"** để biến spot thành drill cấp 1 ngay trên bàn (🟡).
 
+### 7.1 Bảng số (✅ D47, D48)
+Một panel cạnh bàn, hiện ở mỗi lượt quyết định của hero. Hero chỉnh mức ngay trên bàn; app nhớ lựa chọn.
+
+| Mức | Trước khi hero hành động | Sau khi hero hành động |
+|---|---|---|
+| Tắt | Pot, call (như bàn thật) | — |
+| **Tự tính** (mặc định) | Pot, call và các ô trống: outs, % trúng 1 lá, % trúng tới river (ở flop), pot odds. Điền là **không bắt buộc**, không chặn nhịp chơi | Lật đáp án: ✓/✗ từng ô hero đã điền, lệch bao nhiêu điểm %; spot rõ hay không (mục 5); nhãn quyết định Tốt / Sai |
+| Hiện số | Mọi số: pot odds (% và x-to-1), outs kèm giả định, % trúng (chính xác và Rule of 2/4), equity trước range từng rival còn trong ván, EV call/fold | Nhãn quyết định |
+
+- Số liệu dùng đúng bộ tính toán ở mục 5, nên Sandbox và Drill chấm như nhau. Mọi số ghi rõ giả định (range theo kiểu rival, số đối thủ, cap).
+- Equity Monte Carlo dùng seed cố định theo ván và lượt quyết định: cùng spot luôn ra cùng số. Đang tính thì hiện "đang tính…", không làm giật bàn.
+- Bảng số chỉ dùng thông tin hero được biết tại thời điểm quyết định (bài của hero, board đã lật, hành động công khai, stack, pot, kiểu rival).
+- Kết quả mức Tự tính được ghi vào chỉ số mục 10 với nguồn **"Sandbox"**. Màn Tiến bộ lọc được theo nguồn. Kết quả này không tính vào gợi ý lên cấp Drill.
+
 ## 8. Mode Tournament (✅ D34–D36)
 - Là Bàn Sandbox + **đồng hồ mỗi lượt của hero**: 10 / 15 / 20 / 25 giây (✅ D35), mặc định 20 giây (🟡 D35b).
 - **Không loại người**, vẫn rebuy/cash out như Sandbox.
 - **Hết giờ**: check nếu được, nếu không thì fold (✅ D36). Chip hero đã bấm nhưng chưa xác nhận bị trả lại stack.
 - Đồng hồ chỉ bắt đầu **sau khi animation chia/lật bài kết thúc** (🟡). Thời gian bấm chip nằm trong đồng hồ (❓O11).
 - Tiếng tích tắc trong 3 giây cuối (🟡).
-- Feedback chỉ sau ván.
+- Feedback chỉ sau ván. Bảng số (mục 7.1) luôn tắt trong ván Tournament, chỉ còn pot và call (✅ D51).
 
 ## 9. Cài đặt / Sandbox (✅ D25)
-Số người · danh sách kiểu rival được ngồi bàn · buy-in & cơ cấu phát chip · cược trước flop (tắt/bật, cap preflop — mục 3.2.1) · cách xử lý hòa (bài cào / chia đều) · thời gian đồng hồ · bật/tắt hô sớm của rival · âm lượng từng kênh (nhạc, chip, bài, đồng hồ) · giảm motion · ngôn ngữ thuật ngữ.
+Số người · danh sách kiểu rival được ngồi bàn · buy-in & cơ cấu phát chip · cược trước flop (tắt/bật, cap preflop — mục 3.2.1) · cách xử lý hòa (bài cào / chia đều) · thời gian đồng hồ · bật/tắt hô sớm của rival · âm lượng từng kênh (nhạc, chip, bài, đồng hồ) · giảm motion · ngôn ngữ thuật ngữ · mức Bảng số trong Sandbox (mục 7.1) · kiểu bàn 3D / 2D (mục 11).
 
 ## 10. Chỉ số theo dõi (✅ D38)
 | # | Chỉ số | Mục tiêu 🟡 | Nguồn |
@@ -271,3 +285,22 @@ Màn hình Tiến bộ hiển thị theo khái niệm, theo cấp và theo rival
 - **Sound mang thông tin**: tiếng va chip khác nhau theo mệnh giá; tiếng chia/lật bài; tích tắc 3 giây cuối; âm thanh đúng/sai trong drill.
 - **Trợ năng**: giảm motion, tắt âm từng kênh; con số có thể đọc được không phụ thuộc màu.
 - Responsive: điện thoại dọc và máy tính.
+
+### 11.1 Một app, bàn 3D (✅ D46, D49)
+- Drill, Sandbox và Tournament nằm trong **một app** (`index.html`), dùng chung một bàn.
+- **Bàn 3D là mặc định.** Bàn 2D là lựa chọn "nhẹ máy" trong Cài đặt và tự bật khi trình duyệt không có WebGL. Thư viện 3D chỉ tải khi mở bàn 3D.
+- Bàn 3D hỗ trợ **4–10 người** (mục 3.1): ghế tự xếp quanh bàn theo số người; chip, bài, badge hành động và vòng "đang tới lượt" bám theo ghế; camera tự chỉnh theo số ghế và khung hình, desktop và điện thoại dọc.
+- Đủ **9 nhân vật** (mục 4.1), dựng bằng code, không dùng model tải ngoài:
+  - mỗi người có dáng, màu và phụ kiện theo kiểu chơi, khớp với avatar 2D;
+  - chuyển động sống: thở, chớp mắt, nhìn theo người đang hành động;
+  - phản ứng theo hành động: bet/raise đẩy chip, fold ném bài, all-in, thắng, thua;
+  - Nóng đổi biểu cảm khi tilt (mục 4.1.1).
+- Không thứ gì trên bàn được che lá chung, bài hero, pot, call hoặc stack chip của hero ở mọi khung hình đã hỗ trợ.
+
+### 11.2 Âm thanh (✅ D50)
+- Âm thanh **tổng hợp bằng code** (Web Audio), không tải file.
+- **Chip:** tiếng va khác nhau theo mệnh giá, tiếng trượt và xếp chồng, tiếng đẩy pot.
+- **Bài:** tiếng búng khi chia, trượt trên nỉ, lật bài, xào bài đầu ván.
+- **Không gian:** reverb phòng nhẹ; âm đặt trái/phải theo vị trí ghế; compressor/limiter tổng để nhiều tiếng chồng nhau không bị chói.
+- **Báo hiệu:** tiếng ngắn khi tới lượt hero; tích tắc 3 giây cuối; đúng/sai trong Drill và Bảng số.
+- Mỗi kênh âm lượng ở mục 9 vẫn tắt hoặc chỉnh riêng được. Chủ sản phẩm duyệt bằng tai qua file WAV demo.

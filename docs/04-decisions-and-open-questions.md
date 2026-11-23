@@ -61,6 +61,12 @@
 | D43 | Drill được sinh bằng cách cho engine chơi ván thật rồi dừng ở spot | 🟡 |
 | D44 | Số người: mọi số nguyên 4–10, không cứng 4/6/8/10; bảng phát chip có đủ 7 dòng | ✅ (trả lời O2) |
 | D45 | Thêm nhân vật thứ 9, khác 8 người kia: **Nóng — Tilter** (bình thường chơi chắc, tilt sau khi thua lớn). Tên, ngưỡng tilt và thời gian tilt 🟡 | ✅ (trả lời O12) |
+| D46 | Vai trò 3 mode: **Drill** để luyện, **Sandbox** để chơi (có Bảng số), **Tournament** để chơi dưới áp lực. Cả ba nằm trong một app, dùng chung một bàn | ✅ (kế hoạch v2) |
+| D47 | Sandbox có **Bảng số** 3 mức: Tắt / **Tự tính** (mặc định) / Hiện số. Chấm bằng đúng bộ tính toán của Drill. Equity tính với seed cố định theo ván | ✅ (kế hoạch v2, câu 1) |
+| D48 | Kết quả mức Tự tính được ghi vào màn Tiến bộ với nguồn **"Sandbox"**, lọc riêng được, không tính vào gợi ý lên cấp Drill | ✅ (kế hoạch v2, câu 2) |
+| D49 | Bàn **3D là mặc định**. Bàn 2D giữ làm lựa chọn "nhẹ máy" và tự bật khi không có WebGL. Bỏ hai trang riêng `sandbox-3d.html` và `prototype-3d.html`. 3D hỗ trợ 4–10 người và đủ 9 nhân vật, dựng bằng code, không dùng model tải ngoài | ✅ (kế hoạch v2, câu 3) |
+| D50 | Âm thanh vòng 1 tổng hợp bằng code, không tải file âm thanh. Chủ sản phẩm duyệt bằng tai qua file WAV demo | ✅ (kế hoạch v2, câu 4) |
+| D51 | Tournament: Bảng số luôn tắt trong ván, chỉ xem lại đầy đủ sau ván (giữ mục 8) | ✅ (kế hoạch v2, câu 5) |
 
 ## 2. Câu hỏi còn mở
 

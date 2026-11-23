@@ -170,3 +170,39 @@ Kiểm tra bộ tính toán tại #7 (J-J, flop 9♥7♥2♣):
 | M2 | Hero nhập 25% khi equity cần là 21,4% | Sai số 3,6 điểm được ghi vào chỉ số pot odds |
 | M3 | Spot chênh lệch < 5 điểm | Không tính vào chỉ số "quyết định đúng ở spot rõ" |
 | M4 | Màn Tiến bộ | Có xu hướng theo thời gian, theo khái niệm, theo cấp và theo từng rival |
+
+## K — Bảng số trong Sandbox (✅ D47, D48)
+
+| ID | Tình huống | Kỳ vọng |
+|---|---|---|
+| K1 | Sandbox lần đầu mở | Bảng số ở mức **Tự tính** |
+| K2 | Mức Tự tính, tới lượt hero bị bet | Hiện pot, call và các ô trống: outs, % trúng 1 lá, % tới river (chỉ ở flop), pot odds. Không có đáp án nào hiện trước khi hero hành động |
+| K3 | Mức Tự tính, hero không điền gì mà hành động luôn | Ván chạy bình thường; sau hành động vẫn hiện đáp án; không ghi chỉ số nào cho các ô bỏ trống |
+| K4 | Mức Tự tính, hero điền pot odds 25% khi đáp án là 21,4% | Sau hành động hiện ✗ và "lệch 3,6 điểm"; chỉ số pot odds (M2) ghi sai số 3,6 với nguồn "Sandbox" |
+| K5 | Cùng seed, cùng ván, cùng lượt, mở lại hai lần ở mức Hiện số | Equity và EV ra cùng một số |
+| K6 | Mức Hiện số | Mọi số có dòng giả định: range theo kiểu rival, số đối thủ, cap |
+| K7 | Bất kỳ mức nào | Đầu vào của Bảng số không chứa lá riêng của rival hay lá chưa lật (như B1) |
+| K8 | Màn Tiến bộ có dữ liệu từ Drill và Sandbox | Lọc được theo nguồn; gợi ý lên cấp Drill (D7) chỉ tính kết quả Drill |
+| K9 | Tournament | Không có Bảng số trong ván, chỉ pot và call (D51) |
+
+## V — Bàn 3D (✅ D46, D49)
+
+| ID | Tình huống | Kỳ vọng |
+|---|---|---|
+| V1 | Mở app trên trình duyệt có WebGL | Sandbox, Tournament và Drill hiện bàn 3D trong cùng một app |
+| V2 | Trình duyệt không có WebGL, hoặc chọn "nhẹ máy" | Bàn 2D, chơi đầy đủ như 3D |
+| V3 | Mở bàn 2D | Thư viện 3D không được tải |
+| V4 | Bàn 4, 7 và 10 người, ở 1440×900, 390×844 và 320×700 | Mọi ghế, chip, bài và badge nằm trong khung; không thứ gì che lá chung, bài hero, pot, call hoặc stack hero (test chiếu hình thật như badge Hero) |
+| V5 | Bàn 10 người | Đủ 9 nhân vật khác nhau, mỗi người đúng ngoại hình theo kiểu (B4) |
+| V6 | Nóng chuyển sang tilt (B5) | Nhân vật 3D của Nóng đổi biểu cảm ngay ván đó |
+| V7 | Rival bet, fold, all-in, thắng | Nhân vật đó có chuyển động phản ứng tương ứng; bật giảm motion thì chỉ còn chuyển động tối thiểu |
+| V8 | Đường dẫn cũ `sandbox-3d.html` hoặc `prototype-3d.html` | Chuyển về app chính |
+
+## A — Âm thanh (✅ D50)
+
+| ID | Tình huống | Kỳ vọng |
+|---|---|---|
+| A1 | Chip mệnh giá 5, 10, 50 và 100 rơi xuống bàn | Bốn tiếng phân biệt được (khác dải tần, test bằng phân tích phổ); không tải file âm thanh nào |
+| A2 | 10 người cùng đẩy chip một lúc | Không vỡ tiếng (đỉnh tổng ≤ 0 dBFS sau limiter) |
+| A3 | Rival ngồi bên trái hero hành động | Tiếng lệch về bên trái |
+| A4 | Tắt kênh chip | Không còn tiếng chip, các kênh khác vẫn kêu |
