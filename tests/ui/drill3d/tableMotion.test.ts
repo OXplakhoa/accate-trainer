@@ -9,6 +9,7 @@ import {
 import {
   ACTION_BUBBLE_CANVAS,
   formatSeatActionBubble,
+  HERO_ACTION_BUBBLE_CANVAS,
 } from '../../../src/ui/drill3d/scene/actionBubble';
 import { getSceneVisualKey, type SceneMotionState } from '../../../src/ui/drill3d/scene/motion';
 import {
@@ -1406,12 +1407,19 @@ describe('L1 fix1: chip conservation, closing call, monotonic progress, dealer d
       const topY = projectY(center.clone().addScaledVector(camUp, halfH));
       const botY = projectY(center.clone().addScaledVector(camUp, -halfH));
       const spriteCssPx = Math.abs(botY - topY);
-      const capHeightNormalPx =
-        spriteCssPx * ((ACTION_BUBBLE_CANVAS.fontSizeNormal * 0.72) / ACTION_BUBBLE_CANVAS.height);
-      const capHeightLongPx =
-        spriteCssPx * ((ACTION_BUBBLE_CANVAS.fontSizeLong * 0.72) / ACTION_BUBBLE_CANVAS.height);
-      expect(capHeightNormalPx).toBeGreaterThanOrEqual(9);
-      expect(capHeightLongPx).toBeGreaterThanOrEqual(9);
+      if (seatId === 'hero') {
+        const heroCapHeightPx =
+          spriteCssPx *
+          ((HERO_ACTION_BUBBLE_CANVAS.fontSize * 0.72) / HERO_ACTION_BUBBLE_CANVAS.height);
+        expect(heroCapHeightPx).toBeGreaterThanOrEqual(9);
+      } else {
+        const capHeightNormalPx =
+          spriteCssPx * ((ACTION_BUBBLE_CANVAS.fontSizeNormal * 0.72) / ACTION_BUBBLE_CANVAS.height);
+        const capHeightLongPx =
+          spriteCssPx * ((ACTION_BUBBLE_CANVAS.fontSizeLong * 0.72) / ACTION_BUBBLE_CANVAS.height);
+        expect(capHeightNormalPx).toBeGreaterThanOrEqual(9);
+        expect(capHeightLongPx).toBeGreaterThanOrEqual(9);
+      }
     }
   });
 });

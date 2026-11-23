@@ -27,11 +27,40 @@ vi.mock('../../../src/ui/drill3d/scene/actionBubble', async (importOriginal) => 
     typeof import('../../../src/ui/drill3d/scene/actionBubble')
   >();
   const three = await import('three');
+  const MEASURED_WIDTH_MAP: Record<string, number> = {
+    Fold: 130.22,
+    'All-in': 164.16,
+    Check: 179.59,
+    'Bet 50': 191.84,
+    'Call 50': 202.03,
+    'Bet 100': 228.66,
+    'Bet 500': 228.66,
+    'Call 100': 238.84,
+    'Call 500': 238.84,
+    'Raise 50': 248.47,
+    'Raise 100': 285.28,
+    'Raise 500': 285.28,
+  };
   return {
     ...actual,
-    createActionBubbleTexture: (spec: { label: string; tone: string }) => {
+    createActionBubbleTexture: (
+      spec: { label: string; tone: string },
+      options?: { compact?: boolean },
+    ) => {
       const tex = new three.Texture();
       tex.name = `bubble:${spec.label}`;
+      if (options?.compact) {
+        const measured =
+          MEASURED_WIDTH_MAP[spec.label] ?? actual.HERO_ACTION_BUBBLE_CANVAS.maxWidth;
+        const layout = actual.computeHeroActionBubbleLayout(measured);
+        tex.image = { width: layout.canvasWidth, height: layout.canvasHeight };
+        tex.userData.bubbleLayout = layout;
+      } else {
+        tex.image = {
+          width: actual.ACTION_BUBBLE_CANVAS.width,
+          height: actual.ACTION_BUBBLE_CANVAS.height,
+        };
+      }
       return tex;
     },
   };
@@ -100,6 +129,7 @@ const CANVAS_VIEWPORTS: readonly ViewportSpec[] = [
 ];
 
 const MIN_CLEARANCE_PX = 4;
+const MIN_NONG_EDGE_GAP_PX = 12;
 
 // Chip-stack bounding box dimensions derived from CHIP_RADIUS (0.072), column spacing (0.16),
 // CHIP_HEIGHT (0.022), and maxPerColumn (10 -> 0.22 tall for pot/call/bet).
@@ -152,6 +182,30 @@ function rectFromPoints(points: readonly { readonly x: number; readonly y: numbe
   return { minX, maxX, minY, maxY };
 }
 
+function rectCenter(r: ScreenRect): { readonly x: number; readonly y: number } {
+  return { x: (r.minX + r.maxX) / 2, y: (r.minY + r.maxY) / 2 };
+}
+
+function centerDistPx(a: ScreenRect, b: ScreenRect): number {
+  const ca = rectCenter(a);
+  const cb = rectCenter(b);
+  return Math.hypot(ca.x - cb.x, ca.y - cb.y);
+}
+
+function unionRects(rects: readonly ScreenRect[]): ScreenRect {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const r of rects) {
+    if (r.minX < minX) minX = r.minX;
+    if (r.maxX > maxX) maxX = r.maxX;
+    if (r.minY < minY) minY = r.minY;
+    if (r.maxY > maxY) maxY = r.maxY;
+  }
+  return { minX, maxX, minY, maxY };
+}
+
 /**
  * Signed Euclidean clearance between two axis-aligned screen rectangles:
  * positive when separated, zero when touching, negative when overlapping.
@@ -177,7 +231,7 @@ function makeChips(partial: Partial<ChipCounts> = {}): ChipCounts {
 
 function makeSeatWithAction(
   id: TableSeatId,
-  actionType: 'check' | 'call' | 'bet',
+  actionType: 'check' | 'call' | 'bet' | 'raise',
   amount: number,
 ): PublicTableSeat {
   return {
@@ -193,7 +247,12 @@ function makeSeatWithAction(
   };
 }
 
-function makeRiverLiveSpot(): SceneTableSnapshot {
+function makeRiverLiveSpot(
+  heroAction: { readonly type: 'check' | 'call' | 'bet' | 'raise'; readonly amount: number } = {
+    type: 'raise',
+    amount: 500,
+  },
+): SceneTableSnapshot {
   return {
     pot: 120,
     call: 20,
@@ -209,7 +268,7 @@ function makeRiverLiveSpot(): SceneTableSnapshot {
       activePlayerName: null,
       payoutTransfers: [],
       seats: [
-        makeSeatWithAction('hero', 'check', 0),
+        makeSeatWithAction('hero', heroAction.type, heroAction.amount),
         makeSeatWithAction('ca', 'check', 0),
         makeSeatWithAction('cao', 'check', 0),
         makeSeatWithAction('nong', 'check', 0),
@@ -344,14 +403,22 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
         height,
       );
 
-    const rig = buildTabletop(makeRiverLiveSpot());
+    // Start with short label ("Check") then update to widest label ("Raise 500") so we
+    // verify dynamic variable-width sprite scaling and test clearance on the widest pill.
+    const rig = buildTabletop(makeRiverLiveSpot({ type: 'check', amount: 0 }));
+    rig.root.updateMatrixWorld(true);
+    const heroBubbleCheck = rig.root.getObjectByName('SeatBubble-hero') as THREE.Sprite;
+    expect(heroBubbleCheck).toBeDefined();
+    const checkScaleX = heroBubbleCheck.scale.x;
+
+    rig.updateSpot(makeRiverLiveSpot({ type: 'raise', amount: 500 }));
     rig.root.updateMatrixWorld(true);
 
     const heroBubble = rig.root.getObjectByName('SeatBubble-hero') as THREE.Sprite;
     expect(heroBubble).toBeDefined();
-    expect(heroBubble.scale.y).toBeGreaterThanOrEqual(ACTION_BUBBLE_SCALE.y * 0.85);
+    expect(heroBubble.scale.x).toBeGreaterThan(checkScaleX);
     expect(heroBubble.scale.x / heroBubble.scale.y).toBeCloseTo(
-      HERO_ACTION_BUBBLE_CANVAS.width / HERO_ACTION_BUBBLE_CANVAS.height,
+      HERO_ACTION_BUBBLE_CANVAS.maxWidth / HERO_ACTION_BUBBLE_CANVAS.height,
       2,
     );
 
@@ -416,6 +483,8 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
     const rivalBubbles = (['ca', 'cao', 'nong'] as const).map((seatId) => {
       const sprite = rig.root.getObjectByName(`SeatBubble-${seatId}`) as THREE.Sprite;
       expect(sprite, `SeatBubble-${seatId} must exist`).toBeDefined();
+      expect(sprite.scale.x).toBeCloseTo(ACTION_BUBBLE_SCALE.x, 4);
+      expect(sprite.scale.y).toBeCloseTo(ACTION_BUBBLE_SCALE.y, 4);
       return { seatId, sprite };
     });
 
@@ -423,23 +492,33 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
       const camera = makeDecisionCamera(vp.canvasWidth, vp.canvasHeight);
       const heroRect = projectSpriteBillboard(heroBubble, camera, vp.canvasWidth, vp.canvasHeight);
 
-      // 1. Hero badge stays fully inside the canvas
+      // 1. Widest Hero badge keeps >= 4px margin from all 4 canvas edges
       expect(
         heroRect.minX,
-        `${vp.windowLabel}: Hero badge left edge clipped (${heroRect.minX.toFixed(1)}px)`,
-      ).toBeGreaterThanOrEqual(0);
+        `${vp.windowLabel}: Hero badge left edge margin is ${heroRect.minX.toFixed(1)}px (need >= ${MIN_CLEARANCE_PX}px)`,
+      ).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
       expect(
-        heroRect.maxX,
-        `${vp.windowLabel}: Hero badge right edge clipped (${heroRect.maxX.toFixed(1)}px > ${vp.canvasWidth}px)`,
-      ).toBeLessThanOrEqual(vp.canvasWidth);
+        vp.canvasWidth - heroRect.maxX,
+        `${vp.windowLabel}: Hero badge right edge margin is ${(vp.canvasWidth - heroRect.maxX).toFixed(1)}px (need >= ${MIN_CLEARANCE_PX}px)`,
+      ).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
       expect(
         heroRect.minY,
-        `${vp.windowLabel}: Hero badge top edge clipped (${heroRect.minY.toFixed(1)}px)`,
-      ).toBeGreaterThanOrEqual(0);
+        `${vp.windowLabel}: Hero badge top edge margin is ${heroRect.minY.toFixed(1)}px (need >= ${MIN_CLEARANCE_PX}px)`,
+      ).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
       expect(
-        heroRect.maxY,
-        `${vp.windowLabel}: Hero badge bottom edge clipped (${heroRect.maxY.toFixed(1)}px > ${vp.canvasHeight}px)`,
-      ).toBeLessThanOrEqual(vp.canvasHeight);
+        vp.canvasHeight - heroRect.maxY,
+        `${vp.windowLabel}: Hero badge bottom edge margin is ${(vp.canvasHeight - heroRect.maxY).toFixed(1)}px (need >= ${MIN_CLEARANCE_PX}px)`,
+      ).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
+
+      // 1b. Readability floor: projected cap height >= 9 CSS px even at 320x700 (306x306)
+      const heroHeightPx = heroRect.maxY - heroRect.minY;
+      const capHeightPx =
+        heroHeightPx *
+        ((HERO_ACTION_BUBBLE_CANVAS.fontSize * 0.72) / HERO_ACTION_BUBBLE_CANVAS.height);
+      expect(
+        capHeightPx,
+        `${vp.windowLabel}: Hero badge cap height is ${capHeightPx.toFixed(2)}px (need >= 9px)`,
+      ).toBeGreaterThanOrEqual(9);
 
       // 2. Project all 5 board cards (including River) and both Hero hole cards from real geometry
       const boardRects = boardHolders.map((holder, idx) => ({
@@ -538,6 +617,210 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
           ).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
         }
       }
+    }
+  });
+
+  it.each(CANVAS_VIEWPORTS)(
+    'establishes Hero ownership over Nóng at $windowLabel ($canvasWidth×$canvasHeight)',
+    async (vp) => {
+      const three = await import('three');
+      const { buildTabletop, createChipPile, SEAT_LAYOUTS } = await import(
+        '../../../src/ui/drill3d/scene/buildTabletop'
+      );
+      const { buildCharacters } = await import(
+        '../../../src/ui/drill3d/scene/buildCharacters'
+      );
+      const { CAMERA_PRESETS, computeAdaptiveFov } = await import(
+        '../../../src/ui/drill3d/scene/sceneController'
+      );
+
+      const preset = CAMERA_PRESETS.decision;
+      const aspect = vp.canvasWidth / vp.canvasHeight;
+      const fov = computeAdaptiveFov(preset.baseFov, preset.minHFov, aspect);
+      const camera = new three.PerspectiveCamera(fov, aspect, 0.1, 32);
+      camera.position.set(preset.position[0], preset.position[1], preset.position[2]);
+      camera.lookAt(preset.target[0], preset.target[1], preset.target[2]);
+      camera.updateMatrixWorld(true);
+      camera.updateProjectionMatrix();
+
+      const projectSpriteBillboard = (sprite: THREE.Sprite): ScreenRect => {
+        const camRight = new three.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+        const camUp = new three.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+        const center = sprite.getWorldPosition(new three.Vector3());
+        const halfW = sprite.scale.x / 2;
+        const halfH = sprite.scale.y / 2;
+        const corners = [
+          center.clone().addScaledVector(camRight, -halfW).addScaledVector(camUp, -halfH),
+          center.clone().addScaledVector(camRight, halfW).addScaledVector(camUp, -halfH),
+          center.clone().addScaledVector(camRight, halfW).addScaledVector(camUp, halfH),
+          center.clone().addScaledVector(camRight, -halfW).addScaledVector(camUp, halfH),
+        ];
+        return rectFromPoints(
+          corners.map((corner) => projectToScreen(corner, camera, vp.canvasWidth, vp.canvasHeight)),
+        );
+      };
+
+      const projectObjectGeometry = (object: THREE.Object3D): ScreenRect => {
+        const points: { readonly x: number; readonly y: number }[] = [];
+        const vertex = new three.Vector3();
+        object.traverse((child) => {
+          const mesh = child as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.geometry) return;
+          const pos = mesh.geometry.attributes.position;
+          if (!pos) return;
+          for (let i = 0; i < pos.count; i += 1) {
+            vertex.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+            points.push(projectToScreen(vertex, camera, vp.canvasWidth, vp.canvasHeight));
+          }
+        });
+        expect(points.length).toBeGreaterThan(0);
+        return rectFromPoints(points);
+      };
+
+      const projectBox3Corners = (box: THREE.Box3): ScreenRect => {
+        const points: { readonly x: number; readonly y: number }[] = [];
+        for (const x of [box.min.x, box.max.x]) {
+          for (const y of [box.min.y, box.max.y]) {
+            for (const z of [box.min.z, box.max.z]) {
+              points.push(
+                projectToScreen(new three.Vector3(x, y, z), camera, vp.canvasWidth, vp.canvasHeight),
+              );
+            }
+          }
+        }
+        return rectFromPoints(points);
+      };
+
+      const spot = makeRiverLiveSpot();
+      const rig = buildTabletop(spot);
+      rig.root.updateMatrixWorld(true);
+      const revealedRig = buildTabletop({
+        ...spot,
+        live: {
+          ...spot.live!,
+          seats: spot.live!.seats.map((s) =>
+            s.id === 'nong' ? { ...s, revealedCards: ['A♦', 'K♠'] } : s,
+          ),
+        },
+      });
+      revealedRig.root.updateMatrixWorld(true);
+
+      const heroBubble = rig.root.getObjectByName('SeatBubble-hero') as THREE.Sprite;
+      expect(heroBubble).toBeDefined();
+      const heroRect = projectSpriteBillboard(heroBubble);
+
+      const heroCardsGroup = rig.root.getObjectByName('HeroCards')!;
+      const heroCardsRect = projectObjectGeometry(heroCardsGroup);
+
+      const characters = buildCharacters();
+      characters.root.updateMatrixWorld(true);
+      const heroArmRight = characters.root.getObjectByName('HeroArmRight')!;
+      const heroRightHandRect = unionRects(
+        ['HeroPalm', 'HeroFinger0', 'HeroFinger1', 'HeroFinger2', 'HeroFinger3', 'HeroThumb'].map(
+          (name) => projectObjectGeometry(heroArmRight.getObjectByName(name)!),
+        ),
+      );
+
+      const nongStack500 = createChipPile(initialDistribution(4).perPlayer, {
+        maxPerColumn: SEAT_STACK_MAX_PER_COLUMN,
+        scale: SEAT_STACK_SCALE,
+      });
+      nongStack500.position.set(SEAT_LAYOUTS.nong.stackPos[0], 0, SEAT_LAYOUTS.nong.stackPos[1]);
+      nongStack500.updateMatrixWorld(true);
+      const nongStack500Rect = projectBox3Corners(new three.Box3().setFromObject(nongStack500));
+
+      const nongCardsDownRect = projectObjectGeometry(rig.root.getObjectByName('RivalCards-nong')!);
+      const nongCardsRevealedRect = projectObjectGeometry(
+        revealedRig.root.getObjectByName('RivalCards-nong')!,
+      );
+      const characterNong = characters.root.getObjectByName('CharacterNong')!;
+      const nongHandLeftRect = projectObjectGeometry(
+        characterNong.getObjectByName('RivalHandLeft')!,
+      );
+      const nongHandRightRect = projectObjectGeometry(
+        characterNong.getObjectByName('RivalHandRight')!,
+      );
+
+      for (const nongObstacle of [
+        { label: 'NongStack500', rect: nongStack500Rect },
+        { label: 'NongCardsDown', rect: nongCardsDownRect },
+        { label: 'NongCardsRevealed', rect: nongCardsRevealedRect },
+      ]) {
+        const edgeGap = rectGapPx(heroRect, nongObstacle.rect);
+        expect(
+          edgeGap,
+          `${vp.windowLabel} (${vp.canvasWidth}x${vp.canvasHeight}): Hero badge edge gap to ${nongObstacle.label} is ${edgeGap.toFixed(1)}px (need >= ${MIN_NONG_EDGE_GAP_PX}px)`,
+        ).toBeGreaterThanOrEqual(MIN_NONG_EDGE_GAP_PX);
+      }
+
+      const heroItems = [
+        { label: 'HeroRightHand', dist: centerDistPx(heroRect, heroRightHandRect) },
+        { label: 'HeroCards', dist: centerDistPx(heroRect, heroCardsRect) },
+      ];
+      const nongItems = [
+        { label: 'NongStack500', dist: centerDistPx(heroRect, nongStack500Rect) },
+        { label: 'NongCardsDown', dist: centerDistPx(heroRect, nongCardsDownRect) },
+        { label: 'NongCardsRevealed', dist: centerDistPx(heroRect, nongCardsRevealedRect) },
+        { label: 'NongHandLeft', dist: centerDistPx(heroRect, nongHandLeftRect) },
+        { label: 'NongHandRight', dist: centerDistPx(heroRect, nongHandRightRect) },
+      ];
+      const nearestHero = heroItems.reduce((a, b) => (a.dist <= b.dist ? a : b));
+      const nearestNong = nongItems.reduce((a, b) => (a.dist <= b.dist ? a : b));
+      expect(
+        nearestHero.dist,
+        `${vp.windowLabel} (${vp.canvasWidth}x${vp.canvasHeight}): Hero badge centre is farther from nearest Hero item (${nearestHero.label}: ${nearestHero.dist.toFixed(1)}px) than nearest Nóng item (${nearestNong.label}: ${nearestNong.dist.toFixed(1)}px)`,
+      ).toBeLessThan(nearestNong.dist);
+    },
+  );
+
+  it('sizes Hero compact pills monotonically by measured text width with >= 95% horizontal scale and keeps rival pills unchanged', async () => {
+    const {
+      ACTION_BUBBLE_CANVAS,
+      computeHeroActionBubbleLayout,
+      HERO_ACTION_BUBBLE_CANVAS,
+    } = await import('../../../src/ui/drill3d/scene/actionBubble');
+
+    // Rival canvas dimensions stay unchanged (pixel-identical)
+    expect(ACTION_BUBBLE_CANVAS).toEqual({
+      width: 384,
+      height: 112,
+      fontSizeNormal: 64,
+      fontSizeLong: 58,
+    });
+
+    // Measured Brave 700 64px widths ordered monotonically from Fold through Raise 500
+    const samples: readonly { readonly label: string; readonly measuredWidth: number }[] = [
+      { label: 'Fold', measuredWidth: 130.22 },
+      { label: 'All-in', measuredWidth: 164.16 },
+      { label: 'Check', measuredWidth: 179.59 },
+      { label: 'Bet 50', measuredWidth: 191.84 },
+      { label: 'Call 50', measuredWidth: 202.03 },
+      { label: 'Bet 100', measuredWidth: 228.66 },
+      { label: 'Bet 500', measuredWidth: 228.66 },
+      { label: 'Call 100', measuredWidth: 238.84 },
+      { label: 'Call 500', measuredWidth: 238.84 },
+      { label: 'Raise 50', measuredWidth: 248.47 },
+      { label: 'Raise 100', measuredWidth: 285.28 },
+      { label: 'Raise 500', measuredWidth: 285.28 },
+    ];
+
+    let prevWidth = 0;
+    let prevScale = 1;
+    for (const sample of samples) {
+      const layout = computeHeroActionBubbleLayout(sample.measuredWidth);
+      expect(layout.canvasHeight).toBe(HERO_ACTION_BUBBLE_CANVAS.height);
+      expect(layout.fontSize).toBe(HERO_ACTION_BUBBLE_CANVAS.fontSize);
+      expect(layout.canvasWidth).toBeGreaterThanOrEqual(prevWidth);
+      expect(layout.horizontalScale).toBeLessThanOrEqual(prevScale);
+      expect(
+        layout.horizontalScale,
+        `${sample.label} horizontalScale ${layout.horizontalScale.toFixed(4)} fell below 0.95`,
+      ).toBeGreaterThanOrEqual(0.95);
+      if (sample.measuredWidth <= HERO_ACTION_BUBBLE_CANVAS.maxWidth - HERO_ACTION_BUBBLE_CANVAS.minHorizontalPadding) {
+        expect(layout.horizontalScale).toBe(1);
+      }
+      prevWidth = layout.canvasWidth;
+      prevScale = layout.horizontalScale;
     }
   });
 });

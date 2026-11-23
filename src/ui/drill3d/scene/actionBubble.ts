@@ -81,6 +81,9 @@ function drawPillPath(
   ctx.closePath();
 }
 
+const BUBBLE_FONT_FAMILY =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
 /**
  * Draws a crisp, high-contrast canvas texture for a 3D billboard action bubble.
  * Sized at 384x112 with bold typography so projected cap height stays >= 9 CSS px
@@ -94,28 +97,122 @@ export const ACTION_BUBBLE_CANVAS = {
 } as const;
 
 /**
- * Compact pill canvas for Hero's badge: preserves the exact 112px height and 64/58px
- * bold typography of ACTION_BUBBLE_CANVAS while trimming excess horizontal padding so
- * Hero's badge fits cleanly on the near-right felt without overlapping cards, stacks,
- * hands/forearms, or HUD overlays.
+ * Variable-width compact pill canvas for Hero's badge: keeps 64px bold typography
+ * inside a 92px-tall canvas (trimmed vertical padding) so projected cap height stays
+ * >= 9 CSS px at 320x700 while canvas width grows monotonically from ctx.measureText
+ * up to 300px, avoiding glyph squeeze on long labels (up to Raise 500) and freeing
+ * vertical space to anchor closer to Hero's right hand.
  */
 export const HERO_ACTION_BUBBLE_CANVAS = {
-  width: 264,
-  height: 112,
-  fontSizeNormal: 64,
-  fontSizeLong: 58,
+  width: 300,
+  minWidth: 196,
+  maxWidth: 300,
+  height: 92,
+  fontSize: 64,
+  fontWeight: 700,
+  desiredHorizontalPadding: 40,
+  minHorizontalPadding: 24,
 } as const;
+
+export interface HeroActionBubbleLayout {
+  readonly canvasWidth: number;
+  readonly canvasHeight: number;
+  readonly fontSize: number;
+  readonly textMaxWidth: number;
+  readonly measuredTextWidth: number;
+  readonly horizontalScale: number;
+}
+
+/**
+ * Pure monotonic sizing rule for Hero's variable-width pill based on measured text width
+ * (never label.length). Width grows smoothly between minWidth and maxWidth as measured
+ * width increases, keeping horizontalScale === 1 until maxWidth - minHorizontalPadding.
+ */
+export function computeHeroActionBubbleLayout(
+  measuredTextWidth: number,
+): HeroActionBubbleLayout {
+  const safeMeasured =
+    Number.isFinite(measuredTextWidth) && measuredTextWidth > 0 ? measuredTextWidth : 0;
+  const desiredWidth =
+    Math.ceil((safeMeasured + HERO_ACTION_BUBBLE_CANVAS.desiredHorizontalPadding) / 2) * 2;
+  const canvasWidth = Math.min(
+    HERO_ACTION_BUBBLE_CANVAS.maxWidth,
+    Math.max(HERO_ACTION_BUBBLE_CANVAS.minWidth, desiredWidth),
+  );
+  const textMaxWidth = canvasWidth - HERO_ACTION_BUBBLE_CANVAS.minHorizontalPadding;
+  const horizontalScale = safeMeasured > textMaxWidth ? textMaxWidth / safeMeasured : 1;
+  return {
+    canvasWidth,
+    canvasHeight: HERO_ACTION_BUBBLE_CANVAS.height,
+    fontSize: HERO_ACTION_BUBBLE_CANVAS.fontSize,
+    textMaxWidth,
+    measuredTextWidth: safeMeasured,
+    horizontalScale,
+  };
+}
 
 export interface ActionBubbleTextureOptions {
   readonly compact?: boolean;
+}
+
+function createCompactHeroActionBubbleTexture(spec: ActionBubbleSpec): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = HERO_ACTION_BUBBLE_CANVAS.maxWidth;
+  canvas.height = HERO_ACTION_BUBBLE_CANVAS.height;
+  const ctx = canvas.getContext('2d');
+  const font = `${HERO_ACTION_BUBBLE_CANVAS.fontWeight} ${HERO_ACTION_BUBBLE_CANVAS.fontSize}px ${BUBBLE_FONT_FAMILY}`;
+
+  let layout = computeHeroActionBubbleLayout(HERO_ACTION_BUBBLE_CANVAS.maxWidth);
+  if (ctx) {
+    ctx.font = font;
+    layout = computeHeroActionBubbleLayout(ctx.measureText(spec.label).width);
+
+    canvas.width = layout.canvasWidth;
+    canvas.height = layout.canvasHeight;
+
+    const style = TONE_STYLES[spec.tone];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle grounded shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(22, 16, 12, 0.30)';
+    drawPillPath(ctx, 6, 8, layout.canvasWidth - 12, 76, 38);
+    ctx.fill();
+    ctx.restore();
+
+    // Main pill body
+    drawPillPath(ctx, 4, 4, layout.canvasWidth - 8, 76, 38);
+    ctx.fillStyle = style.bg;
+    ctx.fill();
+
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = style.border;
+    ctx.stroke();
+
+    // Bold, high-contrast label sized monotonically from measureText
+    ctx.fillStyle = style.text;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = font;
+    ctx.fillText(spec.label, layout.canvasWidth / 2, 43, layout.textMaxWidth);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.userData.bubbleLayout = layout;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 export function createActionBubbleTexture(
   spec: ActionBubbleSpec,
   options: ActionBubbleTextureOptions = {},
 ): THREE.CanvasTexture {
-  const compact = options.compact ?? false;
-  const dims = compact ? HERO_ACTION_BUBBLE_CANVAS : ACTION_BUBBLE_CANVAS;
+  if (options.compact) {
+    return createCompactHeroActionBubbleTexture(spec);
+  }
+
+  const dims = ACTION_BUBBLE_CANVAS;
   const canvas = document.createElement('canvas');
   canvas.width = dims.width;
   canvas.height = dims.height;
@@ -144,10 +241,8 @@ export function createActionBubbleTexture(
     ctx.fillStyle = style.text;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const longThreshold = compact ? 7 : 9;
-    const fontSize =
-      spec.label.length > longThreshold ? dims.fontSizeLong : dims.fontSizeNormal;
-    ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    const fontSize = spec.label.length > 9 ? dims.fontSizeLong : dims.fontSizeNormal;
+    ctx.font = `800 ${fontSize}px ${BUBBLE_FONT_FAMILY}`;
     ctx.fillText(spec.label, dims.width / 2, 54, dims.width - 48);
   }
 
