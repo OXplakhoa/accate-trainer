@@ -24,6 +24,7 @@ import {
   type MultiPotCallEvResult,
   type MultiPotEvSliceInput,
   type OpponentRangeInput,
+  type PublicDecisionSeat,
   type RangeOutsAnalysis,
 } from '../calculator';
 import { formatCard, type Card } from '../cards';
@@ -100,7 +101,9 @@ export function extractPublicTimelineForState(state: HandState): readonly Public
  * on the current street, or the last actor on an earlier street, or the first non-folded rival).
  */
 export function findPrimaryRivalSeat(
-  state: HandState,
+  state: Pick<HandState, 'street'> & {
+    readonly seats: readonly Pick<PublicDecisionSeat, 'playerId' | 'seatIndex' | 'status'>[];
+  },
   heroId: string,
   publicTimeline: readonly PublicTimelineEvent[],
 ): { readonly playerId: string; readonly seatIndex: number } {
@@ -158,17 +161,19 @@ interface RawPotLevelSlice {
  * is smaller than the full called level. Non-all-in players who have not matched `currentBet`
  * (e.g. players who checked before a bet/raise or have not acted yet) do not cap a side pot.
  */
-function buildContestedPotSlicesForCall(
-  state: HandState,
+export function buildContestedPotSlicesForCall(
+  seats: readonly Pick<PublicDecisionSeat, 'playerId' | 'status' | 'streetContribution' | 'totalContribution'>[],
+  currentBet: number,
+  potBeforeCall: number,
   heroId: string,
   callAmount: number,
   primaryRivalPlayerId: string,
 ): readonly RawPotLevelSlice[] {
-  const heroSeat = state.seats.find((s) => s.playerId === heroId)!;
+  const heroSeat = seats.find((s) => s.playerId === heroId)!;
   const heroBefore = heroSeat.totalContribution;
   const heroAfter = heroBefore + callAmount;
 
-  const entries = state.seats.map((s) => ({
+  const entries = seats.map((s) => ({
     playerId: s.playerId,
     status: s.status,
     streetContribution: s.streetContribution,
@@ -209,9 +214,9 @@ function buildContestedPotSlicesForCall(
     if (e.status === 'all-in') {
       return true;
     }
-    if (state.currentBet > 0) {
+    if (currentBet > 0) {
       return (
-        e.streetContribution >= state.currentBet || e.playerId === primaryRivalPlayerId
+        e.streetContribution >= currentBet || e.playerId === primaryRivalPlayerId
       );
     }
     return true;
@@ -289,7 +294,7 @@ function buildContestedPotSlicesForCall(
   if (merged.length === 0) {
     return Object.freeze([
       {
-        potBeforeCall: chipValue(state.pot),
+        potBeforeCall,
         heroAddedAmount: callAmount,
         heroEligible: true,
         eligiblePlayerIds: [primaryRivalPlayerId, heroId],
@@ -336,6 +341,18 @@ export interface BuildDrillSpotSolutionInput {
   readonly outsQuestionKind?: DrillOutsQuestionKind;
   readonly fixtureId?: DrillFixtureId;
   readonly equitySamples?: number;
+}
+
+export function analyzeDrillRangeOuts(
+  snapshot: DecisionSnapshot,
+  opponentRange: OpponentRangeInput,
+): RangeOutsAnalysis {
+  return analyzeOutsAgainstRange({
+    heroCards: snapshot.heroCards,
+    board: snapshot.board,
+    opponentRange,
+    assumptionsContext: assumptionsContextFromSnapshot(snapshot),
+  });
 }
 
 /**
@@ -427,7 +444,9 @@ export function buildDrillSpotSolution(input: BuildDrillSpotSolutionInput): {
 
   // Compute multi-pot equity split across eligible pots
   const rawSlices = buildContestedPotSlicesForCall(
-    state,
+    state.seats,
+    state.currentBet,
+    snapshot.potBeforeCall,
     heroId,
     snapshot.callAmount,
     primaryRivalPlayerId,
@@ -575,15 +594,10 @@ export function buildDrillSpotSolution(input: BuildDrillSpotSolutionInput): {
     });
 
     const primaryRange = rangeByPlayerId.get(primaryRivalPlayerId) ?? contestingRanges[0]!;
-    rangeOutsAnalysis = analyzeOutsAgainstRange({
-      heroCards: snapshot.heroCards,
-      board: snapshot.board,
-      opponentRange: {
-        opponentId: primaryRivalPlayerId,
-        label: `${primaryRange.name} (${primaryRange.styleLabel})`,
-        combos: primaryRange.combos,
-      },
-      assumptionsContext: assumptionsCtx,
+    rangeOutsAnalysis = analyzeDrillRangeOuts(snapshot, {
+      opponentId: primaryRivalPlayerId,
+      label: `${primaryRange.name} (${primaryRange.styleLabel})`,
+      combos: primaryRange.combos,
     });
   }
 

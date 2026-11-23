@@ -489,12 +489,14 @@ export function analyzeOutsAgainstRange(
   const improvementOnlyCards: RangeOutCardDetail[] = [];
   const nonOutCards: RangeOutCardDetail[] = [];
   const blockedCards: RangeOutCardDetail[] = [];
+  const opponentNextHands = new Map<number, HandValue>();
 
   for (const card of remainingDeck) {
     const boardAfter = [...board, card];
     const heroAfter = evaluateHand([...heroCards, ...boardAfter]);
     const improvementKind = classifyImprovement(currentHand, heroAfter);
-    const cardBit = cardMaskBit(cardToIndex(card));
+    const cardId = cardToIndex(card);
+    const cardBit = cardMaskBit(cardId);
 
     let validComboCount = 0;
     let validWeight = 0;
@@ -519,7 +521,18 @@ export function analyzeOutsAgainstRange(
 
       const w = combo.weight;
       const beforeCmp = comboBeforeCmps[i]!;
-      const oppAfter = evaluateHand([...combo.cards, ...boardAfter]);
+      // The current board is fixed. The same three extra cards can occur
+      // with a different one marked as the next card, but rank identically.
+      const [firstId, secondId] = combo.cardIds;
+      const low = Math.min(cardId, secondId);
+      const high = Math.max(cardId, firstId);
+      const mid = cardId + firstId + secondId - low - high;
+      const key = (low << 12) | (mid << 6) | high;
+      let oppAfter = opponentNextHands.get(key);
+      if (oppAfter === undefined) {
+        oppAfter = evaluateHand([...combo.cards, ...boardAfter]);
+        opponentNextHands.set(key, oppAfter);
+      }
       const afterCmp = compareHands(heroAfter, oppAfter);
 
       validComboCount++;

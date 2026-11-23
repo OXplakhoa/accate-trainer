@@ -1,7 +1,7 @@
 import type { Card } from '../cards';
 import { chipValue } from '../chips';
 import { getLegalActions } from '../hand';
-import type { HandState, LegalActions, Street } from '../handTypes';
+import type { HandState, LegalActions, PlayerStatus, Street } from '../handTypes';
 import { calculatePots, type PotSlice } from '../pots';
 
 export type CalculatorErrorCode =
@@ -143,6 +143,19 @@ export interface DecisionSnapshot {
   readonly legalActions: LegalActions | null;
 }
 
+export interface PublicDecisionSeat {
+  readonly playerId: string;
+  readonly seatIndex: number;
+  readonly status: PlayerStatus;
+  readonly stackValue: number;
+  readonly streetContribution: number;
+  readonly totalContribution: number;
+}
+
+export interface DecisionSnapshotWithSeats extends DecisionSnapshot {
+  readonly publicSeats: readonly PublicDecisionSeat[];
+}
+
 function buildPositionFromHandState(state: HandState, heroSeatIdx: number): PositionAssumption {
   const n = state.seats.length;
   const order: number[] = [];
@@ -200,7 +213,17 @@ function buildPositionFromHandState(state: HandState, heroSeatIdx: number): Posi
  * Never inspects `state.deck`, `state.outcome`, or any opponent's `holeCards`,
  * and never mutates `state`.
  */
-export function extractDecisionSnapshot(state: HandState, heroId: string): DecisionSnapshot {
+export function extractDecisionSnapshot(state: HandState, heroId: string): DecisionSnapshot;
+export function extractDecisionSnapshot(
+  state: HandState,
+  heroId: string,
+  options: { readonly includePublicSeats: true },
+): DecisionSnapshotWithSeats;
+export function extractDecisionSnapshot(
+  state: HandState,
+  heroId: string,
+  options?: { readonly includePublicSeats: true },
+): DecisionSnapshot {
   const heroIdx = state.seats.findIndex((seat) => seat.playerId === heroId);
   if (heroIdx === -1) {
     throw new CalculatorError('player-not-found', `Hero "${heroId}" is not seated in this hand`);
@@ -259,6 +282,16 @@ export function extractDecisionSnapshot(state: HandState, heroId: string): Decis
     position: buildPositionFromHandState(state, heroIdx),
     potSlices: Object.freeze([...breakdown.pots]),
     legalActions,
+    ...(options?.includePublicSeats && {
+      publicSeats: Object.freeze(state.seats.map((seat) => Object.freeze({
+        playerId: seat.playerId,
+        seatIndex: seat.seatIndex,
+        status: seat.status,
+        stackValue: chipValue(seat.stack),
+        streetContribution: seat.streetContribution,
+        totalContribution: seat.totalContribution,
+      }))),
+    }),
   });
 }
 

@@ -459,6 +459,23 @@ function evaluateShowdownOutcome(
  *   combinations quickly, and explicitly reports when `completedSamples < requestedSamples`.
  */
 export function simulateEquity(input: SimulateEquityInput): EquityResult {
+  const simulation = createEquitySimulation(input);
+  simulation.step(Infinity);
+  return simulation.result();
+}
+
+/**
+ * Pauses the same Monte Carlo calculation without restarting its RNGs or accumulators.
+ * Both budgets are per step. Rejected attempts consume work but do not consume samples.
+ */
+export function createEquitySimulation(input: SimulateEquityInput): {
+  readonly step: (maxSamples: number, maxAttempts?: number) => {
+    readonly done: boolean;
+    readonly completedSamples: number;
+    readonly attempts: number;
+  };
+  readonly result: () => EquityResult;
+} {
   const {
     heroCards,
     board,
@@ -528,30 +545,100 @@ export function simulateEquity(input: SimulateEquityInput): EquityResult {
   let tieEquitySum = 0;
   let equitySum = 0;
 
-  while (completedSamples < samples && attempts < maxAttempts) {
-    attempts++;
+  const step = (sampleBudget: number, attemptBudget = Infinity) => {
+    const sampleLimit = Math.min(samples, completedSamples + sampleBudget);
+    const attemptLimit = Math.min(maxAttempts, attempts + attemptBudget);
+    while (completedSamples < sampleLimit && attempts < attemptLimit) {
+      attempts++;
 
-    let usedLo = 0;
-    let usedHi = 0;
-    let collision = false;
+      let usedLo = 0;
+      let usedHi = 0;
+      let collision = false;
 
-    for (let i = 0; i < k; i++) {
-      const { cdf, totalWeight } = cdfs[i]!;
-      const idx = sampleFromCdf(cdf, totalWeight, comboRng.next());
-      const combo = normalizedRanges[i]!.combos[idx]!;
-      if ((usedLo & combo.maskLo) !== 0 || (usedHi & combo.maskHi) !== 0) {
-        collision = true;
-        break;
+      for (let i = 0; i < k; i++) {
+        const { cdf, totalWeight } = cdfs[i]!;
+        const idx = sampleFromCdf(cdf, totalWeight, comboRng.next());
+        const combo = normalizedRanges[i]!.combos[idx]!;
+        if ((usedLo & combo.maskLo) !== 0 || (usedHi & combo.maskHi) !== 0) {
+          collision = true;
+          break;
+        }
+        usedLo |= combo.maskLo;
+        usedHi |= combo.maskHi;
+        chosenCombos[i] = combo;
       }
-      usedLo |= combo.maskLo;
-      usedHi |= combo.maskHi;
-      chosenCombos[i] = combo;
+
+      if (collision) {
+        rejectedAttempts++;
+        consecutiveRejections++;
+        if (!feasibilityChecked && consecutiveRejections >= FEASIBILITY_CHECK_STREAK) {
+          feasibilityChecked = true;
+          const status = checkJointFeasibility(rangeMaskInfos, maxFeasibilitySteps);
+          if (status === 'impossible') {
+            throw new CalculatorError(
+              'impossible-range-combination',
+              'No pairwise card-disjoint combination exists across the provided opponent ranges',
+            );
+          }
+        }
+        continue;
+      }
+
+      consecutiveRejections = 0;
+      feasibilityChecked = true;
+
+      if (missingBoardCount > 0) {
+        availableBoardPool.length = 0;
+        for (let i = 0; i < baseRemainingDeck.length; i++) {
+          const cardIdx = baseRemainingIndices[i]!;
+          const blocked =
+            cardIdx < 26
+              ? (usedLo & (1 << cardIdx)) !== 0
+              : (usedHi & (1 << (cardIdx - 26))) !== 0;
+          if (!blocked) {
+            availableBoardPool.push(baseRemainingDeck[i]!);
+          }
+        }
+
+        // Partial Fisher-Yates without replacement for missing board cards.
+        for (let draw = 0; draw < missingBoardCount; draw++) {
+          const remaining = availableBoardPool.length - draw;
+          const pickOffset = boardRng.int(remaining);
+          const swapIdx = draw + pickOffset;
+          const picked = availableBoardPool[swapIdx]!;
+          availableBoardPool[swapIdx] = availableBoardPool[draw]!;
+          availableBoardPool[draw] = picked;
+          fullBoard[board.length + draw] = picked;
+        }
+      }
+
+      const { outcome, equityShare } = evaluateShowdownOutcome(heroCards, chosenCombos, fullBoard);
+      if (outcome === 'win') {
+        winCount++;
+        equitySum += 1;
+      } else if (outcome === 'tie') {
+        tieCount++;
+        tieEquitySum += equityShare;
+        equitySum += equityShare;
+      } else {
+        loseCount++;
+      }
+      completedSamples++;
+    }
+    return {
+      done: completedSamples === samples || attempts === maxAttempts,
+      completedSamples,
+      attempts,
+    };
+  };
+
+  const result = (): EquityResult => {
+    if (completedSamples < samples && attempts < maxAttempts) {
+      throw new Error('Equity simulation has not finished');
     }
 
-    if (collision) {
-      rejectedAttempts++;
-      consecutiveRejections++;
-      if (!feasibilityChecked && consecutiveRejections >= FEASIBILITY_CHECK_STREAK) {
+    if (completedSamples === 0) {
+      if (!feasibilityChecked) {
         feasibilityChecked = true;
         const status = checkJointFeasibility(rangeMaskInfos, maxFeasibilitySteps);
         if (status === 'impossible') {
@@ -561,128 +648,75 @@ export function simulateEquity(input: SimulateEquityInput): EquityResult {
           );
         }
       }
-      continue;
+      throw new CalculatorError(
+        'max-attempts-exceeded-no-samples',
+        `Reached maxAttempts (${maxAttempts}) without collecting any valid disjoint sample`,
+      );
     }
 
-    consecutiveRejections = 0;
-    feasibilityChecked = true;
+    const reachedTargetSamples = completedSamples === samples;
+    const stopReason: EquityStopReason = reachedTargetSamples
+      ? 'target-reached'
+      : 'max-attempts-reached';
+    const warning = reachedTargetSamples
+      ? null
+      : `Không đạt đủ số mẫu yêu cầu (${completedSamples}/${samples}) sau ${attempts} lần thử do giới hạn công việc tối đa.`;
 
-    if (missingBoardCount > 0) {
-      availableBoardPool.length = 0;
-      for (let i = 0; i < baseRemainingDeck.length; i++) {
-        const cardIdx = baseRemainingIndices[i]!;
-        const blocked =
-          cardIdx < 26
-            ? (usedLo & (1 << cardIdx)) !== 0
-            : (usedHi & (1 << (cardIdx - 26))) !== 0;
-        if (!blocked) {
-          availableBoardPool.push(baseRemainingDeck[i]!);
-        }
-      }
+    const notes: string[] = [
+      'Mô phỏng Monte Carlo theo phân phối tích trọng số có điều kiện (rejection sampling độc lập, không lệ thuộc thứ tự ghế).',
+      'Equity chia hòa theo phần (1 / số người cùng mạnh nhất).',
+      ...(warning !== null ? [warning] : []),
+      ...(assumptionsContext?.notes ?? []),
+    ];
 
-      // Partial Fisher-Yates without replacement for missing board cards.
-      for (let draw = 0; draw < missingBoardCount; draw++) {
-        const remaining = availableBoardPool.length - draw;
-        const pickOffset = boardRng.int(remaining);
-        const swapIdx = draw + pickOffset;
-        const picked = availableBoardPool[swapIdx]!;
-        availableBoardPool[swapIdx] = availableBoardPool[draw]!;
-        availableBoardPool[draw] = picked;
-        fullBoard[board.length + draw] = picked;
-      }
-    }
+    const assumptions: CalculationAssumptions = Object.freeze({
+      method: 'monte-carlo',
+      street: assumptionsContext?.street ?? street,
+      opponentCount: k,
+      ranges: Object.freeze(normalizedRanges.map((r) => r.summary)),
+      ...(assumptionsContext?.potBeforeAction !== undefined
+        ? { potBeforeAction: assumptionsContext.potBeforeAction }
+        : {}),
+      ...(assumptionsContext?.heroStack !== undefined
+        ? { heroStack: assumptionsContext.heroStack }
+        : {}),
+      ...(assumptionsContext?.streetCap !== undefined
+        ? { streetCap: assumptionsContext.streetCap }
+        : {}),
+      ...(assumptionsContext?.position !== undefined
+        ? { position: assumptionsContext.position }
+        : {}),
+      samples: Object.freeze({
+        requested: samples,
+        completed: completedSamples,
+        attempts,
+        rejectedAttempts,
+        reachedTarget: reachedTargetSamples,
+        seed: rng.seed,
+      }),
+      notes: Object.freeze(notes),
+    });
 
-    const { outcome, equityShare } = evaluateShowdownOutcome(heroCards, chosenCombos, fullBoard);
-    if (outcome === 'win') {
-      winCount++;
-      equitySum += 1;
-    } else if (outcome === 'tie') {
-      tieCount++;
-      tieEquitySum += equityShare;
-      equitySum += equityShare;
-    } else {
-      loseCount++;
-    }
-    completedSamples++;
-  }
-
-  if (completedSamples === 0) {
-    if (!feasibilityChecked) {
-      feasibilityChecked = true;
-      const status = checkJointFeasibility(rangeMaskInfos, maxFeasibilitySteps);
-      if (status === 'impossible') {
-        throw new CalculatorError(
-          'impossible-range-combination',
-          'No pairwise card-disjoint combination exists across the provided opponent ranges',
-        );
-      }
-    }
-    throw new CalculatorError(
-      'max-attempts-exceeded-no-samples',
-      `Reached maxAttempts (${maxAttempts}) without collecting any valid disjoint sample`,
-    );
-  }
-
-  const reachedTargetSamples = completedSamples === samples;
-  const stopReason: EquityStopReason = reachedTargetSamples
-    ? 'target-reached'
-    : 'max-attempts-reached';
-  const warning = reachedTargetSamples
-    ? null
-    : `Không đạt đủ số mẫu yêu cầu (${completedSamples}/${samples}) sau ${attempts} lần thử do giới hạn công việc tối đa.`;
-
-  const notes: string[] = [
-    'Mô phỏng Monte Carlo theo phân phối tích trọng số có điều kiện (rejection sampling độc lập, không lệ thuộc thứ tự ghế).',
-    'Equity chia hòa theo phần (1 / số người cùng mạnh nhất).',
-    ...(warning !== null ? [warning] : []),
-    ...(assumptionsContext?.notes ?? []),
-  ];
-
-  const assumptions: CalculationAssumptions = Object.freeze({
-    method: 'monte-carlo',
-    street: assumptionsContext?.street ?? street,
-    opponentCount: k,
-    ranges: Object.freeze(normalizedRanges.map((r) => r.summary)),
-    ...(assumptionsContext?.potBeforeAction !== undefined
-      ? { potBeforeAction: assumptionsContext.potBeforeAction }
-      : {}),
-    ...(assumptionsContext?.heroStack !== undefined
-      ? { heroStack: assumptionsContext.heroStack }
-      : {}),
-    ...(assumptionsContext?.streetCap !== undefined
-      ? { streetCap: assumptionsContext.streetCap }
-      : {}),
-    ...(assumptionsContext?.position !== undefined
-      ? { position: assumptionsContext.position }
-      : {}),
-    samples: Object.freeze({
-      requested: samples,
-      completed: completedSamples,
+    return Object.freeze({
+      street,
+      opponentCount: k,
+      equity: equitySum / completedSamples,
+      winRate: winCount / completedSamples,
+      tieRate: tieCount / completedSamples,
+      tieEquityShare: tieEquitySum / completedSamples,
+      loseRate: loseCount / completedSamples,
+      requestedSamples: samples,
+      completedSamples,
       attempts,
       rejectedAttempts,
-      reachedTarget: reachedTargetSamples,
-      seed: rng.seed,
-    }),
-    notes: Object.freeze(notes),
-  });
+      reachedTargetSamples,
+      stopReason,
+      warning,
+      assumptions,
+    });
+  };
 
-  return Object.freeze({
-    street,
-    opponentCount: k,
-    equity: equitySum / completedSamples,
-    winRate: winCount / completedSamples,
-    tieRate: tieCount / completedSamples,
-    tieEquityShare: tieEquitySum / completedSamples,
-    loseRate: loseCount / completedSamples,
-    requestedSamples: samples,
-    completedSamples,
-    attempts,
-    rejectedAttempts,
-    reachedTargetSamples,
-    stopReason,
-    warning,
-    assumptions,
-  });
+  return Object.freeze({ step, result });
 }
 
 /**
