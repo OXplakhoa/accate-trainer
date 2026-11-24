@@ -145,6 +145,7 @@ export function buildPlaceholderRival(
   const chestGroup = body.getObjectByName('RivalChest') as THREE.Group;
 
   const headPivot = new THREE.Group();
+  headPivot.name = 'RivalHeadPivot';
   const baseHeadY = 0.42;
   headPivot.position.set(0, baseHeadY, 0.03);
   bodyContainer.add(headPivot);

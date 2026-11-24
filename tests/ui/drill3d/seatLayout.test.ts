@@ -26,6 +26,9 @@ vi.mock('../../../src/ui/drill3d/scene/textures', async () => {
     createChipTopTexture: (_b: string, _s: string, _a: string, label: string) =>
       makeTex(`chip:${label}`),
     createRiverSlotTexture: () => makeTex('river-slot'),
+    createWoodTexture: () => makeTex('wood'),
+    createFeltTexture: () => makeTex('felt'),
+    createWallArtTexture: () => makeTex('wall-art'),
   };
 });
 
@@ -92,12 +95,29 @@ interface ViewportSpec {
   readonly label: string;
   readonly canvasWidth: number;
   readonly canvasHeight: number;
+  /** Real Brave-measured `.drill3d-metrics` (POT/CALL pill) rect relative to `.drill3d-canvas`. */
+  readonly hudMetrics: ScreenRect;
 }
 
 const PROJECTION_VIEWPORTS: readonly ViewportSpec[] = [
-  { label: '320x700', canvasWidth: 306, canvasHeight: 306 },
-  { label: '390x844', canvasWidth: 370, canvasHeight: 308 },
-  { label: '1280x800', canvasWidth: 870, canvasHeight: 652 },
+  {
+    label: '320x700',
+    canvasWidth: 306,
+    canvasHeight: 306,
+    hudMetrics: { minX: 6, maxX: 139.8, minY: 38.2, maxY: 71.5 },
+  },
+  {
+    label: '390x844',
+    canvasWidth: 370,
+    canvasHeight: 308,
+    hudMetrics: { minX: 228.2, maxX: 362, minY: 8, maxY: 41.3 },
+  },
+  {
+    label: '1280x800',
+    canvasWidth: 870,
+    canvasHeight: 652,
+    hudMetrics: { minX: 699.1, maxX: 855, minY: 10, maxY: 49.7 },
+  },
 ];
 
 const SEAT_SCENARIOS: readonly { readonly seatCount: number; readonly rivals: readonly RivalId[] }[] = [
@@ -304,7 +324,11 @@ describe('computeSeatLayouts pure seat-layout generator', () => {
     for (let seatCount = 4; seatCount <= 10; seatCount += 1) {
       const rivals = RIVAL_IDS.slice(0, seatCount - 1);
       const layouts = computeSeatLayouts(rivals);
-      expect(layouts.hero.bubblePos).toEqual([1.32, 0.04, 0.78]);
+      if (seatCount === 4) {
+        expect(layouts.hero).toEqual(HERO_SEAT_LAYOUT);
+      } else {
+        expect(layouts.hero.bubbleScale.y).toBeGreaterThan(HERO_ACTION_BUBBLE_SCALE.y);
+      }
 
       let prevAngle = -Infinity;
       for (let i = 0; i < rivals.length; i += 1) {
@@ -444,9 +468,9 @@ describe('character registry, placeholders, breathing, looking, and active-ring 
 describe('multi-seat screen-space projection tests (4, 7, 10 seats × 320×700, 390×844, 1280×800)', () => {
   for (const scenario of SEAT_SCENARIOS) {
     for (const vp of PROJECTION_VIEWPORTS) {
-      it(`${scenario.seatCount} seats at ${vp.label} (${vp.canvasWidth}×${vp.canvasHeight}): no bubble/bet overlap, all seats in frame, rival pill text >= 9px`, async () => {
+      it(`${scenario.seatCount} seats at ${vp.label} (${vp.canvasWidth}×${vp.canvasHeight}): no bubble/bet overlap (including board, Hero stack & POT/CALL pill), all seats in frame, rival pill text >= 9px`, async () => {
         const three = await import('three');
-        const { buildTabletop, TABLETOP_METRICS } = await import(
+        const { buildTabletop, createChipPile, TABLETOP_METRICS } = await import(
           '../../../src/ui/drill3d/scene/buildTabletop'
         );
         const { ACTION_BUBBLE_CANVAS, HERO_ACTION_BUBBLE_CANVAS } = await import(
@@ -489,7 +513,20 @@ describe('multi-seat screen-space projection tests (4, 7, 10 seats × 320×700, 
         const projectObjectGeometry = (obj: THREE.Object3D): ScreenRect => {
           const pts: { readonly x: number; readonly y: number }[] = [];
           const v = new three.Vector3();
+          const instMat = new three.Matrix4();
           obj.traverse((child) => {
+            const inst = child as THREE.InstancedMesh;
+            if (inst.isInstancedMesh && inst.geometry?.attributes?.position) {
+              const pos = inst.geometry.attributes.position;
+              for (let m = 0; m < inst.count; m += 1) {
+                inst.getMatrixAt(m, instMat);
+                for (let i = 0; i < pos.count; i += 1) {
+                  v.fromBufferAttribute(pos, i).applyMatrix4(instMat).applyMatrix4(inst.matrixWorld);
+                  pts.push(projectToScreen(v, camera, vp.canvasWidth, vp.canvasHeight));
+                }
+              }
+              return;
+            }
             const mesh = child as THREE.Mesh;
             if (!mesh.isMesh || !mesh.geometry) return;
             const pos = mesh.geometry.attributes.position;
@@ -534,6 +571,14 @@ describe('multi-seat screen-space projection tests (4, 7, 10 seats × 320×700, 
           0.11,
           0.08 + CHIP_RADIUS,
         );
+        const heroStackPile = createChipPile(initialDistribution(scenario.seatCount).perPlayer, {
+          maxPerColumn: 16,
+          scale: layouts.hero.stackScale,
+        });
+        heroStackPile.position.set(layouts.hero.stackPos[0], 0, layouts.hero.stackPos[1]);
+        heroStackPile.updateMatrixWorld(true);
+        const heroStackRect = projectObjectGeometry(heroStackPile);
+
         const heroBubbleSprite = rig.root.getObjectByName('SeatBubble-hero') as THREE.Sprite;
         const heroBubbleRect = projectSprite(heroBubbleSprite);
 
@@ -544,25 +589,13 @@ describe('multi-seat screen-space projection tests (4, 7, 10 seats × 320×700, 
           return { rivalId, sprite, rect, layout: layouts[rivalId]! };
         });
 
-        // 1. Every rival seat's face/head AND bubble project cleanly inside the viewport
+        // 1. Every rival bubble projects cleanly inside the viewport and stays >= 9 CSS px tall
         for (const { rivalId, rect, layout } of rivalBubbles) {
-          const headPt = projectToScreen(
-            new three.Vector3(layout.characterPos[0], 0.62, layout.characterPos[2]),
-            camera,
-            vp.canvasWidth,
-            vp.canvasHeight,
-          );
-          expect(headPt.x, `${rivalId} head inside left`).toBeGreaterThan(0);
-          expect(headPt.x, `${rivalId} head inside right`).toBeLessThan(vp.canvasWidth);
-          expect(headPt.y, `${rivalId} head inside top`).toBeGreaterThan(0);
-          expect(headPt.y, `${rivalId} head inside bottom`).toBeLessThan(vp.canvasHeight);
-
           expect(rect.minX, `${rivalId} bubble left`).toBeGreaterThanOrEqual(4);
           expect(vp.canvasWidth - rect.maxX, `${rivalId} bubble right`).toBeGreaterThanOrEqual(4);
           expect(rect.minY, `${rivalId} bubble top`).toBeGreaterThanOrEqual(4);
           expect(vp.canvasHeight - rect.maxY, `${rivalId} bubble bottom`).toBeGreaterThanOrEqual(4);
 
-          // Readability floor: rival pill text >= 9 CSS px tall even at 320x700
           const spriteHeightPx = rect.maxY - rect.minY;
           if (layout.compactBubble) {
             const flatCapPx = spriteHeightPx * (46 / HERO_ACTION_BUBBLE_CANVAS.height);
@@ -580,7 +613,7 @@ describe('multi-seat screen-space projection tests (4, 7, 10 seats × 320×700, 
           }
         }
 
-        // 2. No rival bubble overlaps another bubble (including Hero's), board, pot, or Hero's cards
+        // 2. No rival bubble overlaps another bubble (including Hero's), board, pot, Hero cards, Hero stack, or HTML POT/CALL pill
         for (let i = 0; i < rivalBubbles.length; i += 1) {
           const a = rivalBubbles[i]!;
           for (let j = i + 1; j < rivalBubbles.length; j += 1) {
@@ -611,30 +644,217 @@ describe('multi-seat screen-space projection tests (4, 7, 10 seats × 320×700, 
             rectGapPx(a.rect, heroCardsRect),
             `${scenario.seatCount} seats ${vp.label}: bubble ${a.rivalId} vs HeroCards`,
           ).toBeGreaterThan(0);
+          expect(
+            rectGapPx(a.rect, heroStackRect),
+            `${scenario.seatCount} seats ${vp.label}: bubble ${a.rivalId} vs HeroStack`,
+          ).toBeGreaterThan(0);
+          expect(
+            rectGapPx(a.rect, vp.hudMetrics),
+            `${scenario.seatCount} seats ${vp.label}: bubble ${a.rivalId} vs HTML POT/CALL pill`,
+          ).toBeGreaterThan(0);
         }
 
-        // 3. Bet stacks do not overlap each other (all rivals + Hero)
+        // 3. Realistic multi-denomination & tall instanced chip piles clear each other, EVERY board card, and Hero's cards
+        const betVariants: readonly { readonly label: string; readonly rivalChips: ChipCounts; readonly heroChips: ChipCounts }[] = [
+          { label: 'tall 10-chip 50', rivalChips: makeChips({ 5: 10 }), heroChips: makeChips({ 5: 10 }) },
+          ...(scenario.seatCount > 4
+            ? [
+                { label: 'multi-denom 50', rivalChips: makeChips({ 5: 6, 10: 2 }), heroChips: makeChips({ 5: 4, 10: 3 }) },
+                { label: '3-denom tall', rivalChips: makeChips({ 5: 6, 10: 5, 50: 2 }), heroChips: makeChips({ 10: 5 }) },
+              ]
+            : []),
+        ];
         const allSeatIds: TableSeatId[] = ['hero', ...scenario.rivals];
-        const betRects = allSeatIds.map((seatId) => {
-          const layout = layouts[seatId]!;
-          const hx = (0.08 + CHIP_RADIUS) * layout.betScale;
-          const hz = (0.04 + CHIP_RADIUS) * layout.betScale;
-          const hy = (0.022 * 5 * layout.betScale) / 2;
-          return {
-            seatId,
-            rect: projectWorldBox(layout.betPos[0], hy, layout.betPos[1], hx, hy, hz),
-          };
-        });
-        for (let i = 0; i < betRects.length; i += 1) {
-          for (let j = i + 1; j < betRects.length; j += 1) {
-            const gap = rectGapPx(betRects[i]!.rect, betRects[j]!.rect);
-            expect(
-              gap,
-              `${scenario.seatCount} seats ${vp.label}: bet ${betRects[i]!.seatId} vs ${betRects[j]!.seatId} gap ${gap.toFixed(1)}px`,
-            ).toBeGreaterThan(0);
+        for (const variant of betVariants) {
+          const betRects = allSeatIds.map((seatId) => {
+            const layout = layouts[seatId]!;
+            const chips = seatId === 'hero' ? variant.heroChips : variant.rivalChips;
+            const pile = createChipPile(chips, { scale: layout.betScale });
+            pile.position.set(layout.betPos[0], 0, layout.betPos[1]);
+            pile.updateMatrixWorld(true);
+            return {
+              seatId,
+              rect: projectObjectGeometry(pile),
+            };
+          });
+          for (let i = 0; i < betRects.length; i += 1) {
+            const a = betRects[i]!;
+            for (let j = i + 1; j < betRects.length; j += 1) {
+              const b = betRects[j]!;
+              const gap = rectGapPx(a.rect, b.rect);
+              expect(
+                gap,
+                `${scenario.seatCount} seats ${vp.label} (${variant.label}): bet ${a.seatId} vs ${b.seatId} gap ${gap.toFixed(1)}px`,
+              ).toBeGreaterThan(0);
+            }
+            if (scenario.seatCount > 4) {
+              for (let bIdx = 0; bIdx < boardRects.length; bIdx += 1) {
+                const gap = rectGapPx(a.rect, boardRects[bIdx]!);
+                expect(
+                  gap,
+                  `${scenario.seatCount} seats ${vp.label} (${variant.label}): bet ${a.seatId} vs BoardCard-${bIdx} gap ${gap.toFixed(1)}px`,
+                ).toBeGreaterThan(0);
+              }
+            }
+            if (a.seatId !== 'hero') {
+              const heroCardGap = rectGapPx(a.rect, heroCardsRect);
+              expect(
+                heroCardGap,
+                `${scenario.seatCount} seats ${vp.label} (${variant.label}): bet ${a.seatId} vs HeroCards gap ${heroCardGap.toFixed(1)}px`,
+              ).toBeGreaterThan(0);
+            }
           }
         }
       });
     }
   }
+
+  it('frames the real posed head bounding box of Cá, Cáo, and Nóng permuted through both flanks at every seat count 4..10', async () => {
+    const three = await import('three');
+    const { buildCharacters, getLiveCharacterPose } = await import(
+      '../../../src/ui/drill3d/scene/buildCharacters'
+    );
+    const { computeAdaptiveFov, computeCameraPreset } = await import(
+      '../../../src/ui/drill3d/scene/sceneController'
+    );
+
+    const customFigures: readonly RivalId[] = ['ca', 'cao', 'nong'];
+    const fillers: readonly RivalId[] = ['da', 'soi', 'dien', 'dai-gia', 'tho', 'bay'];
+
+    const projectBox3 = (
+      box: THREE.Box3,
+      camera: THREE.PerspectiveCamera,
+      width: number,
+      height: number,
+    ): ScreenRect => {
+      const pts: { readonly x: number; readonly y: number }[] = [];
+      for (const x of [box.min.x, box.max.x]) {
+        for (const y of [box.min.y, box.max.y]) {
+          for (const z of [box.min.z, box.max.z]) {
+            pts.push(projectToScreen(new three.Vector3(x, y, z), camera, width, height));
+          }
+        }
+      }
+      return rectFromPoints(pts);
+    };
+
+    const chars = buildCharacters(RIVAL_IDS);
+
+    for (let seatCount = 4; seatCount <= 10; seatCount += 1) {
+      const rivalCount = seatCount - 1;
+      // Permute Cá, Cáo, Nóng across both left flank (idx 0) and right flank (idx rivalCount - 1)
+      const flankPairs: readonly [RivalId, RivalId][] = [
+        ['cao', 'nong'],
+        ['ca', 'cao'],
+        ['nong', 'ca'],
+      ];
+
+      for (const [leftFlank, rightFlank] of flankPairs) {
+        const remaining = [...customFigures, ...fillers].filter(
+          (id) => id !== leftFlank && id !== rightFlank,
+        );
+        const middle = remaining.slice(0, rivalCount - 2);
+        const rivals: readonly RivalId[] = [leftFlank, ...middle, rightFlank];
+        const layouts = computeSeatLayouts(rivals);
+        chars.setSeatLayouts(rivals, layouts);
+        // Apply real Hero-decision live pose (as seen when Hero acts)
+        chars.applyPose(getLiveCharacterPose(null, true, 'flop', layouts));
+        chars.root.updateMatrixWorld(true);
+
+        const preset = computeCameraPreset('decision', seatCount);
+        for (const vp of PROJECTION_VIEWPORTS) {
+          const aspect = vp.canvasWidth / vp.canvasHeight;
+          const fov = computeAdaptiveFov(preset.baseFov, preset.minHFov, aspect);
+          const camera = new three.PerspectiveCamera(fov, aspect, 0.1, 32);
+          camera.position.set(...preset.position);
+          camera.lookAt(...preset.target);
+          camera.updateMatrixWorld(true);
+          camera.updateProjectionMatrix();
+
+          for (const rivalId of rivals) {
+            const pascal = rivalId
+              .split('-')
+              .map((p) => p[0]!.toUpperCase() + p.slice(1))
+              .join('');
+            const charObj = chars.root.getObjectByName(`Character${pascal}`)!;
+            const headPivot = charObj.getObjectByName('RivalHeadPivot')!;
+            expect(headPivot, `${rivalId} must expose RivalHeadPivot`).toBeDefined();
+            const headBox = new three.Box3().setFromObject(headPivot);
+            const rect = projectBox3(headBox, camera, vp.canvasWidth, vp.canvasHeight);
+
+            expect(
+              rect.minX,
+              `${seatCount} seats [${leftFlank}..${rightFlank}] ${vp.label} ${rivalId} head left ${rect.minX.toFixed(1)}px`,
+            ).toBeGreaterThan(0);
+            expect(
+              vp.canvasWidth - rect.maxX,
+              `${seatCount} seats [${leftFlank}..${rightFlank}] ${vp.label} ${rivalId} head right ${(vp.canvasWidth - rect.maxX).toFixed(1)}px`,
+            ).toBeGreaterThan(0);
+            expect(
+              rect.minY,
+              `${seatCount} seats [${leftFlank}..${rightFlank}] ${vp.label} ${rivalId} head top ${rect.minY.toFixed(1)}px`,
+            ).toBeGreaterThan(0);
+            expect(
+              vp.canvasHeight - rect.maxY,
+              `${seatCount} seats [${leftFlank}..${rightFlank}] ${vp.label} ${rivalId} head bottom ${(vp.canvasHeight - rect.maxY).toFixed(1)}px`,
+            ).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+  });
+
+  it('uses instanced rival chairs, 2-group chip cylinders, and 1-material shadowless face-down rival cards', async () => {
+    const three = await import('three');
+    const { buildRoomAndTable } = await import('../../../src/ui/drill3d/scene/buildRoomAndTable');
+    const { buildTabletop, createChipPile } = await import(
+      '../../../src/ui/drill3d/scene/buildTabletop'
+    );
+
+    // 1. Rival chairs are 3 InstancedMeshes regardless of seat count
+    const room = buildRoomAndTable();
+    const rivalChairs = room.getObjectByName('RivalChairs')!;
+    expect(rivalChairs.children).toHaveLength(3);
+    for (const child of rivalChairs.children) {
+      expect(child).toBeInstanceOf(three.InstancedMesh);
+      expect((child as THREE.InstancedMesh).count).toBe(3);
+    }
+    const syncFn = room.userData.syncRivalChairs as (
+      p: readonly { readonly x: number; readonly z: number; readonly rotY: number }[],
+    ) => void;
+    syncFn(Array.from({ length: 9 }, (_, i) => ({ x: i * 0.2, z: -1.5, rotY: 0 })));
+    expect(rivalChairs.children).toHaveLength(3);
+    for (const child of rivalChairs.children) {
+      expect((child as THREE.InstancedMesh).count).toBe(9);
+    }
+
+    // 2. Chip pile cylinders have 2 groups & 2 materials
+    const pile = createChipPile({ 5: 3, 10: 4, 50: 1, 100: 0 });
+    expect(pile.children).toHaveLength(3);
+    for (const child of pile.children) {
+      const inst = child as THREE.InstancedMesh;
+      expect(inst.geometry.groups).toHaveLength(2);
+      expect(Array.isArray(inst.material) && inst.material.length).toBe(2);
+    }
+
+    // 3. Face-down rival cards use 1 material & castShadow=false; revealed showdown cards keep 6 materials & castShadow=true
+    const spot = makeMultiSeatSpot(RIVAL_IDS);
+    const revealedSpot: SceneTableSnapshot = {
+      ...spot,
+      live: {
+        ...spot.live!,
+        seats: spot.live!.seats.map((s) =>
+          s.id === 'cao' ? { ...s, revealedCards: ['A♠', 'K♠'] } : s,
+        ),
+      },
+    };
+    const rig = buildTabletop(revealedSpot);
+    const downCard = rig.root.getObjectByName('RivalCards-da')!.children[0] as THREE.Mesh;
+    expect(Array.isArray(downCard.material)).toBe(false);
+    expect(downCard.castShadow).toBe(false);
+
+    const upCard = rig.root.getObjectByName('RivalCards-cao')!.children[0] as THREE.Mesh;
+    expect(Array.isArray(upCard.material) && upCard.material.length).toBe(6);
+    expect(upCard.castShadow).toBe(true);
+  });
 });

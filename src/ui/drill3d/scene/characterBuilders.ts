@@ -388,6 +388,7 @@ export function buildCaCharacter(shared: SharedRivalResources): RivalFigureRig {
   const chestGroup = body.getObjectByName('RivalChest') as THREE.Group;
 
   const headPivot = new THREE.Group();
+  headPivot.name = 'RivalHeadPivot';
   const baseHeadY = 0.42;
   headPivot.position.set(0, baseHeadY, 0.03);
   bodyContainer.add(headPivot);
@@ -545,6 +546,7 @@ export function buildCaoCharacter(shared: SharedRivalResources): RivalFigureRig 
   const chestGroup = body.getObjectByName('RivalChest') as THREE.Group;
 
   const headPivot = new THREE.Group();
+  headPivot.name = 'RivalHeadPivot';
   const baseHeadY = 0.42;
   headPivot.position.set(0, baseHeadY, 0.03);
   bodyContainer.add(headPivot);
@@ -723,6 +725,7 @@ export function buildNongCharacter(shared: SharedRivalResources): RivalFigureRig
   const chestGroup = body.getObjectByName('RivalChest') as THREE.Group;
 
   const headPivot = new THREE.Group();
+  headPivot.name = 'RivalHeadPivot';
   const baseHeadY = 0.42;
   headPivot.position.set(0, baseHeadY, 0.04);
   bodyContainer.add(headPivot);

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHIP_SET, emptyChips, initialDistribution, type ChipCounts } from '../../../src/engine';
+import { CHIP_SET, emptyChips, initialDistribution, RIVAL_IDS, type ChipCounts } from '../../../src/engine';
 import type { SceneTableSnapshot } from '../../../src/ui/drill3d/contract';
 import { CHIP_RADIUS } from '../../../src/ui/drill3d/scene/outs';
 import type { PublicTableSeat, TableSeatId } from '../../../src/ui/sandbox/types';
@@ -845,4 +845,266 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
       prevScale = layout.horizontalScale;
     }
   });
+
+  it.each([7, 10] as const)(
+    'scales Hero badge at %i seats to stay >= 9 CSS px flat-cap at 320×700 while clearing all obstacles across viewports',
+    async (seatCount) => {
+      const three = await import('three');
+      const { buildTabletop, createChipPile, TABLETOP_METRICS } = await import(
+        '../../../src/ui/drill3d/scene/buildTabletop'
+      );
+      const { HERO_ACTION_BUBBLE_CANVAS } = await import(
+        '../../../src/ui/drill3d/scene/actionBubble'
+      );
+      const { buildCharacters } = await import(
+        '../../../src/ui/drill3d/scene/buildCharacters'
+      );
+      const { computeSeatLayouts } = await import('../../../src/ui/drill3d/scene/seatLayout');
+      const { computeAdaptiveFov, computeCameraPreset } = await import(
+        '../../../src/ui/drill3d/scene/sceneController'
+      );
+
+      const rivals = RIVAL_IDS.slice(0, seatCount - 1);
+      const layouts = computeSeatLayouts(rivals);
+      const dist = initialDistribution(seatCount).perPlayer;
+
+      const seats: PublicTableSeat[] = [
+        {
+          id: 'hero',
+          stackChips: dist,
+          streetChips: makeChips({ 10: 5 }),
+          status: 'active',
+          lastAction: { type: 'raise', amount: 500 },
+          isActor: false,
+          isWinner: false,
+          revealedCards: ['7♥', '10♥'],
+        },
+        ...rivals.map((id) => ({
+          id,
+          stackChips: dist,
+          streetChips: makeChips({ 10: 5 }),
+          status: 'active' as const,
+          lastAction: { type: 'call' as const, amount: 50 },
+          isActor: false,
+          isWinner: false,
+          revealedCards: null,
+        })),
+      ];
+
+      const spot: SceneTableSnapshot = {
+        pot: seatCount * 50,
+        call: 0,
+        heroCards: ['7♥', '10♥'],
+        board: ['10♣', '3♥', '6♣', '2♥', 'Q♠'],
+        live: {
+          potChips: makeChips({ 5: 4, 10: seatCount * 5, 50: 2 }),
+          handNumber: 1,
+          timelineLength: 14,
+          street: 'river',
+          occupiedRivals: rivals,
+          activeRival: null,
+          activePlayerName: null,
+          payoutTransfers: [],
+          seats,
+        },
+      };
+
+      const rig = buildTabletop(spot);
+      rig.root.updateMatrixWorld(true);
+      const heroBubble = rig.root.getObjectByName('SeatBubble-hero') as THREE.Sprite;
+      expect(heroBubble).toBeDefined();
+
+      const boardHolders = [0, 1, 2, 3, 4].map((idx) => rig.root.getObjectByName(`BoardCard-${idx}`)!);
+      const heroCardsGroup = rig.root.getObjectByName('HeroCards')!;
+
+      const heroStack = createChipPile(dist, {
+        maxPerColumn: SEAT_STACK_MAX_PER_COLUMN,
+        scale: layouts.hero.stackScale,
+      });
+      heroStack.position.set(layouts.hero.stackPos[0], 0, layouts.hero.stackPos[1]);
+      heroStack.updateMatrixWorld(true);
+      const heroStackBox = new three.Box3().setFromObject(heroStack);
+
+      const characters = buildCharacters(rivals);
+      characters.setSeatLayouts(rivals, layouts);
+      characters.root.updateMatrixWorld(true);
+      const heroArmLeftBox = new three.Box3().setFromObject(
+        characters.root.getObjectByName('HeroArmLeft')!,
+      );
+      const heroArmRightBox = new three.Box3().setFromObject(
+        characters.root.getObjectByName('HeroArmRight')!,
+      );
+
+      const projectSpriteBillboard = (
+        sprite: THREE.Sprite,
+        camera: THREE.PerspectiveCamera,
+        width: number,
+        height: number,
+      ): ScreenRect => {
+        const camRight = new three.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+        const camUp = new three.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+        const center = sprite.getWorldPosition(new three.Vector3());
+        const halfW = sprite.scale.x / 2;
+        const halfH = sprite.scale.y / 2;
+        return rectFromPoints(
+          [
+            center.clone().addScaledVector(camRight, -halfW).addScaledVector(camUp, -halfH),
+            center.clone().addScaledVector(camRight, halfW).addScaledVector(camUp, -halfH),
+            center.clone().addScaledVector(camRight, halfW).addScaledVector(camUp, halfH),
+            center.clone().addScaledVector(camRight, -halfW).addScaledVector(camUp, halfH),
+          ].map((c) => projectToScreen(c, camera, width, height)),
+        );
+      };
+
+      const projectObjectGeometry = (
+        object: THREE.Object3D,
+        camera: THREE.PerspectiveCamera,
+        width: number,
+        height: number,
+      ): ScreenRect => {
+        const points: { readonly x: number; readonly y: number }[] = [];
+        const vertex = new three.Vector3();
+        const instanceMat = new three.Matrix4();
+        object.traverse((child) => {
+          const inst = child as THREE.InstancedMesh;
+          if (inst.isInstancedMesh && inst.geometry?.attributes?.position) {
+            const pos = inst.geometry.attributes.position;
+            for (let m = 0; m < inst.count; m += 1) {
+              inst.getMatrixAt(m, instanceMat);
+              for (let i = 0; i < pos.count; i += 1) {
+                vertex.fromBufferAttribute(pos, i).applyMatrix4(instanceMat).applyMatrix4(inst.matrixWorld);
+                points.push(projectToScreen(vertex, camera, width, height));
+              }
+            }
+            return;
+          }
+          const mesh = child as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
+          const pos = mesh.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i += 1) {
+            vertex.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+            points.push(projectToScreen(vertex, camera, width, height));
+          }
+        });
+        expect(points.length).toBeGreaterThan(0);
+        return rectFromPoints(points);
+      };
+
+      const projectBox3Corners = (
+        box: THREE.Box3,
+        camera: THREE.PerspectiveCamera,
+        width: number,
+        height: number,
+      ): ScreenRect => {
+        const points: { readonly x: number; readonly y: number }[] = [];
+        for (const x of [box.min.x, box.max.x]) {
+          for (const y of [box.min.y, box.max.y]) {
+            for (const z of [box.min.z, box.max.z]) {
+              points.push(projectToScreen(new three.Vector3(x, y, z), camera, width, height));
+            }
+          }
+        }
+        return rectFromPoints(points);
+      };
+
+      for (const vp of CANVAS_VIEWPORTS) {
+        const preset = computeCameraPreset('decision', seatCount);
+        const aspect = vp.canvasWidth / vp.canvasHeight;
+        const fov = computeAdaptiveFov(preset.baseFov, preset.minHFov, aspect);
+        const camera = new three.PerspectiveCamera(fov, aspect, 0.1, 32);
+        camera.position.set(...preset.position);
+        camera.lookAt(...preset.target);
+        camera.updateMatrixWorld(true);
+        camera.updateProjectionMatrix();
+
+        const heroRect = projectSpriteBillboard(heroBubble, camera, vp.canvasWidth, vp.canvasHeight);
+
+        // Edge margins >= 4px
+        expect(heroRect.minX, `${seatCount} seats ${vp.windowLabel} left`).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
+        expect(vp.canvasWidth - heroRect.maxX, `${seatCount} seats ${vp.windowLabel} right`).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
+        expect(heroRect.minY, `${seatCount} seats ${vp.windowLabel} top`).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
+        expect(vp.canvasHeight - heroRect.maxY, `${seatCount} seats ${vp.windowLabel} bottom`).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
+
+        // Measured flat-cap height >= 9 CSS px (especially at 320x700)
+        const heroHeightPx = heroRect.maxY - heroRect.minY;
+        const flatCapPx = heroHeightPx * (MEASURED_HERO_FLAT_CAP_PX[HERO_ACTION_BUBBLE_CANVAS.fontSize]! / HERO_ACTION_BUBBLE_CANVAS.height);
+        expect(
+          flatCapPx,
+          `${seatCount} seats ${vp.windowLabel}: Hero badge flat-cap height is ${flatCapPx.toFixed(2)}px (need >= 9px)`,
+        ).toBeGreaterThanOrEqual(9);
+
+        // Obstacles: board, Hero cards, pot, Hero bet, Hero stack, Hero arms, HUD docks, all rival bubbles & bets
+        const obstacles: { readonly label: string; readonly rect: ScreenRect }[] = [
+          ...boardHolders.map((h, idx) => ({
+            label: `BoardCard-${idx}`,
+            rect: projectObjectGeometry(h, camera, vp.canvasWidth, vp.canvasHeight),
+          })),
+          ...heroCardsGroup.children.map((c, idx) => ({
+            label: `HeroCard-${idx}`,
+            rect: projectObjectGeometry(c, camera, vp.canvasWidth, vp.canvasHeight),
+          })),
+          {
+            label: 'PotPile',
+            rect: projectBox3Corners(
+              new three.Box3(
+                new three.Vector3(
+                  TABLETOP_METRICS.potPos.x - POT_PILE_HALF_EXTENTS.x,
+                  0,
+                  TABLETOP_METRICS.potPos.z - POT_PILE_HALF_EXTENTS.z,
+                ),
+                new three.Vector3(
+                  TABLETOP_METRICS.potPos.x + POT_PILE_HALF_EXTENTS.x,
+                  CHIP_STACK_HEIGHT,
+                  TABLETOP_METRICS.potPos.z + POT_PILE_HALF_EXTENTS.z,
+                ),
+              ),
+              camera,
+              vp.canvasWidth,
+              vp.canvasHeight,
+            ),
+          },
+          {
+            label: 'HeroBetPile',
+            rect: projectObjectGeometry(
+              rig.root.getObjectByName('SeatBet-hero')!,
+              camera,
+              vp.canvasWidth,
+              vp.canvasHeight,
+            ),
+          },
+          {
+            label: 'HeroStackPile',
+            rect: projectBox3Corners(heroStackBox, camera, vp.canvasWidth, vp.canvasHeight),
+          },
+          {
+            label: 'HeroArmLeft',
+            rect: projectBox3Corners(heroArmLeftBox, camera, vp.canvasWidth, vp.canvasHeight),
+          },
+          {
+            label: 'HeroArmRight',
+            rect: projectBox3Corners(heroArmRightBox, camera, vp.canvasWidth, vp.canvasHeight),
+          },
+          { label: 'HudBoardDock', rect: vp.hudBoardDock },
+          { label: 'HudHeroDock', rect: vp.hudHeroDock },
+          ...rivals.map((id) => ({
+            label: `RivalBubble-${id}`,
+            rect: projectSpriteBillboard(
+              rig.root.getObjectByName(`SeatBubble-${id}`) as THREE.Sprite,
+              camera,
+              vp.canvasWidth,
+              vp.canvasHeight,
+            ),
+          })),
+        ];
+
+        for (const obstacle of obstacles) {
+          const gap = rectGapPx(heroRect, obstacle.rect);
+          expect(
+            gap,
+            `${seatCount} seats ${vp.windowLabel}: Hero badge gap to ${obstacle.label} is ${gap.toFixed(1)}px (need >= ${MIN_CLEARANCE_PX}px)`,
+          ).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
+        }
+      }
+    },
+  );
 });

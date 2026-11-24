@@ -177,16 +177,16 @@ const FOUR_SEAT_RIVAL_SLOTS: readonly Omit<SeatLayout, 'id' | 'seatOrderIndex'>[
 
 const CHAR_RX = 2.5;
 const CHAR_RZ = 1.72;
-const CARD_RX = 1.62;
-const CARD_RZ = 0.98;
-const MUCK_RX = 1.42;
-const MUCK_RZ = 0.84;
-const DEAL_RX = 1.26;
-const DEAL_RZ = 0.74;
-const BET_RX = 1.34;
-const BET_RZ = 0.74;
-const STACK_RX = 1.82;
-const STACK_RZ = 1.08;
+const CARD_RX = 1.88;
+const CARD_RZ = 1.13;
+const MUCK_RX = 1.72;
+const MUCK_RZ = 1.02;
+const DEAL_RX = 1.54;
+const DEAL_RZ = 0.9;
+const BET_RX = 1.8;
+const BET_RZ = 1.03;
+const STACK_RX = 1.94;
+const STACK_RZ = 1.16;
 
 /**
  * Samples N symmetric oval angles in [-maxAngle, +maxAngle], blending parametric angle
@@ -304,8 +304,8 @@ function getBubbleTier(rivalCount: number, idx: number): BubbleTier {
     { y: 1.32, rx: 1.96, rz: 1.28 },
     { y: 0.44, rx: 1.82, rz: 1.18 },
     { y: 1.46, rx: 1.98, rz: 1.28 },
-    { y: 0.9, rx: 2.22, rz: 1.2 },
-    { y: 0.28, rx: 2.02, rz: 1.12 },
+    { y: 1.0, rx: 2.22, rz: 1.2 },
+    { y: 0.63, rx: 2.02, rz: 1.12 },
   ];
   return tiers[idx] ?? tiers[0]!;
 }
@@ -377,13 +377,31 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
   // General 5–10 seat parametric oval layout (4–9 rivals)
   const seatCount = rivalCount + 1;
   const t = Math.min(1, Math.max(0, (seatCount - 4) / 6));
-  const maxAngle = 1.12 + 0.76 * t;
+  const u = Math.pow(t, 0.52);
+  const maxAngle = 0.92 + 0.92 * t;
   const angles = sampleOvalAngles(rivalCount, maxAngle, CHAR_RX, CHAR_RZ, 0.34);
 
-  const stackScale = seatCount <= 6 ? 0.66 : seatCount <= 8 ? 0.6 : 0.54;
-  const betScale = seatCount <= 6 ? 0.72 : seatCount <= 8 ? 0.64 : 0.56;
+  // Compensate Hero badge world scale & position for the pulled-back multi-seat camera
+  // so flat-cap stays >= 9 CSS px at 320x700 while keeping >= 4px clearance from HeroArmRight, BoardCard-4 & HUD.
+  // (4-seat layout returns HERO_SEAT_LAYOUT untouched above.)
+  const heroBubbleY = HERO_ACTION_BUBBLE_SCALE_Y * (1 + 0.72 * u);
+  result.hero = {
+    ...HERO_SEAT_LAYOUT,
+    bubblePos: [
+      HERO_SEAT_LAYOUT.bubblePos[0] + 0.3 * u,
+      HERO_SEAT_LAYOUT.bubblePos[1] + 0.17 * u,
+      HERO_SEAT_LAYOUT.bubblePos[2] - 0.05 * u,
+    ],
+    bubbleScale: {
+      x: heroBubbleY * HERO_BUBBLE_MAX_ASPECT,
+      y: heroBubbleY,
+    },
+  };
+
+  const stackScale = seatCount <= 6 ? 0.66 : seatCount <= 8 ? 0.58 : 0.52;
+  const betScale = seatCount <= 6 ? 0.7 : seatCount <= 8 ? 0.6 : 0.52;
   const ringFactor = seatCount <= 6 ? 0.92 : seatCount <= 8 ? 0.84 : 0.76;
-  const bubbleY = 0.37 + 0.095 * t;
+  const bubbleY = 0.37 + 0.18 * u;
   const defaultCompactWidth = bubbleY * HERO_BUBBLE_MAX_ASPECT;
 
   for (let i = 0; i < rivalCount; i += 1) {

@@ -387,8 +387,30 @@ describe('L2 3D look and lighting polish', () => {
     });
     expect(rugOuterMesh).toBeDefined();
 
-    const chairLegMeshes: import('three').Mesh[] = [];
+    const chairLegTransforms: { readonly matrixWorld: import('three').Matrix4; readonly radiusBottom: number; readonly height: number }[] = [];
+    const instanceMat = new THREE.Matrix4();
+    const legLocalMat = new THREE.Matrix4();
+    const rivalLegOffsets: readonly [number, number][] = [
+      [-0.22, -0.22],
+      [0.22, -0.22],
+      [-0.22, 0.22],
+      [0.22, 0.22],
+    ];
     room.traverse((obj) => {
+      const inst = obj as import('three').InstancedMesh;
+      if (inst.isInstancedMesh && inst.name === 'RivalChairsWoodDetail') {
+        for (let idx = 0; idx < inst.count; idx += 1) {
+          inst.getMatrixAt(idx, instanceMat);
+          for (const [lx, lz] of rivalLegOffsets) {
+            legLocalMat.makeTranslation(lx, -0.34 - 0.26, lz);
+            const worldMat = new THREE.Matrix4()
+              .multiplyMatrices(inst.matrixWorld, instanceMat)
+              .multiply(legLocalMat);
+            chairLegTransforms.push({ matrixWorld: worldMat, radiusBottom: 0.018, height: 0.44 });
+          }
+        }
+        return;
+      }
       const mesh = obj as import('three').Mesh;
       if (!mesh.isMesh || !(mesh.geometry instanceof THREE.CylinderGeometry)) {
         return;
@@ -399,18 +421,18 @@ describe('L2 3D look and lighting polish', () => {
         Math.abs(radiusBottom - 0.018) < 1e-6 &&
         Math.abs(height - 0.44) < 1e-6
       ) {
-        chairLegMeshes.push(mesh);
+        chairLegTransforms.push({ matrixWorld: mesh.matrixWorld, radiusBottom, height });
       }
     });
-    expect(chairLegMeshes).toHaveLength(16);
+    expect(chairLegTransforms).toHaveLength(16);
 
     const footRaycaster = new THREE.Raycaster();
     const downDir = new THREE.Vector3(0, -1, 0);
     const footRingSamples = 32;
     const localPoint = new THREE.Vector3();
     const worldPoint = new THREE.Vector3();
-    for (const leg of chairLegMeshes) {
-      const { radiusBottom, height } = (leg.geometry as import('three').CylinderGeometry).parameters;
+    for (const leg of chairLegTransforms) {
+      const { radiusBottom, height } = leg;
       const footLocalY = -height * 0.5;
 
       // Center of the foot bottom must sit on the floor and hit the outer rug oval

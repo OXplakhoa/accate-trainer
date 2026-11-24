@@ -79,22 +79,24 @@ export function computeCameraPreset(phase: ScenePhase, seatCount: number): Camer
     return base;
   }
   const t = Math.min(1, Math.max(0, (seatCount - 4) / 6));
-  const pullback = 1 + 0.19 * t;
+  // Concave framing curve tracks sin(maxAngle) so flank heads at 5–7 seats never clip
+  const u = Math.pow(t, 0.52);
+  const pullback = 1 + 0.27 * u;
   const dx = base.position[0] - base.target[0];
   const dy = base.position[1] - base.target[1];
   const dz = base.position[2] - base.target[2];
-  const targetX = base.target[0] * (1 - 0.65 * t);
-  const targetY = base.target[1] + 0.06 * t;
-  const targetZ = base.target[2] - 0.06 * t;
+  const targetX = base.target[0] * (1 - 0.85 * u);
+  const targetY = base.target[1] + 0.06 * u;
+  const targetZ = base.target[2] - 0.05 * u;
   return {
     position: [
-      targetX + dx * pullback * (phase === 'decision' ? 1 - 0.3 * t : 1),
-      targetY + dy * (1 + 0.22 * t),
+      targetX + dx * pullback * (phase === 'decision' ? 1 - 0.38 * u : 1),
+      targetY + dy * (1 + 0.25 * u),
       targetZ + dz * pullback,
     ],
     target: [targetX, targetY, targetZ],
-    baseFov: base.baseFov + 4.0 * t,
-    minHFov: base.minHFov + 10.0 * t,
+    baseFov: base.baseFov + 5.2 * u,
+    minHFov: base.minHFov + 16.0 * u,
   };
 }
 
@@ -377,7 +379,8 @@ export class DrillSceneController {
 
     const cameraOrPoseActive = this.stepCameraAndPoseTransition(now);
     const tabletopActive = this.tabletop.stepAnimations?.(now) ?? false;
-    this.characters.applyBreathing?.(this.lastState.reducedMotion ? null : now / 1000);
+    const allowBreathing = Boolean(this.lastState.spot.live) && !this.lastState.reducedMotion;
+    this.characters.applyBreathing?.(allowBreathing ? now / 1000 : null);
     this.renderOnce();
 
     if (cameraOrPoseActive || tabletopActive) {

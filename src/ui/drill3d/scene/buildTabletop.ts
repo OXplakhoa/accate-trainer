@@ -179,6 +179,29 @@ function createCardMesh(
   return mesh;
 }
 
+/**
+ * Single-material face-down card mesh (1 draw call instead of 6, no shadow cast).
+ * Used strictly for face-down/folded rival hole cards and flying deal backs;
+ * face-up board, Hero, and showdown cards continue to use `createCardMesh`.
+ */
+function createFaceDownCardMesh(
+  backTex: THREE.Texture,
+  options: { readonly transparent?: boolean; readonly opacity?: number } = {},
+): THREE.Mesh {
+  const opacity = options.opacity ?? 1;
+  const transparent = options.transparent ?? opacity < 1;
+  const backMat = createMatteMaterial(0xffffff, {
+    map: backTex,
+    roughness: 0.82,
+    transparent,
+    opacity,
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, CARD_THICK, CARD_H), backMat);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** Zero-allocation recursive opacity setter for fold-seat interpolation. */
 function setObjectOpacity(obj: THREE.Object3D, opacity: number): void {
   const transparent = opacity < 0.999;
@@ -266,6 +289,25 @@ function createHighlightRing(
   return mesh;
 }
 
+/**
+ * Chip cylinder with top and bottom caps merged into a single geometry group
+ * so each chip mesh renders in 2 draw calls (side + caps) instead of 3.
+ */
+function createChipCylinderGeometry(): THREE.CylinderGeometry {
+  const geometry = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT, 24);
+  if (geometry.groups.length === 3) {
+    const side = geometry.groups[0]!;
+    const top = geometry.groups[1]!;
+    const bottom = geometry.groups[2]!;
+    if (top.start + top.count === bottom.start) {
+      geometry.clearGroups();
+      geometry.addGroup(side.start, side.count, 0);
+      geometry.addGroup(top.start, top.count + bottom.count, 1);
+    }
+  }
+  return geometry;
+}
+
 function buildChipStackMesh(
   count: number,
   edgeTex: THREE.Texture,
@@ -290,10 +332,10 @@ function buildChipStackMesh(
     transparent,
     opacity,
   });
-  const chipGeo = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT, 24);
+  const chipGeo = createChipCylinderGeometry();
 
   for (let i = 0; i < count; i += 1) {
-    const chip = new THREE.Mesh(chipGeo, [edgeMat, topMat, topMat]);
+    const chip = new THREE.Mesh(chipGeo, [edgeMat, topMat]);
     const jitterX = Math.sin(i * 2.3 + x * 5) * 0.003;
     const jitterZ = Math.cos(i * 1.9 + z * 5) * 0.003;
     chip.position.set(jitterX, CHIP_HEIGHT * 0.5 + i * CHIP_HEIGHT, jitterZ);
@@ -318,10 +360,10 @@ export function createChipPile(chips: ChipCounts, options: ChipPileOptions = {})
     const edge = createChipEdgeTexture(spec.bodyHex, spec.stripeHex);
     const top = createChipTopTexture(spec.bodyHex, spec.stripeHex, spec.accentHex, String(spec.value));
     const mats = [createMatteMaterial(0xffffff, { map: edge }), createMatteMaterial(0xffffff, { map: top })];
-    const geometry = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT, 24);
+    const geometry = createChipCylinderGeometry();
     const mesh = new THREE.InstancedMesh(
       geometry,
-      [mats[0]!, mats[1]!, mats[1]!],
+      [mats[0]!, mats[1]!],
       selected.reduce((n, s) => n + s.count, 0),
     );
     const dummy = new THREE.Object3D();
@@ -692,7 +734,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     }
     const image = texture.image as { readonly width?: number; readonly height?: number } | undefined;
     if (image && typeof image.width === 'number' && typeof image.height === 'number') {
-      if (seatId === 'hero') {
+      if (seatId === 'hero' && layout.bubbleScale.y === HERO_ACTION_BUBBLE_SCALE.y) {
         return computeHeroBubbleScale(image.width, image.height);
       }
       return computeCompactBubbleScale(
@@ -835,8 +877,8 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     pair.rotation.y = layout.cardRotY;
 
     for (let i = 0; i < 2; i += 1) {
-      // Face-down cards use cardBackTex on BOTH faces — never a hidden hole card
-      const card = createCardMesh(cardBackTex, cardBackTex, {
+      // Face-down cards use a single back material (1 draw call, no shadow cast) — never a hidden hole card
+      const card = createFaceDownCardMesh(cardBackTex, {
         transparent: folded,
         opacity: folded ? FOLDED_CARD_OPACITY : 1,
       });
@@ -1230,7 +1272,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
           for (let cardSlotIdx = 0; cardSlotIdx < anim.cardsPerSeat; cardSlotIdx += 1) {
             for (const seatId of anim.seatIds) {
               const layout = getActiveLayout(seatId);
-              const flyingCard = createCardMesh(cardBackTex, cardBackTex);
+              const flyingCard = createFaceDownCardMesh(cardBackTex);
               const scale = seatId === 'hero' ? 0.92 : getRivalCardScale(false);
               flyingCard.scale.set(scale, 1, scale);
               flyingCard.position.set(originPos[0], originPos[1], originPos[2]);
