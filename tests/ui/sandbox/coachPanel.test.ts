@@ -25,6 +25,16 @@ describe('Sandbox Bảng số', () => {
     expect(html).not.toContain('Equity chung');
     expect(renderToStaticMarkup(createElement(CoachPanel, { ...base, street: 'turn' }))).not.toContain('% tới river');
   });
+  it('K2 hides answer numbers across the Sandbox before Hero acts', () => {
+    for (const coachLevel of ['self', 'off'] as const) {
+      const html = renderToStaticMarkup(createElement(SandboxApp, {
+        initialSeed: 'k2-before-action', storage: null, initialSettings: { coachLevel },
+      }));
+      expect(html).not.toContain('sb-odds-chip');
+      expect(html).not.toMatch(/Pot odds:\s*[\d,.]+%/i);
+      expect(html).not.toMatch(/equity/i);
+    }
+  });
   it('K6 displays engine assumptions, split, warnings and estimated EV', () => {
     const report = { potOdds: null, potOddsReasonVi: 'Không cần call', outs: null, outsReasonVi: 'Không có outs', hitPercent: null,
       equity: { overall: { equity: 0.5, samples: 100, notesVi: [] }, perRival: [], pots: [] }, ev: { fold: { ev: 0 }, call: null, check: null }, clearSpot: null,
@@ -33,6 +43,7 @@ describe('Sandbox Bảng số', () => {
     for (const line of report.assumptionsVi) expect(html).toContain(line);
     expect(html).toContain('<summary>Giả định</summary>');
     expect(html).not.toContain('<details open');
+    expect(html).toContain('Đối đầu riêng (heads-up)');
   });
   it('K9 omits the panel in Tournament', () => {
     const html = renderToStaticMarkup(createElement(SandboxApp, { initialSeed: 'k9-seed', storage: null, mode: 'tournament' }));

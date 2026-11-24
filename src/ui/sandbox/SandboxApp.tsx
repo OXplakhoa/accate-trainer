@@ -124,10 +124,10 @@ export function SandboxApp({
         ...initialSettings?.audio,
       },
     };
-    const created = createSandboxSession({
+    const created = { ...createSandboxSession({
       seed: initialSeed,
       settings: mergedSettings,
-    });
+    }), deferReview: true };
     if (loaded.recoveredFromCorrupt) {
       return {
         ...created,
@@ -146,6 +146,7 @@ export function SandboxApp({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewError, setReviewError] = useState(false);
   const [botsPaused, setBotsPaused] = useState(false);
   const [expandAllSeatDetails, setExpandAllSeatDetails] = useState(false);
   const [systemReducedMotion, setSystemReducedMotion] = useState<boolean>(() =>
@@ -154,6 +155,21 @@ export function SandboxApp({
 
   const effectiveReducedMotion = session.appliedSettings.reducedMotion || systemReducedMotion;
   const lang = session.appliedSettings.terminology;
+
+  useEffect(() => {
+    const pending = session.pendingReview;
+    if (!pending) return;
+    setReviewError(false);
+    const worker = new Worker(new URL('./reviewWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (event) => {
+      if (event.data.error) { setReviewError(true); return; }
+      setSession((prev) => prev.pendingReview === pending
+        ? { ...prev, lastHandReview: event.data.review, pendingReview: null } : prev);
+    };
+    worker.onerror = () => setReviewError(true);
+    worker.postMessage(pending);
+    return () => worker.terminate();
+  }, [session.pendingReview]);
 
   const dealGenerationRef = useRef(1);
   const activeDealKey =
@@ -330,11 +346,6 @@ export function SandboxApp({
       decisionIndex: current.heroDecisionsCurrentHand.length,
     });
   }, []);
-  const buildReport = useCallback((current: SandboxSessionState): CoachReport => {
-    const job = createPayloadReportJob(buildPayload(current));
-    job.step(Infinity);
-    return job.result();
-  }, [buildPayload]);
   const [coachResult, setCoachResult] = useState<{ key: string; report: CoachReport | null; done: number; total: number } | null>(null);
   const showCoach = mode === 'sandbox' && session.appliedSettings.coachLevel === 'show' && isHeroTurn;
   useEffect(() => {
@@ -344,9 +355,16 @@ export function SandboxApp({
     setCoachResult({ key, report: null, done: 0, total: 0 });
     if (typeof Worker === 'undefined') {
       const job = createPayloadReportJob(payload);
-      job.step(Infinity);
-      setCoachResult({ key, report: job.result(), done: 0, total: 0 });
-      return;
+      let cancelled = false;
+      let timer: ReturnType<typeof setTimeout>;
+      const run = () => {
+        if (cancelled) return;
+        const progress = job.step(1);
+        if (progress.done) setCoachResult({ key, report: job.result(), done: 0, total: 0 });
+        else { setCoachResult({ key, report: null, done: progress.samplesDone, total: progress.samplesTotal }); timer = setTimeout(run, 0); }
+      };
+      timer = setTimeout(run, 0);
+      return () => { cancelled = true; clearTimeout(timer); };
     }
     const worker = startCoachWorker();
     worker.onmessage = (event) => {
@@ -535,18 +553,37 @@ export function SandboxApp({
       if (mode === 'sandbox' && current.appliedSettings.coachLevel !== 'off' &&
           next.heroDecisionsCurrentHand.length > current.heroDecisionsCurrentHand.length) {
         try {
-          const report = current.appliedSettings.coachLevel === 'self' ? buildReport(current) : visibleCoachReport;
+          if (current.appliedSettings.coachLevel === 'self') {
+            const worker = startCoachWorker();
+            worker.onmessage = (event) => {
+              if (event.data.type === 'result') {
+                const report = event.data.report;
+                const grade = gradeSelfCalc({ report, answers: coachAnswers, action: type });
+                appendSandboxGrade(buildCoachGradeSummary({ report, grade }));
+                if (sessionRef.current.handNumber === current.handNumber &&
+                    sessionRef.current.hand?.activePlayerId !== HERO_PLAYER_ID &&
+                    sessionRef.current.heroDecisionsCurrentHand.length === next.heroDecisionsCurrentHand.length) {
+                  setCoachFeedback({ report, grade });
+                }
+                worker.terminate();
+              } else if (event.data.type === 'error') worker.terminate();
+            };
+            worker.onerror = () => worker.terminate();
+            worker.postMessage(buildPayload(current));
+            setSession(next);
+            return;
+          }
+          const report = visibleCoachReport;
           if (!report) { setCoachFeedback(null); setSession(next); return; }
           const grade = gradeSelfCalc({ report, answers: coachAnswers, action: type });
           setCoachFeedback({ report, grade });
-          if (current.appliedSettings.coachLevel === 'self') appendSandboxGrade(buildCoachGradeSummary({ report, grade }));
         } catch {
           setCoachFeedback(null);
         }
       }
       setSession(next);
     },
-    [unlockAudio, mode, buildReport, coachAnswers, visibleCoachReport],
+    [unlockAudio, mode, buildPayload, coachAnswers, visibleCoachReport],
   );
 
   const handleHeroOutOfTurn = useCallback(
@@ -882,7 +919,7 @@ export function SandboxApp({
                             : 'Ván đã hoàn tất.'}
                       </p>
                       <div className="sb-turn-status__btns">
-                        {session.lastHandReview && (
+                        {(session.lastHandReview || session.pendingReview) && (
                           <button
                             type="button"
                             className="sb-btn sb-btn--secondary sb-btn--sm"
@@ -949,7 +986,7 @@ export function SandboxApp({
               pendingHeroLeave={session.pendingHeroLeave}
               isAwaitingPayout={activeHand.phase === 'awaiting-payout'}
               isHandComplete={activeHand.phase === 'complete'}
-              disableMidHandFeedback={disableMidHandFeedback}
+              disableMidHandFeedback={disableMidHandFeedback || (mode === 'sandbox' && session.appliedSettings.coachLevel !== 'show')}
               timerSlot={timerSlot}
               canPracticeSpot={canPracticeCurrentSpot}
               onStageChip={handleStageChip}
@@ -966,7 +1003,7 @@ export function SandboxApp({
                   : undefined
               }
               onSettlePayout={handleSettlePayout}
-              onOpenReview={session.lastHandReview ? () => setReviewOpen(true) : undefined}
+              onOpenReview={session.lastHandReview || session.pendingReview ? () => setReviewOpen(true) : undefined}
               onNextHand={handleNextHand}
             />
           ) : session.boundary !== null ? (
@@ -980,7 +1017,7 @@ export function SandboxApp({
               onSeatHeroBack={() => setSession((prev) => seatHeroAtBoundary(prev))}
               onOpenExchange={() => setExchangeOpen(true)}
               onStartNextHand={handleNextHand}
-              onOpenReview={session.lastHandReview ? () => setReviewOpen(true) : undefined}
+              onOpenReview={session.lastHandReview || session.pendingReview ? () => setReviewOpen(true) : undefined}
             />
           ) : null}
         </div>
@@ -1112,6 +1149,12 @@ export function SandboxApp({
           onNextHand={handleNextHand}
           onClose={() => setReviewOpen(false)}
         />
+      )}
+      {reviewOpen && session.lastHandReview === null && session.pendingReview && (
+        <div className="sb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem lại ván">
+          <div className="sb-modal"><p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
+            <button type="button" onClick={() => setReviewOpen(false)}>Đóng</button></div>
+        </div>
       )}
     </div>
   );

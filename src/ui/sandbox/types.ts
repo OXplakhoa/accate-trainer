@@ -125,6 +125,16 @@ export interface StatusNotice {
 }
 
 export interface SandboxSessionState {
+  readonly deferReview?: boolean;
+  readonly pendingReview?: {
+    readonly handNumber: number;
+    readonly hand: HandState;
+    readonly decisions: readonly HeroDecisionRecord[];
+    readonly seatProfiles: Readonly<Record<string, SeatProfileInfo>>;
+    readonly nongTiltStateDuringHand: NongTiltState;
+    readonly sessionSeed: string;
+    readonly lang: TerminologyLanguage;
+  } | null;
   readonly sessionSeed: string;
   readonly handNumber: number;
   readonly phase: 'in-hand' | 'between-hands';

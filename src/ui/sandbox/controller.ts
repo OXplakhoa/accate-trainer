@@ -197,7 +197,7 @@ function finalizeCompletedHand(
   const sessionRng = createRng(session.sessionSeed);
   const handRng = sessionRng.fork(`hand-${session.handNumber}`);
 
-  const review = buildHandReview({
+  const reviewParams = {
     handNumber: session.handNumber,
     hand: completedHand,
     heroId: HERO_PLAYER_ID,
@@ -206,7 +206,8 @@ function finalizeCompletedHand(
     nongTiltStateDuringHand: session.nongTiltStateAtHandStart,
     reviewRng: handRng,
     lang: session.appliedSettings.terminology,
-  });
+  };
+  const review = session.deferReview ? null : buildHandReview(reviewParams);
 
   const publicSummary = summarizeCompletedHandForRivals(completedHand);
   const nextTiltState = updateNongTiltStateAtBoundary(
@@ -223,6 +224,11 @@ function finalizeCompletedHand(
     pendingHeroOutOfTurnDecision: null,
     heroDecisionsCurrentHand: decisions,
     lastHandReview: review,
+    pendingReview: session.deferReview ? {
+      handNumber: session.handNumber, hand: completedHand, decisions,
+      seatProfiles: session.seatProfiles, nongTiltStateDuringHand: session.nongTiltStateAtHandStart,
+      sessionSeed: session.sessionSeed, lang: session.appliedSettings.terminology,
+    } : null,
     stagedChips: emptyChips(),
     stagedHistory: [],
   };

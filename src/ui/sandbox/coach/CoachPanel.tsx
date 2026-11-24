@@ -52,12 +52,11 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
       <p>EV fold: {numberVi(report.ev.fold.ev)} · call: {report.ev.call ? `${numberVi(report.ev.call.ev)} (ước tính)` : 'không áp dụng'} · check: {report.ev.check ? `${numberVi(report.ev.check.ev)} (ước tính)` : 'không áp dụng'}</p>
       <p>{verdict(report)}</p>
       {[...report.equity.overall.notesVi, ...report.equity.perRival.flatMap((r) => r.notesVi), ...report.equity.pots.flatMap((p) => p.estimate?.notesVi ?? [])].filter((line, i, all) => all.indexOf(line) === i).map((line, i) => <p key={i}>{displayLine(line)}</p>)}
-      <details><summary>Từng đối thủ (heads-up)</summary>
+      <details><summary>Đối đầu riêng (heads-up)</summary>
         {report.equity.perRival.map((r) => <p key={r.playerId}>{playerNames[r.playerId] ?? getRivalProfile(r.rivalId).display.name}: {numberVi(r.equity * 100)}% · {r.samples} mẫu</p>)}
       </details>
       <details><summary>Giả định</summary>
-        {report.outs?.assumptionsVi.map((line, i) => <p key={`out-${i}`}>{displayLine(line)}</p>)}
-        {report.assumptionsVi.map((line, i) => <p key={`assumption-${i}`}>{shortSeed(displayLine(line))}</p>)}
+        {[...(report.outs?.assumptionsVi ?? []), ...report.assumptionsVi].filter((line, i, all) => all.indexOf(line) === i).map((line, i) => <p key={i}>{shortSeed(displayLine(line))}</p>)}
       </details>
     </div>}
   </section>;
