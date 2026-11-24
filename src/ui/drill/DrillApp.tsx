@@ -33,7 +33,6 @@ import {
   recordCompletedAttempt,
   requestDrillHint,
   resolveLevel3TimeoutAction,
-  saveDrillStateToStorage,
   selectPhysicalChipsForAmount,
   submitLevel1Step,
   submitLevel2Decision,
@@ -53,6 +52,7 @@ import {
 import { readAttemptClock } from './clock';
 import { LessonView } from './LessonView';
 import { ProgressView } from './ProgressView';
+import { readSandboxGrades, saveProgressState } from './progressStorage';
 import { DrillSoundController } from './sound';
 import { DRILL_SCOPED_CSS } from './styles';
 import { ChipToken, TableSnapshotView } from './VisualComponents';
@@ -152,10 +152,9 @@ export function DrillApp(props: DrillAppProps) {
     return null;
   });
 
-  const persistState = useCallback((next: DrillPersistedState) => {
+  const persistState = useCallback((next: DrillPersistedState, reset = false) => {
     setPersistedState(next);
-    const res = saveDrillStateToStorage(getBrowserLocalStorage, next);
-    if (!res.ok) {
+    if (!saveProgressState(next, reset)) {
       setStorageAvailable(false);
       setStorageWarningVi(
         'Trình duyệt đang chặn ghi localStorage; tiến bộ vẫn hoạt động trong phiên hiện tại.',
@@ -827,6 +826,8 @@ export function DrillApp(props: DrillAppProps) {
         {activeTab === 'progress' ? (
           <ProgressView
             report={progressReport}
+            attempts={persistedState.attempts}
+            sandboxGrades={readSandboxGrades()}
             storageAvailable={storageAvailable}
             storageWarningVi={storageWarningVi}
             onStartPractice={(lvl, cid) => {
@@ -840,7 +841,7 @@ export function DrillApp(props: DrillAppProps) {
             }}
             onResetProgress={() => {
               const clean = createInitialDrillPersistedState();
-              persistState(clean);
+              persistState(clean, true);
             }}
           />
         ) : (

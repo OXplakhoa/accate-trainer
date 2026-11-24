@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import type { CoachField, CoachGradeSummary } from '../../engine';
+import type { DrillAttemptRecord } from '../../engine/drill';
 import { RIVAL_IDS } from '../../engine';
 import {
   DRILL_CONCEPT_IDS,
@@ -29,8 +32,19 @@ function formatChipEv(value: number | null): string {
   return `${value.toFixed(1).replace('.', ',')} chip`;
 }
 
+const coachFieldLabels: Record<CoachField, string> = { outs: 'Outs', nextCardPercent: '% trúng 1 lá', toRiverPercent: '% tới river', potOddsPercent: 'Pot odds (%)' };
+
+export function ProgressSourceRows({ source, attempts, sandboxGrades }: { source: 'all' | 'drill' | 'sandbox'; attempts: readonly DrillAttemptRecord[]; sandboxGrades: readonly CoachGradeSummary[] }) {
+  return <section aria-label="Lịch sử theo nguồn">
+    {source !== 'sandbox' && attempts.map((attempt) => <p key={attempt.attemptId}>Drill · {attempt.conceptId} · Cấp {attempt.level}</p>)}
+    {source !== 'drill' && sandboxGrades.map((grade, index) => <div key={index}>Sandbox · {grade.street} {Object.entries(grade.fields).map(([field, value]) => <span key={field}> · {coachFieldLabels[field as CoachField]}: {value.given} / {value.expected} · lệch {Math.abs(value.delta ?? 0).toFixed(1).replace('.', ',')}</span>)}</div>)}
+  </section>;
+}
+
 export function ProgressView(props: {
   readonly report: DrillProgressReport;
+  readonly attempts?: readonly DrillAttemptRecord[];
+  readonly sandboxGrades?: readonly CoachGradeSummary[];
   readonly storageAvailable: boolean;
   readonly storageWarningVi: string | null;
   readonly onStartPractice: (level: DrillLevel, conceptId?: DrillConceptId) => void;
@@ -38,6 +52,9 @@ export function ProgressView(props: {
 }) {
   const { report, storageAvailable, storageWarningVi, onStartPractice, onResetProgress } = props;
   const { metrics } = report;
+  const [source, setSource] = useState<'all' | 'drill' | 'sandbox'>('all');
+  const attempts = props.attempts ?? [];
+  const sandboxGrades = props.sandboxGrades ?? [];
 
   const rivalWithMostData = RIVAL_IDS.map((id) => metrics.byRival[id]).sort(
     (a, b) => b.measuredCount - a.measuredCount,
@@ -45,6 +62,9 @@ export function ProgressView(props: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <label>Nguồn <select aria-label="Nguồn tiến bộ" value={source} onChange={(event) => setSource(event.target.value as typeof source)}><option value="all">Tất cả</option><option value="drill">Drill</option><option value="sandbox">Sandbox</option></select></label>
+      <ProgressSourceRows source={source} attempts={attempts} sandboxGrades={sandboxGrades} />
+      {source !== 'sandbox' && <>
       {!storageAvailable || storageWarningVi !== null ? (
         <div className="drill-banner drill-banner-warn" role="status">
           <span>
@@ -516,6 +536,7 @@ export function ProgressView(props: {
           </div>
         )}
       </section>
+      </>}
     </div>
   );
 }

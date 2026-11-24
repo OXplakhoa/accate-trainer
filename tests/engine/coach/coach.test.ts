@@ -34,6 +34,8 @@ import {
 } from '../../../src/engine/coach';
 import type { CoachInput, CoachReport } from '../../../src/engine/coach/types';
 import { createCoachWorkerPayload, createPayloadReportJob } from '../../../src/ui/sandbox/coach/payload';
+import { handleCoachWorkerMessage, type CoachWorkerMessage } from '../../../src/ui/sandbox/coach/workerHandler';
+import { appendSandboxGrade, readSandboxGrades } from '../../../src/ui/drill/progressStorage';
 
 const HERO_ID = 'hero';
 const DEFAULT_STACK: ChipCounts = Object.freeze({ 5: 10, 10: 10, 50: 0, 100: 0 });
@@ -49,7 +51,12 @@ describe('public coach input', () => {
       equitySamples: input.equitySamples, perRivalSamples: input.perRivalSamples,
       sessionSeed: COACH_SEED, handNumber: 1, decisionIndex: 0,
     });
-    expect(JSON.stringify(payload)).not.toMatch(/holeCards|deck|outcome/);
+    const serialized = JSON.stringify(payload);
+    expect(serialized).not.toMatch(/holeCards|deck|outcome/i);
+    for (const seat of state.seats.filter((seat) => seat.playerId !== HERO_ID)) {
+      for (const card of seat.holeCards ?? []) expect(serialized).not.toContain(JSON.stringify(card));
+    }
+    assertHandInvariants(state);
     const job = createPayloadReportJob(structuredClone(payload));
     while (!job.step(7).done) assertHandInvariants(state);
     expect(job.result()).toEqual(buildCoachReport(input));
@@ -381,6 +388,11 @@ describe('Coach report', () => {
       expect(job.result()).toEqual(report);
     }
 
+    const payload = createCoachWorkerPayload(state, { heroId: input.heroId, seatRivalIds: input.seatRivalIds, rivalSeats: input.rivalSeats, equitySamples: input.equitySamples, perRivalSamples: input.perRivalSamples, sessionSeed: COACH_SEED, handNumber: 1, decisionIndex: 0 });
+    const messages: CoachWorkerMessage[] = [];
+    handleCoachWorkerMessage(payload, (message) => messages.push(message), (run) => run());
+    expect(messages.at(-1)).toEqual({ type: 'result', report });
+    assertHandInvariants(state);
     const { solution } = buildDrillSpotSolution({ ...input, conceptId: 'ev-comparison' });
     expect(solution.clearSpot.recommendedAction).toBe('call');
     assertHandInvariants(state);
@@ -578,7 +590,16 @@ describe('Coach self-calc grading', () => {
     const grade = gradeSelfCalc({ report, answers: { potOddsPercent: 25 }, action: 'call' });
     expect(grade.fields.potOddsPercent).toMatchObject({ status: 'wrong', noteVi: 'Lệch 3,6 điểm %.' });
     expect(grade.fields.potOddsPercent.delta).toBeCloseTo(25 - 100 * 15 / 70, 10);
-    expect(buildCoachGradeSummary({ report, grade }).fields.potOddsPercent).toBe(grade.fields.potOddsPercent);
+    const summary = buildCoachGradeSummary({ report, grade });
+    expect(summary.fields.potOddsPercent).toBe(grade.fields.potOddsPercent);
+    let raw: string | null = null;
+    const store = { getItem: () => raw, setItem: (_key: string, value: string) => { raw = value; } };
+    appendSandboxGrade(summary, store);
+    expect(readSandboxGrades(store)[0]).toEqual(summary);
+    expect(readSandboxGrades(store)[0]?.source).toBe('sandbox');
+    expect(Math.abs(readSandboxGrades(store)[0]!.fields.potOddsPercent!.delta!).toFixed(1)).toBe('3.6');
+    expect(Object.keys(readSandboxGrades(store)[0]!.fields)).toEqual(['potOddsPercent']);
+    assertHandInvariants(state);
   });
 
   it('matches the shared Drill counts, probabilities, tolerance and pot odds', () => {

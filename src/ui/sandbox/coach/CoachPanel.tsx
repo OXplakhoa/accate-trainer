@@ -6,10 +6,11 @@ const fields: CoachField[] = ['outs', 'nextCardPercent', 'toRiverPercent', 'potO
 const numberVi = (n: number) => Number(n.toFixed(1)).toLocaleString('vi-VN');
 const verdict = (report: CoachReport) => report.clearSpot === null ? 'Không phải spot rõ' : report.clearSpot.isClearSpot ? `Spot rõ: ${report.clearSpot.recommendedAction}` : 'Sát nút';
 
-export function CoachPanel({ level, onLevel, pot, call, street, active, answers, onAnswers, report, feedback }: {
+export function CoachPanel({ level, onLevel, pot, call, street, active, answers, onAnswers, report, feedback, progress }: {
   level: CoachLevel; onLevel: (level: CoachLevel) => void; pot: number; call: number; street: string | null; active: boolean;
   answers: CoachAnswers; onAnswers: (answers: CoachAnswers) => void; report: CoachReport | null;
   feedback: { report: CoachReport; grade: CoachGrade } | null;
+  progress?: { done: number; total: number } | null;
 }) {
   const result = feedback?.report;
   return <section className="sb-coach" aria-label="Bảng số">
@@ -35,6 +36,7 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
       <p>{verdict(result)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[feedback.grade.action.status]}</p>
     </div>}
     {level === 'show' && feedback && <p>{verdict(feedback.report)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[feedback.grade.action.status]}</p>}
+    {level === 'show' && progress && <p role="status">đang tính… {progress.done}/{progress.total}</p>}
     {level === 'show' && report && <div aria-label="Các con số">
       <p>Pot odds: {report.potOdds ? `${numberVi(report.potOdds.requiredEquityPercent)}% · ${report.potOdds.potToCallLabel}` : report.potOddsReasonVi}</p>
       <p>Outs: {report.outs ? `${report.outs.count} sạch · ${report.outs.mixed.length} hỗn hợp · ${report.outs.chop.length} chia pot` : report.outsReasonVi}</p>
