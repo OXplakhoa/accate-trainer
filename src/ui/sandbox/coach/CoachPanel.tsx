@@ -7,6 +7,12 @@ const labels: Record<CoachField, string> = { outs: 'Outs', nextCardPercent: '% t
 const fields: CoachField[] = ['outs', 'nextCardPercent', 'toRiverPercent', 'potOddsPercent'];
 const numberVi = (n: number) => Number(n.toFixed(1)).toLocaleString('vi-VN');
 const verdict = (report: CoachReport) => report.clearSpot === null ? 'Không phải spot rõ' : report.clearSpot.isClearSpot ? `Spot rõ: ${report.clearSpot.recommendedAction}` : 'Sát nút';
+const actionStatusVi: Record<CoachGrade['action']['status'], string> = {
+  good: 'Tốt',
+  mistake: 'Sai',
+  marginal: 'sát nút',
+  'not-clear': 'không phải spot rõ',
+};
 
 const fieldLine = (f: CoachField, g: CoachGrade['fields'][CoachField]) => [
   `${labels[f]}: ${g.status === 'skipped' ? 'Bỏ qua' : g.status === 'not-applicable' ? 'Không áp dụng' : g.status === 'wrong' ? '✗' : g.status === 'close' ? '✓ (sát)' : '✓'}`,
@@ -30,13 +36,18 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
     return value.replace(new RegExp(`(?<![\\p{L}\\p{N}_-])${escaped}(?![\\p{L}\\p{N}_-])`, 'gu'), () => name);
   }, line);
   const shortSeed = (line: string) => line.replace(/seed «([^»]+)»/g, (_, seed: string) => `seed «…${seed.slice(-18)}»`);
+  const showPreviousLine = level === 'show' && !feedback && previousFeedback
+    ? `Lượt trước: ${verdict(previousFeedback.report)} · ${actionStatusVi[previousFeedback.grade.action.status]}`
+    : null;
   return <section className="sb-coach" aria-label="Bảng số">
-    <h2>Bảng số</h2>
-    <label>Mức <select aria-label="Mức bảng số" value={level} onChange={(e) => onLevel(e.target.value as CoachLevel)}>
-      <option value="off">Tắt</option><option value="self">Tự tính</option><option value="show">Hiện số</option>
-    </select></label>
+    <div className="sb-coach__head">
+      <h2>Bảng số</h2>
+      <label>Mức <select aria-label="Mức bảng số" value={level} onChange={(e) => onLevel(e.target.value as CoachLevel)}>
+        <option value="off">Tắt</option><option value="self">Tự tính</option><option value="show">Hiện số</option>
+      </select></label>
+    </div>
     <p>Pot: {pot} · Call: {call}</p>
-    {level === 'self' && previousFeedback && <details aria-label="Lượt trước"><summary>Lượt trước: {verdict(previousFeedback.report)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[previousFeedback.grade.action.status]}</summary>
+    {level === 'self' && previousFeedback && <details aria-label="Lượt trước"><summary>Lượt trước: {verdict(previousFeedback.report)} · {actionStatusVi[previousFeedback.grade.action.status]}</summary>
       {fields.filter((f) => f !== 'toRiverPercent' || previousFeedback.report.street === 'flop').map((f) => {
         return <p key={f}>{fieldLine(f, previousFeedback.grade.fields[f])}</p>;
       })}</details>}
@@ -52,10 +63,10 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
       {fields.filter((f) => f !== 'toRiverPercent' || result.street === 'flop').map((f) => {
         return <p key={f}>{fieldLine(f, feedback.grade.fields[f])}</p>;
       })}
-      <p>{verdict(result)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[feedback.grade.action.status]}</p>
+      <p>{verdict(result)} · {actionStatusVi[feedback.grade.action.status]}</p>
     </div>}
-    {level === 'show' && !feedback && previousFeedback && <p>Lượt trước: {verdict(previousFeedback.report)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[previousFeedback.grade.action.status]}</p>}
-    {level === 'show' && feedback && <p>{verdict(feedback.report)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[feedback.grade.action.status]}</p>}
+    {showPreviousLine && <p className="sb-coach__prev" title={showPreviousLine}>{showPreviousLine}</p>}
+    {level === 'show' && feedback && <p>{verdict(feedback.report)} · {actionStatusVi[feedback.grade.action.status]}</p>}
     {level === 'show' && error && <p role="alert">Không thể tính bảng số.</p>}
     {level === 'show' && progress && <p role="status">đang tính… {progress.done}/{progress.total}</p>}
     {level === 'show' && report && <div aria-label="Các con số" className="sb-coach__summary">

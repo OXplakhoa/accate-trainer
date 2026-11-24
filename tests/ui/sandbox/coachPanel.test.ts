@@ -68,11 +68,12 @@ describe('Sandbox Bảng số', () => {
     expect(html).not.toContain('% tới river');
     expect(renderToStaticMarkup(createElement(CoachPanel, { ...base, previousFeedback: null }))).not.toContain('Lượt trước');
   });
-  it('shows a delayed verdict in show mode on the next turn', () => {
+  it('shows a delayed verdict in show mode on the next turn as a compact single-line item with full title', () => {
     const report = { clearSpot: { isClearSpot: true, recommendedAction: 'call' } } as unknown as CoachReport;
     const grade = { action: { status: 'good' } } as never;
     const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', previousFeedback: { report, grade } }));
-    expect(html).toContain('Lượt trước: Spot rõ: call · Tốt');
+    expect(html).toContain('class="sb-coach__prev" title="Lượt trước: Spot rõ: call · Tốt">Lượt trước: Spot rõ: call · Tốt</p>');
+    expect(html).toContain('class="sb-coach__head"');
   });
   it('shows a short error when the calculation fails', () => {
     const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', error: true }));
