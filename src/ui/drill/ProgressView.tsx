@@ -4,6 +4,7 @@ import type { DrillAttemptRecord } from '../../engine/drill';
 import { RIVAL_IDS } from '../../engine';
 import {
   DRILL_CONCEPT_IDS,
+  DRILL_CONCEPT_TITLES_VI,
   type ActiveDrillLevel,
   type DrillConceptId,
   type DrillLevel,
@@ -36,7 +37,7 @@ const coachFieldLabels: Record<CoachField, string> = { outs: 'Outs', nextCardPer
 
 export function ProgressSourceRows({ source, attempts, sandboxGrades }: { source: 'all' | 'drill' | 'sandbox'; attempts: readonly DrillAttemptRecord[]; sandboxGrades: readonly CoachGradeSummary[] }) {
   return <section aria-label="Lịch sử theo nguồn">
-    {source !== 'sandbox' && attempts.map((attempt) => <p key={attempt.attemptId}>Drill · {attempt.conceptId} · Cấp {attempt.level}</p>)}
+    {source !== 'sandbox' && attempts.map((attempt) => <p key={attempt.attemptId}>Drill · {DRILL_CONCEPT_TITLES_VI[attempt.conceptId] ?? 'Khái niệm không xác định'} · Cấp {attempt.level}</p>)}
     {source !== 'drill' && sandboxGrades.map((grade, index) => <div key={index}>Sandbox · {grade.street} {Object.entries(grade.fields).map(([field, value]) => <span key={field}> · {coachFieldLabels[field as CoachField]}: {value.given} / {value.expected} · lệch {Math.abs(value.delta ?? 0).toFixed(1).replace('.', ',')}</span>)}</div>)}
   </section>;
 }

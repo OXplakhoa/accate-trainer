@@ -51,6 +51,7 @@ export function startReviewJob(
       worker.onerror = () => { if (!cancelled) { worker?.terminate(); worker = null; runInline(); } };
       worker.postMessage(pending);
     } catch {
+      worker?.terminate();
       worker = null;
       runInline();
     }

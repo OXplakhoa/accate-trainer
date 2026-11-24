@@ -1,4 +1,4 @@
-﻿import { createElement } from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,5 +30,16 @@ describe('progress sources', () => {
     expect(after).toEqual(before);
     expect(buildDrillProgressReport(after)).toEqual(buildDrillProgressReport(before));
     expect(readSandboxGrades(store)).toHaveLength(25);
+  });
+  it('skips malformed Sandbox rows and renders valid history', () => {
+    const raw = JSON.stringify({ sandboxGrades: [{ ...grade, fields: { outs: null } }, grade] });
+    const rows = readSandboxGrades({ getItem: () => raw, setItem: () => {} });
+    expect(rows).toEqual([grade]);
+    expect(renderToStaticMarkup(createElement(ProgressSourceRows, { source: 'sandbox', attempts: [], sandboxGrades: rows }))).toContain('3,6');
+  });
+  it('renders Vietnamese concept titles in Drill history', () => {
+    const html = renderToStaticMarkup(createElement(ProgressSourceRows, { source: 'drill', attempts: [{ ...attempt, conceptId: 'ev-comparison' }], sandboxGrades: [] }));
+    expect(html).toContain('So sánh Equity vs Pot Odds &amp; EV');
+    expect(html).not.toContain('ev-comparison');
   });
 });

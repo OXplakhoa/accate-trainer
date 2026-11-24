@@ -67,6 +67,7 @@
 | D49 | Bàn **3D là mặc định**. Bàn 2D giữ làm lựa chọn "nhẹ máy" và tự bật khi không có WebGL. Bỏ hai trang riêng `sandbox-3d.html` và `prototype-3d.html`. 3D hỗ trợ 4–10 người và đủ 9 nhân vật, dựng bằng code, không dùng model tải ngoài | ✅ (kế hoạch v2, câu 3) |
 | D50 | Âm thanh vòng 1 tổng hợp bằng code, không tải file âm thanh. Chủ sản phẩm duyệt bằng tai qua file WAV demo | ✅ (kế hoạch v2, câu 4) |
 | D51 | Tournament: Bảng số luôn tắt trong ván, chỉ xem lại đầy đủ sau ván (giữ mục 8) | ✅ (kế hoạch v2, câu 5) |
+| D52 | Pot odds trong mọi mode tính theo phần pot gọi được (bỏ chip sẽ trả lại), khớp với coach | ✅ (người dùng chốt 2026-11-24) |
 
 ## 2. Câu hỏi còn mở
 

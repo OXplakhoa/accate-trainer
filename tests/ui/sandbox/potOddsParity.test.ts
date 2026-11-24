@@ -43,6 +43,16 @@ function shortAllInRiver(): HandState {
 }
 
 describe('G5 pot odds use the callable pot', () => {
+  it('records callable pot odds in the shared Tournament hand review', () => {
+    const hand = shortAllInRiver();
+    let session: SandboxSessionState = { ...createSandboxSession({ seed: 'g3', settings: { playerCount: 4 } }), hand };
+    session = stageChip(stageChip(session, 5), 5);
+    session = performHeroAction(session, 'call');
+    const decision = session.lastHandReview?.decisions[0];
+    expect(decision).toBeDefined();
+    expect(decision!.record.potOdds.requiredEquity).toBe(0.25);
+    expect(decision!.record.potOdds.potToCallLabel).toBe('3-to-1');
+  });
   it('matches the coach on a short all-in call (25%, not 14.3%)', () => {
     const state = shortAllInRiver();
     const snapshot = extractDecisionSnapshot(state, 'hero');

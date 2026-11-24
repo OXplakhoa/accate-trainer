@@ -73,6 +73,17 @@ describe('hand review deferral and fallback', () => {
     expect(review).toEqual(sync.lastHandReview);
   });
 
+  it('terminates the Worker when postMessage throws and completes inline', async () => {
+    const terminate = vi.fn();
+    vi.stubGlobal('Worker', class { terminate = terminate; postMessage() { throw new Error('cannot post'); } });
+    const deferred = playHand('post-throw', true);
+    const review = await new Promise((resolve, reject) => {
+      startReviewJob(deferred.pendingReview!, resolve, () => reject(new Error('review failed')));
+    });
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(review).toEqual(playHand('post-throw', false).lastHandReview);
+  });
+
   it('review equals panel numbers on side-pot decisions (no-Worker path)', async () => {
     vi.stubGlobal('Worker', undefined);
     let multiPot = 0;
