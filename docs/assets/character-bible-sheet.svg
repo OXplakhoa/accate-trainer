@@ -1,0 +1,420 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1080 1480" width="1080" height="1480" font-family="'Segoe UI', 'Noto Sans', Arial, sans-serif">
+  <title>Accate Trainer: character bible sheet, 9 rival 3D</title>
+  <desc>Front-view silhouettes of the nine rivals in their palettes, for owner approval before 3D work (P4a). Original home-game archetypes.</desc>
+  <defs>
+    <clipPath id="cell"><rect x="4" y="0" width="332" height="400" rx="16"/></clipPath>
+    <filter id="sil" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="0 0 0 0 0.16  0 0 0 0 0.13  0 0 0 0 0.11  0 0 0 1 0"/>
+    </filter>
+
+    <!-- ========== ĐÁ ========== -->
+    <g id="da-back">
+      <path d="M96 312 L96 262 Q98 236 128 232 L212 232 Q242 236 244 262 L244 312 Z" fill="#3e4a47"/>
+      <path d="M150 232 L170 258 L190 232 Z" fill="#9cb0aa"/>
+      <line x1="170" y1="258" x2="170" y2="300" stroke="#2f3836" stroke-width="3"/>
+      <circle cx="208" cy="262" r="5" fill="none" stroke="#c9ccd1" stroke-width="2"/>
+      <circle cx="220" cy="262" r="5" fill="none" stroke="#c9ccd1" stroke-width="2"/>
+      <rect x="156" y="222" width="28" height="18" fill="#6e7b76"/>
+      <polygon points="128,146 212,146 232,178 222,226 170,244 118,226 108,178" fill="#7c8a85" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <polyline points="108,178 140,176 200,176 232,178" fill="none" stroke="#cdd8d3" stroke-width="2"/>
+      <line x1="140" y1="176" x2="118" y2="226" stroke="#cdd8d3" stroke-width="2"/>
+      <line x1="200" y1="176" x2="222" y2="226" stroke="#cdd8d3" stroke-width="2"/>
+      <line x1="130" y1="148" x2="210" y2="148" stroke="#cdd8d3" stroke-width="4"/>
+      <line x1="144" y1="194" x2="160" y2="194" stroke="#1d2422" stroke-width="5" stroke-linecap="round"/>
+      <line x1="180" y1="194" x2="196" y2="194" stroke="#1d2422" stroke-width="5" stroke-linecap="round"/>
+      <line x1="156" y1="220" x2="184" y2="220" stroke="#1d2422" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <g id="da-front">
+      <rect x="104" y="264" width="98" height="22" rx="11" fill="#46534f" stroke="#2f3836" stroke-width="2"/>
+      <rect x="138" y="276" width="98" height="22" rx="11" fill="#3e4a47" stroke="#2f3836" stroke-width="2"/>
+      <ellipse cx="204" cy="275" rx="9" ry="7" fill="#8d9a95" stroke="#5f6c67" stroke-width="1.5"/>
+      <ellipse cx="136" cy="288" rx="9" ry="7" fill="#8d9a95" stroke="#5f6c67" stroke-width="1.5"/>
+      <rect x="50" y="246" width="30" height="48" rx="4" fill="#d9ecef" stroke="#9fb5b8" stroke-width="2"/>
+      <rect x="54" y="260" width="22" height="31" rx="2" fill="#b5651d"/>
+      <rect x="56" y="262" width="9" height="9" fill="#eef6f7"/>
+      <rect x="66" y="267" width="8" height="8" fill="#eef6f7"/>
+    </g>
+
+    <!-- ========== CÁ ========== -->
+    <g id="ca-back">
+      <path d="M92 312 Q86 262 118 244 Q140 236 170 236 Q200 236 222 244 Q254 262 248 312 Z" fill="#1f5368"/>
+      <path d="M150 238 L170 236 L190 238 L186 312 L154 312 Z" fill="#f1e8d8"/>
+      <rect x="150" y="224" width="40" height="20" fill="#62bcdc"/>
+      <path d="M126 190 Q92 174 76 196 Q90 216 124 208 Z" fill="#3f93b8" stroke="#2a211c" stroke-width="2.5"/>
+      <path d="M214 190 Q248 174 264 196 Q250 216 216 208 Z" fill="#3f93b8" stroke="#2a211c" stroke-width="2.5"/>
+      <path d="M146 142 Q148 96 178 86 Q208 98 204 144 Z" fill="#3f93b8" stroke="#2a211c" stroke-width="3"/>
+      <ellipse cx="170" cy="186" rx="52" ry="56" fill="#62bcdc" stroke="#2a211c" stroke-width="3"/>
+      <ellipse cx="170" cy="216" rx="38" ry="22" fill="#b4dcec"/>
+      <circle cx="148" cy="176" r="14" fill="#ffffff" stroke="#3f93b8" stroke-width="3"/>
+      <circle cx="192" cy="176" r="14" fill="#ffffff" stroke="#3f93b8" stroke-width="3"/>
+      <circle cx="150" cy="178" r="6.5" fill="#102a36"/>
+      <circle cx="194" cy="178" r="6.5" fill="#102a36"/>
+      <circle cx="153" cy="174" r="2.5" fill="#ffffff"/>
+      <circle cx="197" cy="174" r="2.5" fill="#ffffff"/>
+      <ellipse cx="132" cy="204" rx="8" ry="5" fill="#d98a7c" opacity="0.75"/>
+      <ellipse cx="208" cy="204" rx="8" ry="5" fill="#d98a7c" opacity="0.75"/>
+      <circle cx="170" cy="214" r="9" fill="#3a2328" stroke="#d98a7c" stroke-width="5"/>
+    </g>
+    <g id="ca-front">
+      <ellipse cx="120" cy="290" rx="17" ry="10" fill="#82c8ee" stroke="#3f93b8" stroke-width="2"/>
+      <ellipse cx="222" cy="290" rx="17" ry="10" fill="#82c8ee" stroke="#3f93b8" stroke-width="2"/>
+      <path d="M38 272 Q64 306 92 272 Z" fill="#e9dcc4" stroke="#3f93b8" stroke-width="2.5"/>
+      <ellipse cx="52" cy="272" rx="4.5" ry="2.6" fill="#3b3330"/>
+      <ellipse cx="61" cy="270" rx="4.5" ry="2.6" fill="#3b3330"/>
+      <ellipse cx="70" cy="273" rx="4.5" ry="2.6" fill="#e8e0cf" stroke="#3b3330" stroke-width="1"/>
+      <ellipse cx="79" cy="271" rx="4.5" ry="2.6" fill="#3b3330"/>
+      <rect x="262" y="254" width="22" height="38" rx="3" fill="#6dc4e0" stroke="#3f93b8" stroke-width="2"/>
+      <rect x="262" y="267" width="22" height="9" fill="#f1e8d8"/>
+    </g>
+
+    <!-- ========== CÁO ========== -->
+    <g id="cao-back">
+      <path d="M108 312 L110 260 Q112 238 138 234 L202 234 Q228 238 230 260 L232 312 Z" fill="#6b3c1c"/>
+      <path d="M150 234 L170 272 L190 234 Z" fill="#f7ecdb"/>
+      <path d="M138 234 L156 236 L168 276 Z" fill="#4f2c14"/>
+      <path d="M202 234 L184 236 L172 276 Z" fill="#4f2c14"/>
+      <path d="M164 242 L176 242 L178 290 L170 300 L162 290 Z" fill="#8f3d32"/>
+      <circle cx="170" cy="243" r="6" fill="#8f3d32"/>
+      <rect x="156" y="220" width="28" height="18" fill="#e5883e"/>
+      <path d="M126 168 L136 86 L166 146 Z" fill="#e5883e" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M137 154 L141 108 L157 146 Z" fill="#f0c7a2"/>
+      <path d="M131 116 L136 86 L146 110 Z" fill="#3a2a23"/>
+      <path d="M214 168 L204 86 L174 146 Z" fill="#e5883e" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M203 154 L199 108 L183 146 Z" fill="#f0c7a2"/>
+      <path d="M209 116 L204 86 L194 110 Z" fill="#3a2a23"/>
+      <polygon points="170,138 214,156 226,192 170,242 114,192 126,156" fill="#e5883e" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="116,190 94,208 130,214" fill="#faf5e8" stroke="#2a211c" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="224,190 246,208 210,214" fill="#faf5e8" stroke="#2a211c" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="144,206 196,206 170,242" fill="#faf5e8"/>
+      <ellipse cx="170" cy="226" rx="7.5" ry="5.5" fill="#3a2a23"/>
+      <ellipse cx="148" cy="188" rx="9.5" ry="5.5" fill="#faf5eb"/>
+      <ellipse cx="192" cy="188" rx="9.5" ry="5.5" fill="#faf5eb"/>
+      <ellipse cx="149" cy="188" rx="3.5" ry="5" fill="#1f140d"/>
+      <ellipse cx="191" cy="188" rx="3.5" ry="5" fill="#1f140d"/>
+      <line x1="137" y1="175" x2="158" y2="180" stroke="#c26e2f" stroke-width="4" stroke-linecap="round"/>
+      <line x1="203" y1="175" x2="182" y2="180" stroke="#c26e2f" stroke-width="4" stroke-linecap="round"/>
+      <path d="M160 234 Q170 238 182 231" stroke="#3a2a23" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="cao-front">
+      <ellipse cx="130" cy="290" rx="16" ry="9" fill="#e89b5a" stroke="#c26e2f" stroke-width="2"/>
+      <ellipse cx="210" cy="290" rx="16" ry="9" fill="#e89b5a" stroke="#c26e2f" stroke-width="2"/>
+      <circle cx="222" cy="281" r="7.5" fill="#faf5e8" stroke="#c9ccd1" stroke-width="3"/>
+      <rect x="148" y="308" width="20" height="26" rx="2" fill="#f5f0e6" stroke="#c73b3a" stroke-width="2"/>
+      <rect x="166" y="306" width="20" height="26" rx="2" fill="#f5f0e6" stroke="#c73b3a" stroke-width="2"/>
+      <circle cx="170" cy="319" r="7.5" fill="#c79e59" stroke="#8a6a30" stroke-width="1.5"/>
+    </g>
+
+    <!-- ========== SÓI ========== -->
+    <g id="soi-back">
+      <path d="M84 312 L88 268 Q92 240 132 236 L208 236 Q248 240 252 268 L256 312 Z" fill="#2b2c3a"/>
+      <path d="M150 238 L170 264 L190 238 Z" fill="#b8b9d9"/>
+      <path d="M130 238 L152 240 L140 214 Z" fill="#3a3b4c"/>
+      <path d="M210 238 L188 240 L200 214 Z" fill="#3a3b4c"/>
+      <path d="M146 246 Q170 270 194 246" stroke="#c9ccd6" stroke-width="3.5" fill="none"/>
+      <path d="M128 182 L92 128 L152 162 Z" fill="#9ea3bd" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M126 172 L104 140 L142 164 Z" fill="#7d8199"/>
+      <path d="M212 182 L248 128 L188 162 Z" fill="#9ea3bd" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M214 172 L236 140 L198 164 Z" fill="#7d8199"/>
+      <polygon points="118,236 130,214 142,234 156,216 170,236 184,216 198,234 210,214 222,236 204,250 136,250" fill="#a9aec8" stroke="#2a211c" stroke-width="2.5" stroke-linejoin="round"/>
+      <polygon points="130,160 210,160 232,196 208,232 170,248 132,232 108,196" fill="#a9aec8" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M152 194 L188 194 L184 242 L170 250 L156 242 Z" fill="#d6d8e6"/>
+      <ellipse cx="170" cy="240" rx="8.5" ry="5.5" fill="#1c1d29"/>
+      <ellipse cx="146" cy="196" rx="7.5" ry="5" fill="#f0c451"/>
+      <ellipse cx="194" cy="196" rx="7.5" ry="5" fill="#f0c451"/>
+      <circle cx="146" cy="196" r="2.8" fill="#1c1d29"/>
+      <circle cx="194" cy="196" r="2.8" fill="#1c1d29"/>
+      <line x1="134" y1="181" x2="158" y2="190" stroke="#1c1d29" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="206" y1="181" x2="182" y2="190" stroke="#1c1d29" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="180" y1="250" x2="206" y2="262" stroke="#e8d2a6" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+    <g id="soi-front">
+      <ellipse cx="132" cy="286" rx="24" ry="13" fill="#2b2c3a" stroke="#1c1d29" stroke-width="2"/>
+      <ellipse cx="208" cy="286" rx="24" ry="13" fill="#2b2c3a" stroke="#1c1d29" stroke-width="2"/>
+      <ellipse cx="155" cy="294" rx="13" ry="8" fill="#a9aec8" stroke="#7d8199" stroke-width="2"/>
+      <ellipse cx="185" cy="294" rx="13" ry="8" fill="#a9aec8" stroke="#7d8199" stroke-width="2"/>
+    </g>
+
+    <!-- ========== ĐIÊN ========== -->
+    <g id="dien-back">
+      <path d="M104 312 L106 236 Q108 206 140 200 L200 200 Q232 206 234 236 L236 312 Z" fill="#7c2432"/>
+      <path d="M150 202 L170 232 L190 202 Z" fill="#fff1e6"/>
+      <path d="M106 214 L90 282 L114 286 L126 222 Z" fill="#7c2432" stroke="#5a1824" stroke-width="2"/>
+      <rect x="222" y="212" width="26" height="80" rx="10" fill="#7c2432" stroke="#5a1824" stroke-width="2"/>
+      <rect x="222" y="238" width="26" height="7" fill="#f07167"/>
+      <rect x="222" y="251" width="26" height="7" fill="#f07167"/>
+      <rect x="158" y="184" width="24" height="20" fill="#f6c7a8"/>
+      <polygon points="118,140 102,94 138,120 140,66 160,110 172,52 184,108 204,64 206,120 240,94 222,142" fill="#f07167" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="102,94 116,104 110,112" fill="#ffd166"/>
+      <polygon points="140,66 146,86 136,88" fill="#ffd166"/>
+      <polygon points="172,52 178,72 166,72" fill="#ffd166"/>
+      <polygon points="204,64 205,86 195,84" fill="#ffd166"/>
+      <polygon points="240,94 228,110 224,102" fill="#ffd166"/>
+      <circle cx="170" cy="150" r="44" fill="#f6c7a8" stroke="#2a211c" stroke-width="3"/>
+      <circle cx="152" cy="144" r="11" fill="#ffffff" stroke="#2a211c" stroke-width="1.5"/>
+      <circle cx="153" cy="145" r="4.5" fill="#1d1115"/>
+      <circle cx="190" cy="144" r="13" fill="#ffffff" stroke="#2a211c" stroke-width="1.5"/>
+      <circle cx="189" cy="145" r="5.5" fill="#1d1115"/>
+      <path d="M140 128 Q152 119 163 127" stroke="#b8323f" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M177 124 Q190 114 205 124" stroke="#b8323f" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M144 166 Q170 198 196 166 Z" fill="#ffffff" stroke="#6b1d28" stroke-width="3" stroke-linejoin="round"/>
+      <line x1="150" y1="172" x2="190" y2="172" stroke="#e6d6cf" stroke-width="1.5"/>
+      <polyline points="240,62 252,72 243,78 258,88" stroke="#ffd166" stroke-width="3.5" fill="none" stroke-linejoin="round"/>
+      <polyline points="100,62 88,72 98,78 84,88" stroke="#ffd166" stroke-width="3.5" fill="none" stroke-linejoin="round"/>
+    </g>
+    <g id="dien-front">
+      <ellipse cx="236" cy="291" rx="15" ry="8" fill="#f6c7a8" stroke="#c9927a" stroke-width="2"/>
+      <rect x="224" y="276" width="24" height="10" rx="2" fill="#ffd166"/>
+      <circle cx="104" cy="288" r="12" fill="#f6c7a8" stroke="#c9927a" stroke-width="2"/>
+      <rect x="44" y="250" width="24" height="42" rx="3" fill="#f07167" stroke="#7c2432" stroke-width="2"/>
+      <rect x="44" y="264" width="24" height="10" fill="#ffd166"/>
+      <polyline points="58,252 52,262 58,262 52,272" stroke="#7c2432" stroke-width="2" fill="none"/>
+    </g>
+
+    <!-- ========== ĐẠI GIA ========== -->
+    <g id="daigia-back">
+      <path d="M70 312 Q64 254 110 238 Q140 230 170 230 Q200 230 230 238 Q276 254 270 312 Z" fill="#65501e"/>
+      <path d="M146 232 L170 278 L194 232 Z" fill="#fdf6e3"/>
+      <path d="M156 234 L170 260 L184 234 Z" fill="#f0cba4"/>
+      <path d="M150 242 Q170 268 190 242" stroke="#f3cf7a" stroke-width="4" fill="none"/>
+      <polygon points="214,256 234,256 228,244 221,252" fill="#f3cf7a"/>
+      <rect x="150" y="218" width="40" height="18" fill="#e8bf96"/>
+      <circle cx="122" cy="192" r="8" fill="#e8bf96" stroke="#2a211c" stroke-width="2"/>
+      <circle cx="218" cy="192" r="8" fill="#e8bf96" stroke="#2a211c" stroke-width="2"/>
+      <circle cx="170" cy="188" r="48" fill="#f0cba4" stroke="#2a211c" stroke-width="3"/>
+      <rect x="135" y="174" width="31" height="19" rx="5" fill="#1b2421" stroke="#c79e59" stroke-width="2"/>
+      <rect x="174" y="174" width="31" height="19" rx="5" fill="#1b2421" stroke="#c79e59" stroke-width="2"/>
+      <line x1="166" y1="181" x2="174" y2="181" stroke="#c79e59" stroke-width="2.5"/>
+      <line x1="141" y1="179" x2="150" y2="179" stroke="#4a5a55" stroke-width="2"/>
+      <line x1="180" y1="179" x2="189" y2="179" stroke="#4a5a55" stroke-width="2"/>
+      <path d="M150 210 Q170 200 190 210 Q170 216 150 210 Z" fill="#2c241d"/>
+      <path d="M158 222 Q172 228 185 219" stroke="#6e4422" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="170" cy="154" rx="74" ry="12" fill="#efe3c8" stroke="#2a211c" stroke-width="3"/>
+      <path d="M128 154 Q130 104 170 102 Q210 104 212 154 Z" fill="#efe3c8" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M150 110 Q170 118 190 110" stroke="#d3c3a2" stroke-width="2.5" fill="none"/>
+      <path d="M129 138 L211 138 L212 152 L128 152 Z" fill="#f3cf7a" stroke="#7d5c16" stroke-width="1.5"/>
+      <polygon points="146,138 152,128 158,138" fill="#f3cf7a" stroke="#7d5c16" stroke-width="1.5" stroke-linejoin="round"/>
+      <polygon points="164,138 170,125 176,138" fill="#f3cf7a" stroke="#7d5c16" stroke-width="1.5" stroke-linejoin="round"/>
+      <polygon points="182,138 188,128 194,138" fill="#f3cf7a" stroke="#7d5c16" stroke-width="1.5" stroke-linejoin="round"/>
+    </g>
+    <g id="daigia-front">
+      <rect x="66" y="280" width="44" height="9" rx="4.5" fill="#6b4226"/>
+      <rect x="98" y="280" width="5" height="9" fill="#f3cf7a"/>
+      <circle cx="67" cy="284.5" r="5" fill="#ff7a3d"/>
+      <ellipse cx="114" cy="289" rx="18" ry="10" fill="#f0cba4" stroke="#c9927a" stroke-width="2"/>
+      <circle cx="106" cy="284" r="3.8" fill="none" stroke="#f3cf7a" stroke-width="2.6"/>
+      <circle cx="115" cy="282" r="3.8" fill="none" stroke="#f3cf7a" stroke-width="2.6"/>
+      <ellipse cx="226" cy="289" rx="18" ry="10" fill="#f0cba4" stroke="#c9927a" stroke-width="2"/>
+      <circle cx="222" cy="283" r="4.2" fill="#c73b3a" stroke="#f3cf7a" stroke-width="2.2"/>
+      <g stroke="#2a211c" stroke-width="0.8">
+        <rect x="262" y="298" width="34" height="7" fill="#e8dcc0"/>
+        <rect x="262" y="291" width="34" height="7" fill="#b84a3a"/>
+        <rect x="262" y="284" width="34" height="7" fill="#e8dcc0"/>
+        <rect x="262" y="277" width="34" height="7" fill="#b84a3a"/>
+        <rect x="262" y="270" width="34" height="7" fill="#e8dcc0"/>
+        <rect x="262" y="263" width="34" height="7" fill="#b84a3a"/>
+        <rect x="262" y="256" width="34" height="7" fill="#e8dcc0"/>
+        <rect x="262" y="249" width="34" height="7" fill="#b84a3a"/>
+        <rect x="262" y="242" width="34" height="7" fill="#e8dcc0"/>
+        <rect x="262" y="235" width="34" height="7" fill="#b84a3a"/>
+      </g>
+    </g>
+
+    <!-- ========== THỎ ========== -->
+    <g id="tho-back">
+      <path d="M112 312 L114 262 Q116 238 140 232 L200 232 Q224 238 226 262 L228 312 Z" fill="#b7cba9"/>
+      <line x1="114" y1="300" x2="226" y2="300" stroke="#4e5c4c" stroke-width="2"/>
+      <ellipse cx="154" cy="124" rx="11" ry="48" fill="#e8ece2" stroke="#2a211c" stroke-width="3"/>
+      <ellipse cx="154" cy="128" rx="5" ry="35" fill="#e6b0b0"/>
+      <ellipse cx="186" cy="124" rx="11" ry="48" fill="#e8ece2" stroke="#2a211c" stroke-width="3"/>
+      <ellipse cx="186" cy="128" rx="5" ry="35" fill="#e6b0b0"/>
+      <circle cx="170" cy="196" r="36" fill="#f3f5ef" stroke="#2a211c" stroke-width="3"/>
+      <path d="M124 238 Q170 266 216 238 Q218 220 170 222 Q122 220 124 238 Z" fill="#b7cba9" stroke="#4e5c4c" stroke-width="3"/>
+      <line x1="160" y1="246" x2="158" y2="274" stroke="#f3f5ef" stroke-width="3" stroke-linecap="round"/>
+      <line x1="180" y1="246" x2="182" y2="274" stroke="#f3f5ef" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="157" cy="194" r="5" fill="#29302a"/>
+      <circle cx="183" cy="194" r="5" fill="#29302a"/>
+      <circle cx="158.5" cy="192.5" r="1.6" fill="#ffffff"/>
+      <circle cx="184.5" cy="192.5" r="1.6" fill="#ffffff"/>
+      <line x1="149" y1="183" x2="161" y2="179" stroke="#9aa39a" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="191" y1="183" x2="179" y2="179" stroke="#9aa39a" stroke-width="2.5" stroke-linecap="round"/>
+      <polygon points="166,205 174,205 170,210" fill="#e6a3a3"/>
+      <path d="M164 214 Q170 218 176 214" stroke="#6e7870" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <ellipse cx="150" cy="206" rx="6" ry="3.5" fill="#e6b0b0" opacity="0.6"/>
+      <ellipse cx="190" cy="206" rx="6" ry="3.5" fill="#e6b0b0" opacity="0.6"/>
+    </g>
+    <g id="tho-front">
+      <rect x="154" y="254" width="32" height="36" rx="4" fill="#c6d8b9" stroke="#4e5c4c" stroke-width="2"/>
+      <ellipse cx="170" cy="256" rx="14" ry="3" fill="#f3f5ef"/>
+      <ellipse cx="145" cy="280" rx="16" ry="12" fill="#b7cba9" stroke="#4e5c4c" stroke-width="2"/>
+      <ellipse cx="195" cy="280" rx="16" ry="12" fill="#b7cba9" stroke="#4e5c4c" stroke-width="2"/>
+      <ellipse cx="155" cy="274" rx="5.5" ry="4" fill="#f3f5ef" stroke="#c7ccc2" stroke-width="1"/>
+      <ellipse cx="185" cy="274" rx="5.5" ry="4" fill="#f3f5ef" stroke="#c7ccc2" stroke-width="1"/>
+    </g>
+
+    <!-- ========== BẪY ========== -->
+    <g id="bay-back">
+      <path d="M108 312 L110 262 Q112 240 138 236 L202 236 Q228 240 230 262 L232 312 Z" fill="#2e2236"/>
+      <rect x="152" y="220" width="36" height="20" fill="#cfa6e8"/>
+      <path d="M156 240 L148 296 L160 298 L166 242 Z" fill="#cfa6e8"/>
+      <path d="M184 240 L192 296 L180 298 L174 242 Z" fill="#b98fd4"/>
+      <circle cx="170" cy="186" r="44" fill="#ecd2b8" stroke="#2a211c" stroke-width="3"/>
+      <path d="M124 172 Q120 128 170 124 Q220 128 216 172 Q170 162 124 172 Z" fill="#472c54" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="170" cy="126" r="4.5" fill="#3a2245"/>
+      <path d="M130 170 Q170 150 210 170 Q212 184 170 181 Q128 184 130 170 Z" fill="#3a2245" stroke="#2a211c" stroke-width="2.5"/>
+      <rect x="127" y="184" width="86" height="16" rx="8" fill="#2c1738"/>
+      <circle cx="152" cy="192" r="3.4" fill="#edc28d"/>
+      <circle cx="188" cy="192" r="3.4" fill="#edc28d"/>
+      <path d="M156 215 Q172 221 187 208" stroke="#472c54" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="bay-front">
+      <path d="M114 300 L150 258 L162 266 L132 304 Z" fill="#2e2236" stroke="#1d1524" stroke-width="2"/>
+      <path d="M226 300 L190 258 L178 266 L208 304 Z" fill="#2e2236" stroke="#1d1524" stroke-width="2"/>
+      <polygon points="150,262 170,234 190,262 170,272" fill="#ecd2b8" stroke="#b8977a" stroke-width="2" stroke-linejoin="round"/>
+      <line x1="170" y1="237" x2="170" y2="268" stroke="#b8977a" stroke-width="1.5"/>
+      <circle cx="197" cy="250" r="6.5" fill="#c79e59" stroke="#8a6a30" stroke-width="1.5"/>
+    </g>
+
+    <!-- ========== NÓNG ========== -->
+    <g id="nong-back">
+      <path d="M100 312 L102 262 Q104 238 134 234 L206 234 Q236 238 238 262 L240 312 Z" fill="#5a3a28"/>
+      <path d="M150 234 L170 268 L190 234 Z" fill="#c79045"/>
+      <polygon points="206,256 226,256 222,244 214,251" fill="#e8a87c"/>
+      <line x1="204" y1="257" x2="228" y2="257" stroke="#3f2819" stroke-width="2"/>
+      <rect x="152" y="222" width="36" height="16" fill="#c19654"/>
+    </g>
+    <g id="nong-head">
+      <path d="M130 172 Q120 94 170 90 Q220 94 210 172" stroke="#2a211c" stroke-width="11" fill="none"/>
+      <path d="M130 172 Q120 94 170 90 Q220 94 210 172" stroke="#c19654" stroke-width="6" fill="none"/>
+      <rect x="148" y="82" width="44" height="14" rx="7" fill="#4b3328" stroke="#2a211c" stroke-width="2"/>
+      <path d="M212 204 Q246 200 252 172 Q256 152 268 146" stroke="#2a211c" stroke-width="20" fill="none" stroke-linecap="round"/>
+      <path d="M212 204 Q246 200 252 172 Q256 152 268 146" stroke="var(--shell, #f0cba4)" stroke-width="13" fill="none" stroke-linecap="round"/>
+      <ellipse cx="269" cy="145" rx="8" ry="5" fill="#c19654" stroke="#2a211c" stroke-width="2"/>
+      <path d="M128 238 Q108 206 120 176 Q130 152 152 146 L188 146 Q210 152 220 176 Q232 206 212 238 Z" fill="var(--shell, #f0cba4)" stroke="#2a211c" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M114 210 Q170 217 226 210 L225 221 Q170 228 115 221 Z" fill="#5a3a28"/>
+      <path d="M146 148 Q170 126 194 148 Z" fill="#c19654" stroke="#2a211c" stroke-width="2"/>
+      <ellipse cx="170" cy="128" rx="9" ry="6" fill="#4b3328"/>
+    </g>
+    <g id="nong-face">
+      <line x1="142" y1="178" x2="160" y2="178" stroke="#3c2618" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="180" y1="178" x2="198" y2="178" stroke="#3c2618" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="151" cy="191" r="4.8" fill="#2b1b12"/>
+      <circle cx="189" cy="191" r="4.8" fill="#2b1b12"/>
+      <line x1="160" y1="203" x2="180" y2="203" stroke="#5c3926" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+    <g id="nong-face-tilt">
+      <line x1="139" y1="172" x2="161" y2="184" stroke="#2d0909" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="201" y1="172" x2="179" y2="184" stroke="#2d0909" stroke-width="5.5" stroke-linecap="round"/>
+      <circle cx="151" cy="193" r="4.8" fill="#2d0909"/>
+      <circle cx="189" cy="193" r="4.8" fill="#2d0909"/>
+      <path d="M156 208 Q170 198 184 208" stroke="#2d0909" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <circle cx="280" cy="128" r="10" fill="#fbf6ec" stroke="#ff9f68" stroke-width="2.5"/>
+      <circle cx="292" cy="108" r="13" fill="#fbf6ec" stroke="#ff9f68" stroke-width="2.5"/>
+      <circle cx="276" cy="90" r="9" fill="#fbf6ec" stroke="#ff9f68" stroke-width="2.5"/>
+    </g>
+    <g id="nong-front">
+      <ellipse cx="128" cy="290" rx="16" ry="9" fill="#e8bf96" stroke="#b88a66" stroke-width="2"/>
+      <ellipse cx="212" cy="290" rx="16" ry="9" fill="#e8bf96" stroke="#b88a66" stroke-width="2"/>
+    </g>
+
+    <!-- table edge shared by every cell -->
+    <g id="table">
+      <rect x="0" y="0" width="340" height="292" fill="#efe3cf"/>
+      <rect x="0" y="222" width="340" height="70" fill="#e4d3b6"/>
+      <line x1="0" y1="222" x2="340" y2="222" stroke="#c8af8e" stroke-width="3"/>
+      <rect x="0" y="292" width="340" height="16" fill="#674b3d"/>
+      <line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/>
+      <rect x="0" y="308" width="340" height="30" fill="#34786d"/>
+    </g>
+  </defs>
+
+  <rect width="1080" height="1480" fill="#2a211c"/>
+  <text x="540" y="56" text-anchor="middle" font-size="40" font-weight="700" fill="#faf5eb">Accate · 9 rival bàn 3D</text>
+  <text x="540" y="92" text-anchor="middle" font-size="21" fill="#e4d3b6">Bản duyệt dáng và màu (P4a). Nhìn thẳng từ phía Hero, ngồi sau rail bàn.</text>
+
+  <!-- Row 1 -->
+  <g transform="translate(30,112)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#da-back"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#da-front"/>
+    <rect x="0" y="338" width="340" height="62" fill="#3e4a47"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#3e4a47" stroke="#9cb0aa" stroke-width="2.8"/><polygon points="32,12 49,22 46,45 32,52 18,45 15,22" fill="#7c8a85" stroke="#cdd8d3" stroke-width="1.8"/><line x1="23" y1="28" x2="29" y2="28" stroke="#1d2422" stroke-width="2.6" stroke-linecap="round"/><line x1="35" y1="28" x2="41" y2="28" stroke="#1d2422" stroke-width="2.6" stroke-linecap="round"/><line x1="26" y1="38" x2="38" y2="38" stroke="#1d2422" stroke-width="2.4" stroke-linecap="round"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Đá <tspan font-size="19" font-weight="600" fill="#9cb0aa">Nit</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#e8eeec">khoanh tay · ly trà đá · kính lão</text>
+  </g>
+  <g transform="translate(370,112)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#ca-back"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#ca-front"/>
+    <rect x="0" y="338" width="340" height="62" fill="#1f5368"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#1f5368" stroke="#6dc4e0" stroke-width="2.8"/><ellipse cx="34" cy="32" rx="15" ry="11" fill="#6cc8e2"/><polygon points="19,32 10,23 10,41" fill="#46a3bf"/><circle cx="40" cy="29" r="3.5" fill="#faf5e8"/><circle cx="41" cy="29" r="1.7" fill="#102a36"/><path d="M44 36q-4 3-7 0" fill="none" stroke="#102a36" stroke-width="1.8" stroke-linecap="round"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Cá <tspan font-size="19" font-weight="600" fill="#6dc4e0">Calling station</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#e3f2f8">ngả sau · bát hạt dưa · lon nước</text>
+  </g>
+  <g transform="translate(710,112)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#cao-back"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#cao-front"/>
+    <rect x="0" y="338" width="340" height="62" fill="#7a4520"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#7a4520" stroke="#f0a65d" stroke-width="2.8"/><polygon points="18,16 27,24 20,30" fill="#e5883e"/><polygon points="46,16 37,24 44,30" fill="#e5883e"/><polygon points="32,48 18,28 32,20 46,28" fill="#eb944d"/><polygon points="32,48 25,36 39,36" fill="#faf5e8"/><circle cx="27" cy="31" r="1.9" fill="#1f140d"/><circle cx="37" cy="31" r="1.9" fill="#1f140d"/><circle cx="32" cy="43" r="2.2" fill="#1f140d"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Cáo <tspan font-size="19" font-weight="600" fill="#f0a65d">TAG</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#fbe7d4">ngồi thẳng · đồng hồ · chặn bài</text>
+  </g>
+
+  <!-- Row 2 -->
+  <g transform="translate(30,512)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#soi-back"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#soi-front"/>
+    <rect x="0" y="338" width="340" height="62" fill="#3b3c4f"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#3b3c4f" stroke="#b8b9d9" stroke-width="2.8"/><polygon points="17,15 26,23 19,31" fill="#9ea3bd"/><polygon points="47,15 38,23 45,31" fill="#9ea3bd"/><polygon points="32,50 18,29 24,20 40,20 46,29" fill="#b4b9d1"/><path d="M23 28l6 2" stroke="#1c1d29" stroke-width="2.2" stroke-linecap="round"/><path d="M41 28l-6 2" stroke="#1c1d29" stroke-width="2.2" stroke-linecap="round"/><circle cx="27" cy="31" r="1.7" fill="#f0c451"/><circle cx="37" cy="31" r="1.7" fill="#f0c451"/><polygon points="29,40 35,40 32,44" fill="#1c1d29"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Sói <tspan font-size="19" font-weight="600" fill="#b8b9d9">LAG</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#e6e7f2">chồm tì khuỷu · tai ngả · tăm</text>
+  </g>
+  <g transform="translate(370,512)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#dien-back"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#dien-front"/>
+    <rect x="0" y="338" width="340" height="62" fill="#7c2432"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#7c2432" stroke="#f07167" stroke-width="2.8"/><circle cx="32" cy="33" r="14" fill="#f6c7a8"/><path d="M18 24l5-9 6 6 5-8 5 8 6-6 3 9" fill="none" stroke="#f07167" stroke-width="2.6" stroke-linejoin="round"/><circle cx="26.5" cy="30" r="3" fill="#fff"/><circle cx="27" cy="30" r="1.3" fill="#1d1115"/><circle cx="37.5" cy="30" r="3.4" fill="#fff"/><circle cx="37" cy="30" r="1.5" fill="#1d1115"/><path d="M23 39q9 7 18 0" fill="#fff" stroke="#6b1d28" stroke-width="1.8"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Điên <tspan font-size="19" font-weight="600" fill="#f07167">Maniac</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#fde3df">nửa đứng · tóc dựng · lon tăng lực</text>
+  </g>
+  <g transform="translate(710,512)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#daigia-back"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#daigia-front"/>
+    <rect x="0" y="338" width="340" height="62" fill="#65501e"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#65501e" stroke="#f3cf7a" stroke-width="2.8"/><circle cx="32" cy="35" r="13.5" fill="#f0cba4"/><polygon points="20,23 24,13 32,19 40,13 44,23" fill="#f3cf7a" stroke="#7d5c16" stroke-width="1.3"/><rect x="21" y="29" width="9.5" height="6" rx="2" fill="#1b2421"/><rect x="33.5" y="29" width="9.5" height="6" rx="2" fill="#1b2421"/><line x1="30.5" y1="31.5" x2="33.5" y2="31.5" stroke="#1b2421" stroke-width="1.8"/><path d="M27 41q5 3 10 0" fill="none" stroke="#6e4422" stroke-width="1.8" stroke-linecap="round"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Đại gia <tspan font-size="19" font-weight="600" fill="#f3cf7a">Whale</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#fbf0d2">fedora · xì gà · stack xếp tháp</text>
+  </g>
+
+  <!-- Row 3 -->
+  <g transform="translate(30,912)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#tho-back"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#tho-front"/>
+    <rect x="0" y="338" width="340" height="62" fill="#4e5c4c"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#4e5c4c" stroke="#c6d8b9" stroke-width="2.8"/><ellipse cx="25" cy="18" rx="4" ry="11" fill="#e8ece2"/><ellipse cx="39" cy="18" rx="4" ry="11" fill="#e8ece2"/><ellipse cx="25" cy="18" rx="2" ry="7" fill="#e6b0b0"/><ellipse cx="39" cy="18" rx="2" ry="7" fill="#e6b0b0"/><circle cx="32" cy="36" r="13" fill="#f3f5ef"/><circle cx="27" cy="34" r="2" fill="#29302a"/><circle cx="37" cy="34" r="2" fill="#29302a"/><path d="M30 40q2-2 4 0" fill="none" stroke="#6e7870" stroke-width="1.8" stroke-linecap="round"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Thỏ <tspan font-size="19" font-weight="600" fill="#c6d8b9">Weak-tight</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#eef4ea">nhỏ, co vai · hoodie · ôm cốc sữa</text>
+  </g>
+  <g transform="translate(370,912)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#bay-back"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#bay-front"/>
+    <rect x="0" y="338" width="340" height="62" fill="#472c54"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#472c54" stroke="#cfa6e8" stroke-width="2.8"/><circle cx="32" cy="33" r="14" fill="#ecd2b8"/><path d="M18 28q14-6 28 0l-3 7q-11-3-22 0z" fill="#2c1738"/><circle cx="26.5" cy="30.5" r="1.8" fill="#edc28d"/><circle cx="37.5" cy="30.5" r="1.8" fill="#edc28d"/><path d="M26 40q7 2 12-2" fill="none" stroke="#472c54" stroke-width="2" stroke-linecap="round"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Bẫy <tspan font-size="19" font-weight="600" fill="#cfa6e8">Check-raise</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#f1e6f8">chụm tay · mũ nồi · kính dải</text>
+  </g>
+  <g transform="translate(710,912)" clip-path="url(#cell)">
+    <use href="#table"/><use href="#nong-back"/><use href="#nong-head"/><use href="#nong-face"/><rect x="0" y="292" width="340" height="16" fill="#674b3d"/><line x1="0" y1="293" x2="340" y2="293" stroke="#c79e59" stroke-width="2"/><use href="#nong-front"/>
+    <rect x="234" y="8" width="98" height="112" rx="12" fill="#7f1d1d" stroke="#ff7052" stroke-width="3"/>
+    <g transform="translate(206,-8) scale(0.42)" style="--shell:#e26252"><use href="#nong-head"/><use href="#nong-face-tilt"/></g>
+    <text x="283" y="113" text-anchor="middle" font-size="16" font-weight="700" fill="#ffd9cc">TILT</text>
+    <rect x="0" y="338" width="340" height="62" fill="#5a3a28"/>
+    <g transform="translate(14,343) scale(0.82)"><circle cx="32" cy="32" r="30" fill="#5a3a28" stroke="#e8a87c" stroke-width="2.8"/><circle cx="32" cy="34" r="14" fill="#f0cba4"/><path d="M22 27h7M35 27h7" stroke="#3c2618" stroke-width="2" stroke-linecap="round"/><circle cx="26.5" cy="32" r="1.9" fill="#2b1b12"/><circle cx="37.5" cy="32" r="1.9" fill="#2b1b12"/><line x1="27" y1="41" x2="37" y2="41" stroke="#5c3926" stroke-width="2" stroke-linecap="round"/></g>
+    <text x="78" y="368" font-size="32" font-weight="700" fill="#faf5eb">Nóng <tspan font-size="19" font-weight="600" fill="#e8a87c">Tilter</tspan></text>
+    <text x="78" y="392" font-size="16" fill="#f8e4d6">đầu ấm trà · kem → đỏ khi tilt</text>
+  </g>
+
+  <!-- Silhouette strip -->
+  <text x="540" y="1346" text-anchor="middle" font-size="21" fill="#e4d3b6">Silhouette thu nhỏ (thứ tự như trên): 9 dáng phải khác nhau ở bàn 10 ghế</text>
+  <rect x="40" y="1362" width="1000" height="104" rx="14" fill="#efe3cf"/>
+  <g filter="url(#sil)">
+    <g transform="translate(72,1366) scale(0.3)"><use href="#da-back"/><use href="#da-front"/></g>
+    <g transform="translate(176,1366) scale(0.3)"><use href="#ca-back"/><use href="#ca-front"/></g>
+    <g transform="translate(280,1366) scale(0.3)"><use href="#cao-back"/><use href="#cao-front"/></g>
+    <g transform="translate(384,1366) scale(0.3)"><use href="#soi-back"/><use href="#soi-front"/></g>
+    <g transform="translate(488,1366) scale(0.3)"><use href="#dien-back"/><use href="#dien-front"/></g>
+    <g transform="translate(592,1366) scale(0.3)"><use href="#daigia-back"/><use href="#daigia-front"/></g>
+    <g transform="translate(696,1366) scale(0.3)"><use href="#tho-back"/><use href="#tho-front"/></g>
+    <g transform="translate(800,1366) scale(0.3)"><use href="#bay-back"/><use href="#bay-front"/></g>
+    <g transform="translate(904,1366) scale(0.3)"><use href="#nong-back"/><use href="#nong-head"/><use href="#nong-front"/></g>
+  </g>
+</svg>
