@@ -188,11 +188,54 @@ export interface ActionBubbleTextureOptions {
   readonly compactVariant?: 'hero' | 'rival';
 }
 
+interface CompactDrawSpec {
+  readonly shadowX: number;
+  readonly shadowY: number;
+  readonly shadowInsetW: number;
+  readonly bodyX: number;
+  readonly bodyY: number;
+  readonly bodyInsetW: number;
+  readonly pillHeight: number;
+  readonly pillRadius: number;
+  readonly lineWidth: number;
+  readonly textY: number;
+}
+
+const COMPACT_DRAW_SPECS: Readonly<Record<'hero' | 'rival', CompactDrawSpec>> = {
+  // Exact Hero badge2 pill geometry (unchanged)
+  hero: {
+    shadowX: 6,
+    shadowY: 8,
+    shadowInsetW: 12,
+    bodyX: 4,
+    bodyY: 4,
+    bodyInsetW: 8,
+    pillHeight: 76,
+    pillRadius: 38,
+    lineWidth: 5,
+    textY: 43,
+  },
+  // Tighter 5–10 seat rival compact pill geometry
+  rival: {
+    shadowX: 5,
+    shadowY: 6,
+    shadowInsetW: 10,
+    bodyX: 3,
+    bodyY: 3,
+    bodyInsetW: 6,
+    pillHeight: 66,
+    pillRadius: 33,
+    lineWidth: 4,
+    textY: 37,
+  },
+};
+
 function createCompactActionBubbleTexture(
   spec: ActionBubbleSpec,
   variant: 'hero' | 'rival',
 ): THREE.CanvasTexture {
   const dims = variant === 'rival' ? RIVAL_COMPACT_BUBBLE_CANVAS : HERO_ACTION_BUBBLE_CANVAS;
+  const draw = COMPACT_DRAW_SPECS[variant];
   const canvas = document.createElement('canvas');
   canvas.width = dims.maxWidth;
   canvas.height = dims.height;
@@ -210,53 +253,42 @@ function createCompactActionBubbleTexture(
     const style = TONE_STYLES[spec.tone];
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    if (variant === 'rival') {
-      // Subtle grounded shadow
-      ctx.save();
-      ctx.fillStyle = 'rgba(22, 16, 12, 0.30)';
-      drawPillPath(ctx, 5, 6, layout.canvasWidth - 10, 66, 33);
-      ctx.fill();
-      ctx.restore();
+    // Subtle grounded shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(22, 16, 12, 0.30)';
+    drawPillPath(
+      ctx,
+      draw.shadowX,
+      draw.shadowY,
+      layout.canvasWidth - draw.shadowInsetW,
+      draw.pillHeight,
+      draw.pillRadius,
+    );
+    ctx.fill();
+    ctx.restore();
 
-      // Main pill body
-      drawPillPath(ctx, 3, 3, layout.canvasWidth - 6, 66, 33);
-      ctx.fillStyle = style.bg;
-      ctx.fill();
+    // Main pill body
+    drawPillPath(
+      ctx,
+      draw.bodyX,
+      draw.bodyY,
+      layout.canvasWidth - draw.bodyInsetW,
+      draw.pillHeight,
+      draw.pillRadius,
+    );
+    ctx.fillStyle = style.bg;
+    ctx.fill();
 
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = style.border;
-      ctx.stroke();
+    ctx.lineWidth = draw.lineWidth;
+    ctx.strokeStyle = style.border;
+    ctx.stroke();
 
-      // Bold, high-contrast label sized monotonically from measureText
-      ctx.fillStyle = style.text;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = font;
-      ctx.fillText(spec.label, layout.canvasWidth / 2, 37, layout.textMaxWidth);
-    } else {
-      // Subtle grounded shadow (Hero badge2 exact geometry)
-      ctx.save();
-      ctx.fillStyle = 'rgba(22, 16, 12, 0.30)';
-      drawPillPath(ctx, 6, 8, layout.canvasWidth - 12, 76, 38);
-      ctx.fill();
-      ctx.restore();
-
-      // Main pill body
-      drawPillPath(ctx, 4, 4, layout.canvasWidth - 8, 76, 38);
-      ctx.fillStyle = style.bg;
-      ctx.fill();
-
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = style.border;
-      ctx.stroke();
-
-      // Bold, high-contrast label sized monotonically from measureText
-      ctx.fillStyle = style.text;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = font;
-      ctx.fillText(spec.label, layout.canvasWidth / 2, 43, layout.textMaxWidth);
-    }
+    // Bold, high-contrast label sized monotonically from measureText
+    ctx.fillStyle = style.text;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = font;
+    ctx.fillText(spec.label, layout.canvasWidth / 2, draw.textY, layout.textMaxWidth);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
