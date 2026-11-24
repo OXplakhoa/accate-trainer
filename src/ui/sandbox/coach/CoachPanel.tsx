@@ -8,6 +8,13 @@ const fields: CoachField[] = ['outs', 'nextCardPercent', 'toRiverPercent', 'potO
 const numberVi = (n: number) => Number(n.toFixed(1)).toLocaleString('vi-VN');
 const verdict = (report: CoachReport) => report.clearSpot === null ? 'Không phải spot rõ' : report.clearSpot.isClearSpot ? `Spot rõ: ${report.clearSpot.recommendedAction}` : 'Sát nút';
 
+const fieldLine = (f: CoachField, g: CoachGrade['fields'][CoachField]) => [
+  `${labels[f]}: ${g.status === 'skipped' ? 'Bỏ qua' : g.status === 'not-applicable' ? 'Không áp dụng' : g.status === 'wrong' ? '✗' : g.status === 'close' ? '✓ (sát)' : '✓'}`,
+  g.given !== null ? ` · Bạn: ${numberVi(g.given)}` : '',
+  g.expected !== null ? ` · Đáp án: ${numberVi(g.expected)}` : '',
+  g.delta !== null ? ` · lệch ${numberVi(Math.abs(g.delta))} ${f === 'outs' ? 'outs' : 'điểm'}` : '',
+].join('');
+
 export function CoachPanel({ level, onLevel, pot, call, street, active, answers, onAnswers, report, feedback, previousFeedback = null, progress, error = false, playerNames = {} }: {
   level: CoachLevel; onLevel: (level: CoachLevel) => void; pot: number; call: number; street: string | null; active: boolean;
   answers: CoachAnswers; onAnswers: (answers: CoachAnswers) => void; report: CoachReport | null;
@@ -31,8 +38,7 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
     <p>Pot: {pot} · Call: {call}</p>
     {level === 'self' && previousFeedback && <details aria-label="Lượt trước"><summary>Lượt trước: {verdict(previousFeedback.report)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[previousFeedback.grade.action.status]}</summary>
       {fields.filter((f) => f !== 'toRiverPercent' || previousFeedback.report.street === 'flop').map((f) => {
-        const g = previousFeedback.grade.fields[f];
-        return <p key={f}>{labels[f]}: {g.status === 'skipped' ? 'Bỏ qua' : g.status === 'not-applicable' ? 'Không áp dụng' : g.status === 'wrong' ? '✗' : g.status === 'close' ? '✓ (sát)' : '✓'}{g.given !== null && ` · Bạn: ${numberVi(g.given)}`}{g.expected !== null && ` · Đáp án: ${numberVi(g.expected)}`}</p>;
+        return <p key={f}>{fieldLine(f, previousFeedback.grade.fields[f])}</p>;
       })}</details>}
     {level === 'self' && active && <div className="sb-coach__inputs">{fields.filter((f) => f !== 'toRiverPercent' || street === 'flop').map((f) => <label key={f}>{labels[f]}
       <input type="number" inputMode={f === 'outs' ? 'numeric' : 'decimal'} step={f === 'outs' ? 1 : 'any'} value={answers[f] ?? ''} onChange={(e) => {
@@ -44,10 +50,7 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
     </label>)}</div>}
     {level === 'self' && feedback && result && <div aria-label="Kết quả tự tính"><strong>Kết quả sau hành động</strong>
       {fields.filter((f) => f !== 'toRiverPercent' || result.street === 'flop').map((f) => {
-        const grade = feedback.grade.fields[f];
-        return <p key={f}>{labels[f]}: {grade.status === 'skipped' ? 'Bỏ qua' : grade.status === 'not-applicable' ? 'Không áp dụng' : grade.status === 'wrong' ? '✗' : grade.status === 'close' ? '✓ (sát)' : '✓'}
-          {grade.given !== null && ` · Bạn: ${numberVi(grade.given)}`}{grade.expected !== null && ` · Đáp án: ${numberVi(grade.expected)}`}
-          {grade.delta !== null && ` · lệch ${numberVi(Math.abs(grade.delta))} ${f === 'outs' ? 'outs' : 'điểm'}`}</p>;
+        return <p key={f}>{fieldLine(f, feedback.grade.fields[f])}</p>;
       })}
       <p>{verdict(result)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[feedback.grade.action.status]}</p>
     </div>}

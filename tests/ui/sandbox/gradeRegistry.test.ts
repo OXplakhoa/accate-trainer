@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createGradeRegistry } from '../../../src/ui/sandbox/coach/gradeRegistry';
 import { createSandboxSession, performHeroAction } from '../../../src/ui/sandbox/controller';
 import { HERO_PLAYER_ID } from '../../../src/ui/sandbox/types';

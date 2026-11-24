@@ -1,4 +1,4 @@
-﻿type DecisionIdentity = { session: number; hand: number; decisionIndex: number };
+type DecisionIdentity = { session: number; hand: number; decisionIndex: number };
 
 export function createGradeRegistry() {
   const pending = new Set<() => void>();

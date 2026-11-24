@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { startReportJob } from '../../../src/ui/sandbox/coach/reportJob';
 import type { CoachWorkerPayload } from '../../../src/ui/sandbox/coach/payload';
 import type { CoachReport } from '../../../src/engine';

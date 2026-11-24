@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createSandboxSession, getHeroTurnIdentity, performHeroAutoTimeout } from '../../../src/ui/sandbox/controller';
 import { HERO_PLAYER_ID } from '../../../src/ui/sandbox/types';
 import { applyGuardedHeroAction } from '../../../src/ui/sandbox/coach/guardedAction';

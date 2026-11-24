@@ -1,4 +1,4 @@
-﻿import { createPayloadReportJob, type CoachWorkerPayload } from './payload';
+import { createPayloadReportJob, type CoachWorkerPayload } from './payload';
 import type { CoachEquityProgress, CoachReport } from '../../../engine';
 
 export type CoachWorkerMessage =

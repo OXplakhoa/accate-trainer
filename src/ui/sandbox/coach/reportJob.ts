@@ -1,4 +1,4 @@
-﻿import type { CoachReport } from '../../../engine';
+import type { CoachReport } from '../../../engine';
 import { createPayloadReportJob, type CoachWorkerPayload } from './payload';
 import { startCoachWorker } from './startWorker';
 import type { CoachWorkerMessage } from './workerHandler';
