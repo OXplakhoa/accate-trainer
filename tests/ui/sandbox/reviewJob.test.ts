@@ -96,4 +96,19 @@ describe('hand review deferral and fallback', () => {
     }
     expect(multiPot).toBeGreaterThan(0);
   }, 60_000);
+
+  it('G6 fallback spreads the review over many timer ticks and matches the sync result', async () => {
+    vi.stubGlobal('Worker', undefined);
+    const sync = playHand('g6-chunks', false);
+    const deferred = playHand('g6-chunks', true);
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const review = await new Promise((resolve, reject) => {
+      startReviewJob(deferred.pendingReview!, resolve, () => reject(new Error('review failed')));
+    });
+    const ticks = timers.mock.calls.length;
+    timers.mockRestore();
+    expect(sync.lastHandReview!.decisions.length).toBeGreaterThan(0);
+    expect(ticks).toBeGreaterThan(sync.lastHandReview!.decisions.length * 3);
+    expect(review).toEqual(sync.lastHandReview);
+  }, 60_000);
 });

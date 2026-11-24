@@ -1,5 +1,5 @@
 import { createRng } from '../../engine';
-import { buildHandReview } from './review';
+import { createHandReviewJob } from './review';
 import { HERO_PLAYER_ID, type HandReviewSummary, type SandboxSessionState } from './types';
 
 export type PendingReview = NonNullable<SandboxSessionState['pendingReview']>;
@@ -15,18 +15,27 @@ export function startReviewJob(
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const runInline = () => {
-    timer = setTimeout(() => {
+    let job: ReturnType<typeof createHandReviewJob>;
+    try {
+      const { sessionSeed, ...input } = pending;
+      job = createHandReviewJob({ ...input, heroId: HERO_PLAYER_ID,
+        reviewRng: createRng(sessionSeed).fork(`hand-${input.handNumber}`) });
+    } catch {
+      onError();
+      return;
+    }
+    // One bounded slice per timer task so the main thread can paint and handle input between slices.
+    const tick = () => {
       timer = null;
       if (cancelled) return;
       try {
-        const { sessionSeed, ...input } = pending;
-        const review = buildHandReview({ ...input, heroId: HERO_PLAYER_ID,
-          reviewRng: createRng(sessionSeed).fork(`hand-${input.handNumber}`) });
-        onDone(review);
+        if (job.step()) onDone(job.result());
+        else timer = setTimeout(tick, 0);
       } catch {
         onError();
       }
-    }, 0);
+    };
+    timer = setTimeout(tick, 0);
   };
 
   if (typeof Worker === 'undefined') {

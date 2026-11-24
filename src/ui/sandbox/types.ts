@@ -177,6 +177,8 @@ export interface HeroActionValidation {
   readonly raiseToAmount: number | null;
   readonly raiseAddedAmount: number | null;
   readonly validationHintVi: string | null;
+  /** Pot hero can win when calling (excludes uncalled excess); null when nothing to call. */
+  readonly callablePot?: number | null;
 }
 
 export type DealAnimationEndOutcome = 'completed' | 'superseded';

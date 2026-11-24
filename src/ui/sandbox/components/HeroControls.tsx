@@ -106,7 +106,7 @@ export function HeroControls({
     validation.legalActions.callAmount !== null &&
     validation.legalActions.callAmount > 0
       ? validation.legalActions.callAmount /
-        (potValue + validation.legalActions.callAmount)
+        ((validation.callablePot ?? potValue) + validation.legalActions.callAmount)
       : null;
 
   const handleActionWithReset = (type: 'fold' | 'check' | 'call' | 'bet' | 'raise') => {
