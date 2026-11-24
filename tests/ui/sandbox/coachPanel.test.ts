@@ -68,6 +68,17 @@ describe('Sandbox Bảng số', () => {
     expect(html).not.toContain('% tới river');
     expect(renderToStaticMarkup(createElement(CoachPanel, { ...base, previousFeedback: null }))).not.toContain('Lượt trước');
   });
+  it('shows a delayed verdict in show mode on the next turn', () => {
+    const report = { clearSpot: { isClearSpot: true, recommendedAction: 'call' } } as unknown as CoachReport;
+    const grade = { action: { status: 'good' } } as never;
+    const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', previousFeedback: { report, grade } }));
+    expect(html).toContain('Lượt trước: Spot rõ: call · Tốt');
+  });
+  it('shows a short error when the calculation fails', () => {
+    const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', error: true }));
+    expect(html).toContain('Không thể tính bảng số.');
+    expect(html).not.toContain('?ang t?nh');
+  });
   it('K9 omits the panel in Tournament', () => {
     const html = renderToStaticMarkup(createElement(SandboxApp, { initialSeed: 'k9-seed', storage: null, mode: 'tournament' }));
     expect(html).not.toContain('Bảng số');
