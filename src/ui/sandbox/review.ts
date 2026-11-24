@@ -1,5 +1,6 @@
 import {
   assumptionsContextFromSnapshot,
+  buildCoachReport,
   calculateBetOrRaiseEv,
   calculateCallEv,
   calculateCheckEv,
@@ -208,9 +209,25 @@ function evaluateHeroDecision(
   let estimatedEquity: number | null = null;
   let equitySamples = 0;
   const equityRng = decisionRng.fork('equity');
+  let coachReport: ReturnType<typeof buildCoachReport> | null = null;
+  if (!record.fromOutOfTurn) {
+    try {
+      const seatRivalIds = Object.fromEntries(Object.values(seatProfiles)
+        .filter((profile) => profile.rivalId !== null)
+        .map((profile) => [profile.playerId, profile.rivalId!]));
+      coachReport = buildCoachReport({
+        state: handStateAtDecision, heroId: snapshot.heroId, seatRivalIds, rivalSeats: {},
+        nongTiltState: nongTiltStateDuringHand, rng: decisionRng,
+      });
+      estimatedEquity = coachReport.equity.effectiveEquity;
+      equitySamples = coachReport.equity.overall.samples;
+    } catch {
+      // Retain the legacy fallback for decisions the coach cannot evaluate.
+    }
+  }
   const assumptionsContext = assumptionsContextFromSnapshot(snapshot);
 
-  if (opponentRanges.length > 0) {
+  if (coachReport === null && opponentRanges.length > 0) {
     try {
       const eqRes = simulateEquity({
         heroCards: snapshot.heroCards,
@@ -275,14 +292,14 @@ function evaluateHeroDecision(
 
   if (estimatedEquity !== null) {
     assumptionsVi.push(
-      `Equity ước lượng qua Monte Carlo (${equitySamples} mẫu, seed "${equityRng.seed}") theo range đối thủ tại thời điểm quyết định.`,
+      `Equity ước lượng qua Monte Carlo (${equitySamples} mẫu, seed "${coachReport?.equity.overall.seedLabel ?? equityRng.seed}") theo range đối thủ tại thời điểm quyết định.`,
     );
   } else {
     assumptionsVi.push('Không đủ range đối thủ hợp lệ sau blockers; dùng equity tham chiếu 50%.');
   }
 
   // Always compute Fold EV = 0 (exact by definition, independent of equity/range simulation)
-  const foldEv = calculateFoldEv(assumptionsContext);
+  const foldEv = coachReport?.ev.fold ?? calculateFoldEv(assumptionsContext);
   candidates.push({ label: 'Fold', ev: foldEv.ev, precision: 'exact' });
 
   // Call EV if facing bet: formula is applied exactly to inputs, but output is estimated because input equity comes from range/Monte Carlo simulation
@@ -297,10 +314,10 @@ function evaluateHeroDecision(
       streetCap: snapshot.streetCap,
       assumptionsContext,
     });
-    callEvVal = callRes.ev;
+    callEvVal = coachReport?.ev.call?.ev ?? callRes.ev;
     candidates.push({
       label: `Call ${snapshot.callAmount}`,
-      ev: callRes.ev,
+      ev: callEvVal,
       precision: 'estimated',
     });
   }
@@ -315,10 +332,10 @@ function evaluateHeroDecision(
       heroStreetContribution: snapshot.heroStreetContribution,
       assumptionsContext,
     });
-    checkEvVal = checkRes.ev;
+    checkEvVal = coachReport?.ev.check?.ev ?? checkRes.ev;
     candidates.push({
       label: 'Check',
-      ev: checkRes.ev,
+      ev: checkEvVal,
       precision: 'estimated',
     });
   }
@@ -445,7 +462,7 @@ function evaluateHeroDecision(
     record,
     estimatedEquity,
     equitySamples,
-    equitySeed: equityRng.seed,
+    equitySeed: coachReport?.equity.overall.seedLabel ?? equityRng.seed,
     chosenActionLabel,
     turnLabelVi,
     chosenEv,
@@ -508,12 +525,12 @@ export function buildHandReview(params: {
   const foldWinnerId = hand.outcome?.kind === 'fold-win' ? hand.outcome.winnerId : null;
   const foldWinPotAmount = hand.outcome?.kind === 'fold-win' ? hand.outcome.potAmount : 0;
 
-  const reviewedDecisions = params.decisions.map((rec, idx) =>
+  const reviewedDecisions = params.decisions.map((rec) =>
     evaluateHeroDecision(
       rec,
       seatProfiles,
       params.nongTiltStateDuringHand,
-      params.reviewRng.fork(`decision-${idx}`),
+      params.reviewRng.fork(`coach-${rec.decisionIndex}`),
       lang,
     ),
   );

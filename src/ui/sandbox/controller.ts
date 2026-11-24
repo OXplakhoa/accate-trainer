@@ -204,7 +204,7 @@ function finalizeCompletedHand(
     decisions,
     seatProfiles: session.seatProfiles,
     nongTiltStateDuringHand: session.nongTiltStateAtHandStart,
-    reviewRng: handRng.fork('review'),
+    reviewRng: handRng,
     lang: session.appliedSettings.terminology,
   });
 
