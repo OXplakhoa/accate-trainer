@@ -17,6 +17,7 @@ import {
   type TableSeat as BoundarySeat,
 } from '../../engine';
 import { CoachPanel } from './coach/CoachPanel';
+import { startReviewJob } from './reviewJob';
 import { startCoachWorker } from './coach/startWorker';
 import { appendSandboxGrade } from '../drill/progressStorage';
 import { createCoachWorkerPayload, createPayloadReportJob } from './coach/payload';
@@ -161,15 +162,12 @@ export function SandboxApp({
     const pending = session.pendingReview;
     if (!pending) return;
     setReviewError(false);
-    const worker = new Worker(new URL('./reviewWorker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (event) => {
-      if (event.data.error) { setReviewError(true); return; }
-      setSession((prev) => prev.pendingReview === pending
-        ? { ...prev, lastHandReview: event.data.review, pendingReview: null } : prev);
-    };
-    worker.onerror = () => setReviewError(true);
-    worker.postMessage(pending);
-    return () => worker.terminate();
+    return startReviewJob(
+      pending,
+      (review) => setSession((prev) => prev.pendingReview === pending
+        ? { ...prev, lastHandReview: review, pendingReview: null } : prev),
+      () => setReviewError(true),
+    );
   }, [session.pendingReview]);
 
   const dealGenerationRef = useRef(1);
@@ -567,7 +565,8 @@ export function SandboxApp({
                     sessionRef.current.heroDecisionsCurrentHand.length === next.heroDecisionsCurrentHand.length) {
                   setCoachFeedback({ report, grade });
                 } else if (sessionRef.current.handNumber === current.handNumber &&
-                    sessionRef.current.hand?.activePlayerId === HERO_PLAYER_ID) {
+                    sessionRef.current.hand?.activePlayerId === HERO_PLAYER_ID &&
+                    sessionRef.current.heroDecisionsCurrentHand.length === next.heroDecisionsCurrentHand.length) {
                   // Late result during Hero's next turn: previous decision's report only.
                   setPreviousCoachFeedback({ report, grade });
                 }

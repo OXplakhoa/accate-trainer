@@ -360,6 +360,8 @@ describe('Coach report', () => {
     expect(html).toContain(`Equity dùng cho EV và kết luận: ${fmt(effectiveEquity)}%`);
     expect(html).toContain(`(chỉ pot chính): ${fmt(overall.equity)}%`);
     expect(html).not.toContain('Equity chung:');
+    expect(html.indexOf('Người chưa hành động')).toBeGreaterThan(-1);
+    expect(html.indexOf('Người chưa hành động')).toBeLessThan(html.indexOf('EV fold'));
   });
 
   it('shows one equity number in a single-pot spot, equal to overall', () => {

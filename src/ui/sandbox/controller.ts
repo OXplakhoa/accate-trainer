@@ -1808,10 +1808,10 @@ export function applySettingsUpdate(
   const { settings } = sanitizeSettings(draftSettings);
 
   if (mode === 'new-session') {
-    return createSandboxSession({
-      seed: generateUiSeed(),
-      settings,
-    });
+    return {
+      ...createSandboxSession({ seed: generateUiSeed(), settings }),
+      deferReview: session.deferReview,
+    };
   }
 
   const withLiveUiPrefs: SandboxSettings = Object.freeze({
