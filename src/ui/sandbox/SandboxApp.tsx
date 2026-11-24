@@ -218,10 +218,21 @@ export function SandboxApp({
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  // Sync audio settings & dispose on unmount
+  // Sync audio settings, persist committed settings changes, & dispose on unmount
+  const persistedSettings = getPersistedSettingsForSession(session);
+  const lastPersistedSettingsRef = useRef<SandboxSettings>(persistedSettings);
+
   useEffect(() => {
     audioRef.current?.updateSettings(session.appliedSettings.audio);
   }, [session.appliedSettings.audio]);
+
+  useEffect(() => {
+    if (lastPersistedSettingsRef.current === persistedSettings) {
+      return;
+    }
+    lastPersistedSettingsRef.current = persistedSettings;
+    saveSandboxSettings(persistedSettings, storage);
+  }, [persistedSettings, storage]);
 
   useEffect(() => {
     return () => {
@@ -351,6 +362,7 @@ export function SandboxApp({
   if (gradeFlowRef.current === null) {
     gradeFlowRef.current = createGradeFlow({
       getSession: () => sessionRef.current,
+      getGeneration: () => dealGenerationRef.current,
       buildPayload: (before) => buildPayload(before),
       save: (summary) => appendSandboxGrade(summary),
       setFeedback: setCoachFeedbackState,
@@ -361,7 +373,7 @@ export function SandboxApp({
     return () => flow?.dispose();
   }, [session.sessionSeed]);
   useEffect(() => { setCoachFeedbackState(EMPTY_FEEDBACK); }, [session.sessionSeed]);
-  useEffect(() => { gradeFlowRef.current?.flush(); }, [session]);
+  useEffect(() => { gradeFlowRef.current?.flush(session); }, [session]);
   const [coachResult, setCoachResult] = useState<{ key: string; report: CoachReport | null; done: number; total: number; error?: boolean } | null>(null);
   const showCoach = mode === 'sandbox' && session.appliedSettings.coachLevel === 'show' && isHeroTurn;
   useEffect(() => {
@@ -597,28 +609,22 @@ export function SandboxApp({
     (next: SandboxSettings, applyMode: 'apply-boundary' | 'new-session') => {
       unlockAudio();
       const { settings: sanitized } = sanitizeSettings(next);
-      audioRef.current?.updateSettings(sanitized.audio);
       if (applyMode === 'new-session') {
         gradeFlowRef.current?.replaceSession();
         audioRef.current?.clearPlayedHistory();
         completedDealKeyRef.current = null;
         dealGenerationRef.current += 1;
       }
-      saveSandboxSettings(sanitized, storage);
       processedTurnKeyRef.current = null;
       setSession((prev) => applySettingsUpdate(prev, sanitized, applyMode));
     },
-    [storage, unlockAudio],
+    [unlockAudio],
   );
 
   const handleToggleMute = useCallback(() => {
     unlockAudio();
-    const next = toggleAudioMute(sessionRef.current);
-    sessionRef.current = next;
-    audioRef.current?.updateSettings(next.appliedSettings.audio);
-    saveSandboxSettings(getPersistedSettingsForSession(next), storage);
-    setSession(next);
-  }, [storage, unlockAudio]);
+    setSession((prev) => toggleAudioMute(prev));
+  }, [unlockAudio]);
 
   const handleTestAudio = useCallback(
     (channel: 'chips' | 'cards' | 'timer', draft: SandboxSettings) => {
@@ -939,10 +945,11 @@ export function SandboxApp({
 
           {mode === 'sandbox' && <CoachPanel level={session.appliedSettings.coachLevel}
             onLevel={(level: CoachLevel) => {
-              const appliedSettings = { ...session.appliedSettings, coachLevel: level };
-              const pendingSettings = session.pendingSettings ? { ...session.pendingSettings, coachLevel: level } : null;
-              saveSandboxSettings(pendingSettings ?? appliedSettings, storage);
-              setSession((prev) => ({ ...prev, appliedSettings, pendingSettings }));
+              setSession((prev) => ({
+                ...prev,
+                appliedSettings: { ...prev.appliedSettings, coachLevel: level },
+                pendingSettings: prev.pendingSettings ? { ...prev.pendingSettings, coachLevel: level } : null,
+              }));
               setCoachFeedbackState(EMPTY_FEEDBACK); setCoachAnswers({});
             }} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
             active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}

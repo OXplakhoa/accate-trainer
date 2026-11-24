@@ -20,10 +20,12 @@ import {
   settleAwaitingPayout,
   startNextHand,
   stepOneBotTurn,
+  toggleAudioMute,
 } from '../../../src/ui/sandbox/controller';
 import { HERO_PLAYER_ID, type SandboxSessionState } from '../../../src/ui/sandbox/types';
 
 type Updater = (prev: SandboxSessionState) => SandboxSessionState;
+type StateUpdate = Updater | SandboxSessionState;
 
 class FakeWorker {
   onmessage: ((event: { data: unknown }) => void) | null = null;
@@ -60,16 +62,28 @@ function realReport(): CoachReport {
   return cachedReport;
 }
 
-/** Mimics SandboxApp: queued updaters, a render that refreshes the session ref, then the flush effect. */
-function mount(initial: SandboxSessionState, ctx: Partial<ActionContext> = {}) {
+/**
+ * Mimics SandboxApp's exact React render + effect order:
+ * 1. Queued updaters and non-functional value replacements run in order (with optional StrictMode double-invoke).
+ * 2. Render updates `sessionRef.current` before effects run.
+ * 3. Hero-turn-start effect (`feedbackAtHeroTurnStart`) runs BEFORE the session-change `flush(session)` effect.
+ */
+function mount(
+  initial: SandboxSessionState,
+  opts: Partial<ActionContext> & { strictMode?: boolean } = {},
+) {
+  const { strictMode = false, ...ctx } = opts;
   let session = initial;
+  const sessionRef = { current: initial };
+  let generation = 1;
   let feedback: CoachFeedbackState = EMPTY_FEEDBACK;
-  let pending: Updater[] = [];
-  let lastTurn = getHeroTurnIdentity(session, 1);
+  let pending: StateUpdate[] = [];
+  let lastTurn = getHeroTurnIdentity(session, generation);
   const workers: FakeWorker[] = [];
   const rows: CoachGradeSummary[] = [];
   const flow = createGradeFlow({
-    getSession: () => session,
+    getSession: () => sessionRef.current,
+    getGeneration: () => generation,
     buildPayload,
     save: (row) => rows.push(row),
     setFeedback: (update) => { feedback = update(feedback); },
@@ -77,23 +91,53 @@ function mount(initial: SandboxSessionState, ctx: Partial<ActionContext> = {}) {
       createWorker: () => { const worker = new FakeWorker(); workers.push(worker); return worker as unknown as Worker; },
     }),
   });
-  const context: ActionContext = { mode: 'sandbox', level: 'self', answers: { outs: 9 }, visibleReport: null, ...ctx };
+  const baseContext: ActionContext = { mode: 'sandbox', level: 'self', answers: { outs: 9 }, visibleReport: null, ...ctx };
   const commit = () => {
-    for (const update of pending) session = update(session);
+    let next = session;
+    const updates = pending;
     pending = [];
-    flow.flush();
-    const turn = getHeroTurnIdentity(session, 1);
-    if (turn !== null && turn !== lastTurn) feedback = feedbackAtHeroTurnStart(feedback);
-    lastTurn = turn;
+    for (const update of updates) {
+      if (typeof update === 'function') {
+        if (strictMode) update(next);
+        next = update(next);
+      } else {
+        next = update;
+      }
+    }
+    if (Object.is(next, session)) return;
+    const prevSeed = session.sessionSeed;
+    session = next;
+    // Render phase: refresh sessionRef before effects execute.
+    sessionRef.current = session;
+    // Previous [session.sessionSeed] cleanup runs before new effects on seed change.
+    if (session.sessionSeed !== prevSeed) flow.dispose();
+    // Effect 1 (SandboxApp.tsx): Hero-turn-start runs BEFORE session-change flush.
+    const turn = getHeroTurnIdentity(session, generation);
+    if (turn !== lastTurn) {
+      lastTurn = turn;
+      if (turn !== null) feedback = feedbackAtHeroTurnStart(feedback);
+    }
+    // Effect 2 (SandboxApp.tsx): reset feedback when sessionSeed changes.
+    if (session.sessionSeed !== prevSeed) feedback = EMPTY_FEEDBACK;
+    // Effect 3 (SandboxApp.tsx): flush committed session.
+    flow.flush(session);
   };
   return {
     flow, workers, rows,
     get session() { return session; },
     get feedback() { return feedback; },
-    click(type: HeroActionType) {
-      pending.push(flow.heroActionUpdater(type, getHeroTurnIdentity(session, 1), 1, context));
+    click(type: HeroActionType, override?: Partial<ActionContext>) {
+      pending.push(
+        flow.heroActionUpdater(type, getHeroTurnIdentity(sessionRef.current, generation), generation, {
+          ...baseContext,
+          ...override,
+        }),
+      );
     },
     apply(update: Updater) { pending.push(update); },
+    /** Simulates a non-functional `setSession(value)` that overwrites earlier queued updaters. */
+    replace(value: SandboxSessionState) { pending.push(value); },
+    bumpGeneration() { generation += 1; },
     commit,
     release(index: number) {
       workers[index]!.onmessage?.({ data: { type: 'result', report: realReport() } });
@@ -101,7 +145,7 @@ function mount(initial: SandboxSessionState, ctx: Partial<ActionContext> = {}) {
     /** Let the bots play until Hero is to act again (or the hand ends). */
     botsToHero() {
       while (session.hand && session.hand.phase === 'betting' && session.hand.activePlayerId !== HERO_PLAYER_ID) {
-        session = stepOneBotTurn(session);
+        pending.push(stepOneBotTurn);
         commit();
       }
     },
@@ -190,6 +234,144 @@ describe('Tự tính grade flow (app wiring with a controllable Worker)', () => 
     app.release(0);
     expect(app.workers[0]!.terminated).toBeGreaterThan(0);
     expect(app.rows).toHaveLength(0);
+  });
+
+  it('check then non-functional mute replacement in one batch starts 0 jobs, then real Check (Outs 8) grades once', () => {
+    const app = mount(heroSession());
+    const staleMuted = toggleAudioMute(app.session);
+    app.click('check', { answers: { outs: 9 } });
+    app.replace(staleMuted);
+    app.commit();
+    expect(app.session.heroDecisionsCurrentHand).toHaveLength(0);
+    expect(app.session.appliedSettings.audio.muted).toBe(true);
+    expect(app.workers).toHaveLength(0);
+    expect(app.rows).toHaveLength(0);
+
+    app.click('check', { answers: { outs: 8 } });
+    app.commit();
+    expect(app.session.heroDecisionsCurrentHand).toHaveLength(1);
+    expect(app.workers).toHaveLength(1);
+    app.release(0);
+    expect(app.rows).toHaveLength(1);
+    expect(app.rows[0]!.fields.outs?.given).toBe(8);
+  });
+
+  it('functional toggleAudioMute in the same batch as Check commits both Check and mute', () => {
+    const app = mount(heroSession());
+    app.click('check', { answers: { outs: 9 } });
+    app.apply((prev) => toggleAudioMute(prev));
+    app.commit();
+    expect(app.session.appliedSettings.audio.muted).toBe(true);
+    expect(app.session.heroDecisionsCurrentHand).toHaveLength(1);
+    expect(app.workers).toHaveLength(1);
+    app.release(0);
+    expect(app.rows).toHaveLength(1);
+    expect(app.rows[0]!.fields.outs?.given).toBe(9);
+  });
+
+  it('StrictMode double-invoke of the updater still starts only 1 job and grades once', () => {
+    const app = mount(heroSession(), { strictMode: true });
+    app.click('check', { answers: { outs: 9 } });
+    app.commit();
+    expect(app.workers).toHaveLength(1);
+    app.release(0);
+    expect(app.rows).toHaveLength(1);
+  });
+
+  it('StrictMode double-invoke followed by a discarded batch still allows the real Check to be graded', () => {
+    const app = mount(heroSession(), { strictMode: true });
+    const staleMuted = toggleAudioMute(app.session);
+    app.click('check', { answers: { outs: 9 } });
+    app.replace(staleMuted);
+    app.commit();
+    expect(app.workers).toHaveLength(0);
+    expect(app.rows).toHaveLength(0);
+
+    app.click('check', { answers: { outs: 8 } });
+    app.commit();
+    expect(app.workers).toHaveLength(1);
+    app.release(0);
+    expect(app.rows).toHaveLength(1);
+    expect(app.rows[0]!.fields.outs?.given).toBe(8);
+  });
+
+  it('grades once when the hand ends and moves to the next hand within the same batch (deferReview true and false)', () => {
+    for (const deferReview of [true, false]) {
+      const app = mount({ ...heroSession(), deferReview });
+      app.click('fold', { answers: { outs: 7 } });
+      app.apply((prev) => {
+        let next = prev;
+        while (next.hand?.phase === 'betting') next = stepOneBotTurn(next);
+        return startNextHand(settleAwaitingPayout(next));
+      });
+      app.commit();
+      expect(app.session.handNumber).toBe(2);
+      expect(app.workers).toHaveLength(1);
+      app.release(0);
+      expect(app.rows).toHaveLength(1);
+      expect(app.rows[0]!.fields.outs?.given).toBe(7);
+      expect(app.feedback).toEqual(EMPTY_FEEDBACK);
+    }
+  });
+
+  it('grades once when the hand completes within the same batch without advancing handNumber', () => {
+    const app = mount({ ...heroSession(), deferReview: true });
+    app.click('fold', { answers: { outs: 6 } });
+    app.apply((prev) => {
+      let next = prev;
+      while (next.hand?.phase === 'betting') next = stepOneBotTurn(next);
+      return settleAwaitingPayout(next);
+    });
+    app.commit();
+    expect(app.session.handNumber).toBe(1);
+    expect(app.session.hand?.phase).toBe('complete');
+    expect(app.workers).toHaveLength(1);
+    app.release(0);
+    expect(app.rows).toHaveLength(1);
+    expect(app.rows[0]!.fields.outs?.given).toBe(6);
+    expect(app.feedback.shown).not.toBeNull();
+  });
+
+  it('discards a candidate if the updater bailed out with an identical session reference before a later real Check', () => {
+    const app = mount(heroSession());
+    const original = app.session;
+    app.click('check', { answers: { outs: 9 } });
+    app.replace(original);
+    app.commit();
+    expect(app.workers).toHaveLength(0);
+
+    app.click('check', { answers: { outs: 8 } });
+    app.commit();
+    expect(app.workers).toHaveLength(1);
+    app.release(0);
+    expect(app.rows).toHaveLength(1);
+    expect(app.rows[0]!.fields.outs?.given).toBe(8);
+  });
+
+  it('drops a staged candidate if deal generation advanced before commit', () => {
+    const app = mount(heroSession());
+    app.click('check', { answers: { outs: 9 } });
+    app.bumpGeneration();
+    app.commit();
+    expect(app.workers).toHaveLength(0);
+    expect(app.rows).toHaveLength(0);
+  });
+
+  it('routes Hiện số visibleReport feedback to Lượt trước when Hero regains the turn in the same batch (hero-turn-start before flush)', () => {
+    const app = mount(heroSession(), { level: 'show', visibleReport: realReport() });
+    app.click('check');
+    app.apply((prev) => {
+      let next = prev;
+      while (next.hand && next.hand.phase === 'betting' && next.hand.activePlayerId !== HERO_PLAYER_ID) {
+        next = stepOneBotTurn(next);
+      }
+      return next;
+    });
+    app.commit();
+    expect(app.session.hand?.activePlayerId).toBe(HERO_PLAYER_ID);
+    expect(app.workers).toHaveLength(0);
+    expect(app.feedback.shown).toBeNull();
+    expect(app.feedback.previous?.report).toBe(realReport());
   });
 });
 
