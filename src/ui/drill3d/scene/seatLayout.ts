@@ -177,16 +177,16 @@ const FOUR_SEAT_RIVAL_SLOTS: readonly Omit<SeatLayout, 'id' | 'seatOrderIndex'>[
 
 const CHAR_RX = 2.5;
 const CHAR_RZ = 1.72;
-const CARD_RX = 1.88;
-const CARD_RZ = 1.13;
-const MUCK_RX = 1.72;
-const MUCK_RZ = 1.02;
-const DEAL_RX = 1.54;
-const DEAL_RZ = 0.9;
-const BET_RX = 1.8;
-const BET_RZ = 1.03;
-const STACK_RX = 1.94;
-const STACK_RZ = 1.16;
+const CARD_RX = 1.66;
+const CARD_RZ = 0.99;
+const MUCK_RX = 1.5;
+const MUCK_RZ = 0.89;
+const DEAL_RX = 1.38;
+const DEAL_RZ = 0.82;
+const BET_RX = 1.7;
+const BET_RZ = 0.98;
+const STACK_RX = 1.72;
+const STACK_RZ = 1.03;
 
 /**
  * Samples N symmetric oval angles in [-maxAngle, +maxAngle], blending parametric angle
@@ -243,69 +243,80 @@ interface BubbleTier {
   readonly y: number;
   readonly rx: number;
   readonly rz: number;
+  readonly dPhi?: number;
 }
 
 /**
  * Staggered bubble heights & oval radii for 5–10 seat tables so adjacent rival pills
- * stay inside the rail footprint, above the board/pot, and never overlap on screen.
+ * stay inside the rail footprint, above the board/pot/HUD, and keep >= 2 CSS px
+ * border clearance even when every seat displays a maximum-width label (Raise 50 / All-in 495).
  */
 function getBubbleTier(rivalCount: number, idx: number): BubbleTier {
   if (rivalCount <= 4) {
-    return idx % 2 === 0
-      ? { y: 0.48, rx: 1.84, rz: 1.14 }
-      : { y: 1.12, rx: 1.86, rz: 1.22 };
+    const tiers: readonly BubbleTier[] = [
+      { y: 0.64, rx: 1.84, rz: 1.14 },
+      { y: 1.12, rx: 1.86, rz: 1.22 },
+      { y: 0.44, rx: 1.76, rz: 1.08 },
+      { y: 1.16, rx: 1.86, rz: 1.22 },
+    ];
+    return tiers[idx] ?? tiers[0]!;
   }
   if (rivalCount === 5) {
-    return idx % 2 === 0
-      ? { y: 0.48, rx: 1.86, rz: 1.16 }
-      : { y: 1.14, rx: 1.9, rz: 1.24 };
+    const tiers: readonly BubbleTier[] = [
+      { y: 0.62, rx: 1.86, rz: 1.16 },
+      { y: 1.3, rx: 2.06, rz: 1.08 },
+      { y: 0.5, rx: 1.76, rz: 1.08 },
+      { y: 1.18, rx: 1.9, rz: 1.24 },
+      { y: 0.62, rx: 1.86, rz: 1.16 },
+    ];
+    return tiers[idx] ?? tiers[0]!;
   }
   if (rivalCount === 6) {
     const tiers: readonly BubbleTier[] = [
-      { y: 0.34, rx: 1.9, rz: 1.14 },
-      { y: 1.22, rx: 1.92, rz: 1.22 },
-      { y: 0.46, rx: 1.86, rz: 1.16 },
-      { y: 1.32, rx: 1.92, rz: 1.24 },
-      { y: 0.88, rx: 1.98, rz: 1.18 },
-      { y: 0.28, rx: 1.92, rz: 1.12 },
+      { y: 0.32, rx: 1.92, rz: 1.14 },
+      { y: 1.46, rx: 1.78, rz: 1.4 },
+      { y: 0.64, rx: 2.18, rz: 1.18 },
+      { y: 1.44, rx: 1.96, rz: 1.1 },
+      { y: 0.74, rx: 1.92, rz: 1.36 },
+      { y: 0.28, rx: 1.88, rz: 1.08 },
     ];
     return tiers[idx] ?? tiers[0]!;
   }
   if (rivalCount === 7) {
     const tiers: readonly BubbleTier[] = [
       { y: 0.28, rx: 2.0, rz: 1.12 },
-      { y: 0.84, rx: 2.04, rz: 1.22 },
-      { y: 1.32, rx: 1.96, rz: 1.28 },
-      { y: 0.54, rx: 1.86, rz: 1.18 },
-      { y: 1.32, rx: 1.96, rz: 1.28 },
-      { y: 0.84, rx: 2.04, rz: 1.22 },
-      { y: 0.28, rx: 2.0, rz: 1.12 },
+      { y: 0.88, rx: 2.22, rz: 1.22 },
+      { y: 1.48, rx: 1.92, rz: 1.32 },
+      { y: 0.76, rx: 1.76, rz: 1.08 },
+      { y: 1.44, rx: 2.08, rz: 1.44 },
+      { y: 0.88, rx: 2.18, rz: 1.22 },
+      { y: 0.4, rx: 1.88, rz: 1.2 },
     ];
     return tiers[idx] ?? tiers[0]!;
   }
   if (rivalCount === 8) {
     const tiers: readonly BubbleTier[] = [
-      { y: 0.28, rx: 2.0, rz: 1.12 },
-      { y: 0.9, rx: 2.06, rz: 1.22 },
-      { y: 1.38, rx: 1.96, rz: 1.28 },
-      { y: 0.48, rx: 1.86, rz: 1.18 },
-      { y: 1.3, rx: 1.96, rz: 1.26 },
-      { y: 0.48, rx: 1.86, rz: 1.18 },
-      { y: 1.24, rx: 2.06, rz: 1.22 },
-      { y: 0.28, rx: 2.0, rz: 1.12 },
+      { y: 0.3, rx: 2.04, rz: 1.12 },
+      { y: 1.14, rx: 2.18, rz: 1.12, dPhi: -0.05 },
+      { y: 1.62, rx: 2.22, rz: 1.18 },
+      { y: 0.56, rx: 1.84, rz: 1.12 },
+      { y: 1.34, rx: 1.88, rz: 1.36 },
+      { y: 0.74, rx: 2.24, rz: 1.22, dPhi: -0.025 },
+      { y: 1.66, rx: 2.14, rz: 1.24 },
+      { y: 0.44, rx: 2.14, rz: 1.09, dPhi: -0.05 },
     ];
     return tiers[idx] ?? tiers[0]!;
   }
   const tiers: readonly BubbleTier[] = [
-    { y: 0.28, rx: 2.02, rz: 1.12 },
-    { y: 0.9, rx: 2.22, rz: 1.2 },
-    { y: 1.46, rx: 1.98, rz: 1.28 },
-    { y: 0.44, rx: 1.82, rz: 1.18 },
-    { y: 1.32, rx: 1.96, rz: 1.28 },
-    { y: 0.44, rx: 1.82, rz: 1.18 },
-    { y: 1.46, rx: 1.98, rz: 1.28 },
-    { y: 1.0, rx: 2.22, rz: 1.2 },
-    { y: 0.63, rx: 2.02, rz: 1.12 },
+    { y: 0.58, rx: 1.98, rz: 1.06, dPhi: 0.03 },
+    { y: 1.35, rx: 2.23, rz: 1.1, dPhi: -0.135 },
+    { y: 1.74, rx: 2.22, rz: 1.24 },
+    { y: 0.56, rx: 1.79, rz: 1.14, dPhi: 0.015 },
+    { y: 1.63, rx: 2.22, rz: 1.44, dPhi: 0.034 },
+    { y: 1.1, rx: 1.72, rz: 1.2, dPhi: -0.048 },
+    { y: 1.78, rx: 2.24, rz: 1.24 },
+    { y: 1.22, rx: 2.22, rz: 1.16 },
+    { y: 0.8, rx: 2.04, rz: 1.12 },
   ];
   return tiers[idx] ?? tiers[0]!;
 }
@@ -398,10 +409,10 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
     },
   };
 
-  const stackScale = seatCount <= 6 ? 0.66 : seatCount <= 8 ? 0.58 : 0.52;
-  const betScale = seatCount <= 6 ? 0.7 : seatCount <= 8 ? 0.6 : 0.52;
+  const stackScale = seatCount <= 6 ? 0.54 : seatCount <= 8 ? 0.48 : 0.44;
+  const betScale = seatCount <= 6 ? 0.58 : seatCount <= 8 ? 0.52 : 0.48;
   const ringFactor = seatCount <= 6 ? 0.92 : seatCount <= 8 ? 0.84 : 0.76;
-  const bubbleY = 0.37 + 0.18 * u;
+  const bubbleY = 0.37 + 0.15 * u;
   const defaultCompactWidth = bubbleY * HERO_BUBBLE_MAX_ASPECT;
 
   for (let i = 0; i < rivalCount; i += 1) {
@@ -421,7 +432,6 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
     const cardPos: readonly [number, number, number] = [CARD_RX * s, 0.005, -CARD_RZ * c];
     const muckPos: readonly [number, number, number] = [MUCK_RX * s, 0.005, -MUCK_RZ * c];
     const dealOrigin: readonly [number, number, number] = [DEAL_RX * s, 0.06, -DEAL_RZ * c];
-    const betPos: readonly [number, number] = [BET_RX * s, -BET_RZ * c];
 
     const stackAngle = phi + (s < -0.1 ? 0.14 : s > 0.1 ? -0.14 : 0.18);
     const stackPos: readonly [number, number] = [
@@ -429,8 +439,19 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
       -STACK_RZ * Math.cos(stackAngle),
     ];
 
+    const betAngle = phi + (s < -0.1 ? -0.07 : s > 0.1 ? 0.07 : -0.1);
+    const betPos: readonly [number, number] = [
+      BET_RX * Math.sin(betAngle),
+      -BET_RZ * Math.cos(betAngle),
+    ];
+
     const tier = getBubbleTier(rivalCount, i);
-    const bubblePos: readonly [number, number, number] = [tier.rx * s, tier.y, -tier.rz * c];
+    const bubblePhi = phi + (tier.dPhi ?? 0);
+    const bubblePos: readonly [number, number, number] = [
+      tier.rx * Math.sin(bubblePhi),
+      tier.y,
+      -tier.rz * Math.cos(bubblePhi),
+    ];
 
     result[rivalId] = {
       id: rivalId,

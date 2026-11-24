@@ -70,6 +70,8 @@ export interface TabletopRig {
 export interface ChipPileOptions {
   readonly maxPerColumn?: number;
   readonly scale?: number;
+  /** Uses a compact near-square column grid (<=3 cols) to keep crowded multi-seat stacks inside the felt. */
+  readonly compactGrid?: boolean;
 }
 
 const CARD_W = 0.31;
@@ -83,6 +85,11 @@ const BOARD_XS: readonly number[] = [-0.84, -0.42, 0.0, 0.42, 0.84];
 const BOARD_Z = -0.26;
 const BOARD_Y = 0.044;
 const BOARD_TILT_X = 0.14;
+
+// Slightly trimmed community-card footprint for 5–10 seat tables only (4-seat Drill & Live stay unchanged)
+const CROWDED_BOARD_CARD_SCALE = 1.04;
+const CROWDED_BOARD_XS: readonly number[] = [-0.68, -0.34, 0.0, 0.34, 0.68];
+const CROWDED_BOARD_Z = -0.21;
 
 // Pot placed left-center clear of board and Hero cards across Arrival, Decision, and Review cameras
 const POT_POS = { x: -0.58, z: 0.26 } as const;
@@ -352,7 +359,10 @@ function buildChipStackMesh(
 export function createChipPile(chips: ChipCounts, options: ChipPileOptions = {}): THREE.Group {
   const group = new THREE.Group();
   const stacks = buildChipStacks(chips, options.maxPerColumn ?? 10);
-  const offsets = layoutChipColumns(stacks.length);
+  const maxCols = options.compactGrid
+    ? Math.min(3, Math.max(1, Math.ceil(Math.sqrt(stacks.length))))
+    : 5;
+  const offsets = layoutChipColumns(stacks.length, maxCols);
   const denominations = [...new Set(stacks.map((s) => s.denom.value))];
   for (const denomination of denominations) {
     const selected = stacks.filter((s) => s.denom.value === denomination);
@@ -457,6 +467,17 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
   const getActiveLayout = (seatId: TableSeatId): SeatLayout =>
     activeSeatLayouts[seatId] ?? SEAT_LAYOUTS[seatId];
 
+  const isMultiSeatTable = (): boolean => activeRivalOrder.length >= 4;
+
+  const getActiveBoardLayout = (): {
+    readonly scale: number;
+    readonly xs: readonly number[];
+    readonly z: number;
+  } =>
+    isMultiSeatTable()
+      ? { scale: CROWDED_BOARD_CARD_SCALE, xs: CROWDED_BOARD_XS, z: CROWDED_BOARD_Z }
+      : { scale: BOARD_CARD_SCALE, xs: BOARD_XS, z: BOARD_Z };
+
   // --- Rival hole card groups (all 9 rivals supported; hidden when unoccupied) ---
   const rivalCardGroups = {} as Record<SceneRival, THREE.Group>;
   const rivalCardKeys = {} as Record<SceneRival, string>;
@@ -497,6 +518,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     const stackGroup = new THREE.Group();
     stackGroup.name = `SeatStack-${seatId}`;
     stackGroup.position.set(layout.stackPos[0], 0, layout.stackPos[1]);
+    stackGroup.rotation.y = seatId === 'hero' || !isMultiSeatTable() ? 0 : layout.cardRotY;
     liveSeatsRoot.add(stackGroup);
     seatStackGroups[seatId] = stackGroup;
 
@@ -679,15 +701,22 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
       const layout = getActiveLayout(seatId);
 
       const stackChips = allocation.seatStacks[seatId];
+      const useCompactStackGrid = seatId !== 'hero' && isMultiSeatTable();
       const nextStackKey =
         countTotalChips(stackChips) > 0
-          ? `${layout.stackScale}:${serializeChipCounts(stackChips)}`
+          ? `${layout.stackScale}:${useCompactStackGrid ? 'C' : 'N'}:${serializeChipCounts(stackChips)}`
           : 'empty';
       if (seatStackKeys[seatId] !== nextStackKey) {
         const stackGroup = seatStackGroups[seatId];
         clearGroup(stackGroup);
         if (nextStackKey !== 'empty') {
-          stackGroup.add(createChipPile(stackChips, { maxPerColumn: 16, scale: layout.stackScale }));
+          stackGroup.add(
+            createChipPile(stackChips, {
+              maxPerColumn: 16,
+              scale: layout.stackScale,
+              compactGrid: useCompactStackGrid,
+            }),
+          );
         }
         seatStackKeys[seatId] = nextStackKey;
       }
@@ -805,6 +834,8 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     for (const seatId of ALL_TABLE_SEATS) {
       const layout = getActiveLayout(seatId);
       seatStackGroups[seatId].position.set(layout.stackPos[0], 0, layout.stackPos[1]);
+      seatStackGroups[seatId].rotation.y =
+        seatId === 'hero' || !isMultiSeatTable() ? 0 : layout.cardRotY;
       seatBetGroups[seatId].position.set(layout.betPos[0], 0, layout.betPos[1]);
 
       const actorRing = seatActorRings[seatId];
@@ -836,11 +867,22 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
   };
 
   const getRivalCardScale = (revealed: boolean): number => {
-    const crowded = activeRivalOrder.length >= 6;
-    if (revealed) {
-      return crowded ? 0.82 : 0.92;
+    const rivalCount = activeRivalOrder.length;
+    if (rivalCount <= 3) {
+      return revealed ? 0.92 : 0.78;
     }
-    return crowded ? 0.68 : 0.78;
+    if (rivalCount <= 5) {
+      return revealed ? 0.66 : 0.56;
+    }
+    return revealed ? 0.62 : 0.52;
+  };
+
+  const getRivalCardOffsetX = (revealed: boolean): number => {
+    if (!isMultiSeatTable()) {
+      return revealed ? 0.145 : 0.075;
+    }
+    const scale = getRivalCardScale(revealed);
+    return revealed ? 0.158 * scale : 0.095 * scale;
   };
 
   const rebuildRivalCards = (
@@ -854,6 +896,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
     if (mode === 'revealed' && revealedCards && revealedCards.length > 0) {
       const scale = getRivalCardScale(true);
+      const offsetX = getRivalCardOffsetX(true);
       pair.position.set(layout.cardPos[0], layout.cardPos[1], layout.cardPos[2]);
       pair.rotation.y = layout.cardRotY;
       revealedCards.slice(0, 2).forEach((cardStr, i) => {
@@ -861,7 +904,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         const faceTex = createCardFaceTexture(cardStr);
         const card = createCardMesh(faceTex, cardBackTex);
         card.scale.set(scale, 1, scale);
-        card.position.set(i === 0 ? -0.145 : 0.145, 0.025 + i * 0.003, 0);
+        card.position.set(i === 0 ? -offsetX : offsetX, 0.025 + i * 0.003, 0);
         card.rotation.x = 0.16;
         card.rotation.y = i === 0 ? 0.08 : -0.08;
         card.userData.cardKind = 'revealed';
@@ -873,6 +916,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     const folded = mode === 'folded';
     const pos = folded ? layout.muckPos : layout.cardPos;
     const scale = getRivalCardScale(false);
+    const offsetX = getRivalCardOffsetX(false);
     pair.position.set(pos[0], pos[1], pos[2]);
     pair.rotation.y = layout.cardRotY;
 
@@ -883,7 +927,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         opacity: folded ? FOLDED_CARD_OPACITY : 1,
       });
       card.scale.set(scale, 1, scale);
-      card.position.set(i === 0 ? -0.075 : 0.075, i * 0.003, i === 0 ? 0.01 : -0.01);
+      card.position.set(i === 0 ? -offsetX : offsetX, i * 0.003, i === 0 ? 0.01 : -0.01);
       card.rotation.y = i === 0 ? 0.14 : -0.14;
       card.userData.cardKind = folded ? 'folded' : 'face-down';
       pair.add(card);
@@ -892,13 +936,16 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
   const restoreRestingTransforms = () => {
     const isLive = isLiveSnapshot(currentSpot);
+    const boardLayout = getActiveBoardLayout();
+    const revealedOffsetX = getRivalCardOffsetX(true);
+    const downOffsetX = getRivalCardOffsetX(false);
 
     // Restore board cards to resting grid positions
     for (let idx = 0; idx < boardCardHolders.length; idx += 1) {
       const holder = boardCardHolders[idx]!;
-      const bx = BOARD_XS[idx] ?? riverSlotX;
+      const bx = boardLayout.xs[idx] ?? riverSlotX;
       holder.visible = true;
-      holder.position.set(bx, BOARD_Y, BOARD_Z);
+      holder.position.set(bx, BOARD_Y, boardLayout.z);
       holder.rotation.set(BOARD_TILT_X, 0, 0);
     }
 
@@ -939,10 +986,10 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         const child = pair.children[i]!;
         child.visible = true;
         if (child.userData.cardKind === 'revealed') {
-          child.position.set(i === 0 ? -0.145 : 0.145, 0.025 + i * 0.003, 0);
+          child.position.set(i === 0 ? -revealedOffsetX : revealedOffsetX, 0.025 + i * 0.003, 0);
           child.rotation.set(0.16, i === 0 ? 0.08 : -0.08, 0);
         } else {
-          child.position.set(i === 0 ? -0.075 : 0.075, i * 0.003, i === 0 ? 0.01 : -0.01);
+          child.position.set(i === 0 ? -downOffsetX : downOffsetX, i * 0.003, i === 0 ? 0.01 : -0.01);
           child.rotation.set(0, i === 0 ? 0.14 : -0.14, 0);
         }
       }
@@ -1129,8 +1176,10 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
     const heroSeat = findLiveSeat(spot, 'hero');
     const heroStatus = isLive ? (heroSeat?.status ?? 'active') : 'active';
+    const boardLayout = getActiveBoardLayout();
     const cardsKey = [
       isLive ? 'L' : 'D',
+      isMultiSeatTable() ? 'M' : 'C',
       isLive ? '0' : String(spot.call),
       heroStatus,
       spot.heroCards.join(','),
@@ -1152,20 +1201,20 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
     // 1. Community Cards (0-5 enlarged, slightly tilted cards for crisp legibility)
     spot.board.slice(0, 5).forEach((cardStr, idx) => {
-      const bx = BOARD_XS[idx] ?? riverSlotX;
+      const bx = boardLayout.xs[idx] ?? riverSlotX;
       const faceTex = createCardFaceTexture(cardStr);
       const holder = new THREE.Group();
       holder.name = `BoardCard-${idx}`;
-      holder.position.set(bx, BOARD_Y, BOARD_Z);
+      holder.position.set(bx, BOARD_Y, boardLayout.z);
       holder.rotation.x = BOARD_TILT_X;
 
       const cardMesh = createCardMesh(faceTex, cardBackTex);
-      cardMesh.scale.set(BOARD_CARD_SCALE, 1, BOARD_CARD_SCALE);
+      cardMesh.scale.set(boardLayout.scale, 1, boardLayout.scale);
       holder.add(cardMesh);
 
       if (!isLive && parseCard(cardStr).isHeart) {
         const frame = createHeartOutlineFrame();
-        frame.scale.set(BOARD_CARD_SCALE, 1, BOARD_CARD_SCALE);
+        frame.scale.set(boardLayout.scale, 1, boardLayout.scale);
         frame.position.y = -0.004;
         holder.add(frame);
         seenHeartFrames.push(frame);
@@ -1318,6 +1367,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
             anim.dealerSeatId ?? currentSpot.live.dealerSeatId,
             activeSeatLayouts,
           );
+          const activeBoard = getActiveBoardLayout();
           for (let idx = anim.fromIndex; idx < anim.toIndex; idx += 1) {
             const holder = boardCardHolders[idx];
             if (!holder) {
@@ -1327,7 +1377,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
             boardCardFlights.push({
               holder,
               originPos,
-              targetX: BOARD_XS[idx] ?? riverSlotX,
+              targetX: activeBoard.xs[idx] ?? riverSlotX,
               startDelayMs,
               endMs: startDelayMs + anim.cardDurationMs,
               durationMs: anim.cardDurationMs,
@@ -1471,6 +1521,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     }
 
     // 2. Deal board cards from dealer origin
+    const activeBoardZ = getActiveBoardLayout().z;
     const boardFlights = run.boardCardFlights;
     for (let i = 0; i < boardFlights.length; i += 1) {
       const bf = boardFlights[i]!;
@@ -1483,12 +1534,12 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         bf.holder.position.set(
           bf.originPos[0] + (bf.targetX - bf.originPos[0]) * u,
           bf.originPos[1] + (BOARD_Y - bf.originPos[1]) * u + Math.sin(u * Math.PI) * 0.2,
-          bf.originPos[2] + (BOARD_Z - bf.originPos[2]) * u,
+          bf.originPos[2] + (activeBoardZ - bf.originPos[2]) * u,
         );
         bf.holder.rotation.set(BOARD_TILT_X * u, 0, (1 - u) * Math.PI);
       } else {
         bf.holder.visible = true;
-        bf.holder.position.set(bf.targetX, BOARD_Y, BOARD_Z);
+        bf.holder.position.set(bf.targetX, BOARD_Y, activeBoardZ);
         bf.holder.rotation.set(BOARD_TILT_X, 0, 0);
       }
     }
@@ -1565,11 +1616,12 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
           const pair = rivalCardGroups[anim.seatId];
           const local = elapsed - anim.delayMs;
           const u = local <= 0 ? 0 : easeOutCubic(local / anim.durationMs);
+          const revealOffX = getRivalCardOffsetX(true);
           const children = pair.children;
           for (let i = 0; i < children.length; i += 1) {
             const child = children[i]!;
             child.position.set(
-              i === 0 ? -0.145 : 0.145,
+              i === 0 ? -revealOffX : revealOffX,
               0.025 + i * 0.003 + Math.sin(u * Math.PI) * 0.16,
               0,
             );
