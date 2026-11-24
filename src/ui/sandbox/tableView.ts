@@ -1,10 +1,10 @@
-import { addChips, chipValue, DENOMINATIONS, emptyChips, subtractChips } from '../../engine';
+import { addChips, chipValue, DENOMINATIONS, emptyChips, isRivalId, subtractChips } from '../../engine';
 import { isSeatCardsRevealed } from './controller';
 import { formatCardShort, getPlayerName } from './format';
 import type { SandboxSessionState, SandboxTableView, TableSeatId } from './types';
 
 function seatId(id: string): id is TableSeatId {
-  return id === 'hero' || id === 'ca' || id === 'cao' || id === 'nong';
+  return id === 'hero' || isRivalId(id);
 }
 
 /** Builds only public information, plus Hero's own cards. */
@@ -12,6 +12,7 @@ export function buildSandboxTableView(session: SandboxSessionState, call: number
   const hand = session.phase === 'in-hand' ? session.hand : null;
   const actor = hand?.phase === 'betting' ? hand.activePlayerId : null;
   const seats = hand?.seats ?? session.boundary?.seats ?? [];
+  const sortedSeats = [...seats].sort((a, b) => a.seatIndex - b.seatIndex);
   const dealerPlayerId = hand ? (hand.seats.find(s => s.seatIndex === hand.dealerSeatIndex)?.playerId ?? null) : null;
   const dealerSeatId: TableSeatId | null = dealerPlayerId && seatId(dealerPlayerId) ? dealerPlayerId : null;
   return {
@@ -25,10 +26,10 @@ export function buildSandboxTableView(session: SandboxSessionState, call: number
     heroCards: hand?.seats.find(s => s.playerId === 'hero')?.holeCards.map(formatCardShort) ?? [],
     board: hand?.board.map(formatCardShort) ?? [],
     street: hand?.street ?? null,
-    occupiedRivals: seats.flatMap(s => { const rival = session.seatProfiles[s.playerId]?.rivalId; return rival ? [rival] : []; }),
+    occupiedRivals: sortedSeats.flatMap(s => { const rival = session.seatProfiles[s.playerId]?.rivalId; return rival ? [rival] : []; }),
     activeRival: actor ? session.seatProfiles[actor]?.rivalId ?? null : null,
     activePlayerName: actor ? getPlayerName(actor, session.seatProfiles) : null,
-    seats: [...seats].sort((a, b) => a.seatIndex - b.seatIndex).flatMap(seat => {
+    seats: sortedSeats.flatMap(seat => {
       if (!seatId(seat.playerId)) return [];
       const inHand = hand?.seats.find(s => s.playerId === seat.playerId);
       let streetChips = emptyChips();

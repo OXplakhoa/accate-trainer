@@ -46,6 +46,40 @@ interface SharedChairGeometries {
   readonly seatGeo: THREE.CylinderGeometry;
   readonly apronGeo: THREE.CylinderGeometry;
   readonly legGeo: THREE.CylinderGeometry;
+  readonly postGeoHigh: THREE.CylinderGeometry;
+  readonly postGeoLow: THREE.CylinderGeometry;
+  readonly topRailGeoHigh: THREE.TubeGeometry;
+  readonly topRailGeoLow: THREE.TubeGeometry;
+  readonly midRailGeoHigh: THREE.TubeGeometry;
+}
+
+function createSharedChairGeometries(): SharedChairGeometries {
+  const seatY = -0.34;
+  const makeTopRail = (backHeight: number) => {
+    const railCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.27, seatY + backHeight, -0.27),
+      new THREE.Vector3(-0.15, seatY + backHeight + 0.06, -0.33),
+      new THREE.Vector3(0, seatY + backHeight + 0.08, -0.35),
+      new THREE.Vector3(0.15, seatY + backHeight + 0.06, -0.33),
+      new THREE.Vector3(0.27, seatY + backHeight, -0.27),
+    ]);
+    return new THREE.TubeGeometry(railCurve, 20, 0.032, 10, false);
+  };
+  const midRailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.25, seatY + 0.68 * 0.52, -0.26),
+    new THREE.Vector3(0, seatY + 0.68 * 0.55, -0.32),
+    new THREE.Vector3(0.25, seatY + 0.68 * 0.52, -0.26),
+  ]);
+  return {
+    seatGeo: new THREE.CylinderGeometry(0.32, 0.34, 0.08, 20),
+    apronGeo: new THREE.CylinderGeometry(0.35, 0.33, 0.05, 20),
+    legGeo: new THREE.CylinderGeometry(0.024, 0.018, 0.44, 10),
+    postGeoHigh: new THREE.CylinderGeometry(0.022, 0.024, 0.68, 10),
+    postGeoLow: new THREE.CylinderGeometry(0.022, 0.024, 0.34, 10),
+    topRailGeoHigh: makeTopRail(0.68),
+    topRailGeoLow: makeTopRail(0.34),
+    midRailGeoHigh: new THREE.TubeGeometry(midRailCurve, 14, 0.022, 8, false),
+  };
 }
 
 function buildChair(
@@ -84,7 +118,7 @@ function buildChair(
 
   // Curved bentwood backrest behind seat (-Z in chair local space)
   const backHeight = options.lowBack ? 0.34 : 0.68;
-  const postGeo = new THREE.CylinderGeometry(0.022, 0.024, backHeight, 10);
+  const postGeo = options.lowBack ? sharedGeos.postGeoLow : sharedGeos.postGeoHigh;
   for (const sx of [-0.25, 0.25]) {
     const post = new THREE.Mesh(postGeo, woodMat);
     post.position.set(sx, seatY + backHeight * 0.5, -0.26);
@@ -93,26 +127,15 @@ function buildChair(
     chair.add(post);
   }
 
-  const railCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.27, seatY + backHeight, -0.27),
-    new THREE.Vector3(-0.15, seatY + backHeight + 0.06, -0.33),
-    new THREE.Vector3(0, seatY + backHeight + 0.08, -0.35),
-    new THREE.Vector3(0.15, seatY + backHeight + 0.06, -0.33),
-    new THREE.Vector3(0.27, seatY + backHeight, -0.27),
-  ]);
-  const topRailGeo = new THREE.TubeGeometry(railCurve, 20, 0.032, 10, false);
-  const topRail = new THREE.Mesh(topRailGeo, woodMat);
+  const topRail = new THREE.Mesh(
+    options.lowBack ? sharedGeos.topRailGeoLow : sharedGeos.topRailGeoHigh,
+    woodMat,
+  );
   topRail.castShadow = true;
   chair.add(topRail);
 
   if (!options.lowBack) {
-    const midRailCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.25, seatY + backHeight * 0.52, -0.26),
-      new THREE.Vector3(0, seatY + backHeight * 0.55, -0.32),
-      new THREE.Vector3(0.25, seatY + backHeight * 0.52, -0.26),
-    ]);
-    const midRailGeo = new THREE.TubeGeometry(midRailCurve, 14, 0.022, 8, false);
-    const midRail = new THREE.Mesh(midRailGeo, woodMat);
+    const midRail = new THREE.Mesh(sharedGeos.midRailGeoHigh, woodMat);
     chair.add(midRail);
   }
 
@@ -786,34 +809,52 @@ export function buildRoomAndTable(): THREE.Group {
 
   root.add(tableGroup);
 
-  // --- 3. FOUR PARLOR CHAIRS ---
+  // --- 3. PARLOR CHAIRS (4 by default; dynamically expandable up to 10 seats) ---
   const chairWoodMat = createMatteMaterial(SCENE_COLORS.chairWood, { roughness: 0.8 });
   const chairCushionMat = createMatteMaterial(SCENE_COLORS.chairCushion, { roughness: 0.9 });
-  const sharedChairGeos: SharedChairGeometries = {
-    seatGeo: new THREE.CylinderGeometry(0.32, 0.34, 0.08, 20),
-    apronGeo: new THREE.CylinderGeometry(0.35, 0.33, 0.05, 20),
-    legGeo: new THREE.CylinderGeometry(0.024, 0.018, 0.44, 10),
-  };
+  const sharedChairGeos = createSharedChairGeometries();
 
-  const chairPlacements: readonly { x: number; z: number; rotY: number; lowBack?: boolean }[] = [
+  const rivalChairsGroup = new THREE.Group();
+  rivalChairsGroup.name = 'RivalChairs';
+  root.add(rivalChairsGroup);
+
+  const defaultRivalChairs: readonly { readonly x: number; readonly z: number; readonly rotY: number }[] = [
     // Cá (left-far)
     { x: -1.84, z: -1.16, rotY: 0.92 },
     // Cáo (center-far)
     { x: 0.0, z: -1.76, rotY: 0.0 },
     // Nóng (right-far)
     { x: 1.84, z: -1.16, rotY: -0.92 },
-    // Hero (near edge — low backrest so it frames arrival without ever blocking decision view)
-    { x: 0.0, z: 1.84, rotY: Math.PI, lowBack: true },
   ];
 
-  for (const p of chairPlacements) {
-    const chair = buildChair(chairWoodMat, chairCushionMat, sharedChairGeos, {
-      lowBack: p.lowBack,
-    });
-    chair.position.set(p.x, 0, p.z);
-    chair.rotation.y = p.rotY;
-    root.add(chair);
-  }
+  const syncRivalChairs = (
+    placements: readonly { readonly x: number; readonly z: number; readonly rotY: number }[],
+  ) => {
+    while (rivalChairsGroup.children.length < placements.length) {
+      rivalChairsGroup.add(buildChair(chairWoodMat, chairCushionMat, sharedChairGeos));
+    }
+    for (let i = 0; i < rivalChairsGroup.children.length; i += 1) {
+      const chair = rivalChairsGroup.children[i]!;
+      const p = placements[i];
+      if (p) {
+        chair.position.set(p.x, 0, p.z);
+        chair.rotation.y = p.rotY;
+        chair.visible = true;
+      } else {
+        chair.visible = false;
+      }
+    }
+  };
+
+  syncRivalChairs(defaultRivalChairs);
+  root.userData.syncRivalChairs = syncRivalChairs;
+
+  // Hero (near edge — low backrest so it frames arrival without ever blocking decision view)
+  const heroChair = buildChair(chairWoodMat, chairCushionMat, sharedChairGeos, { lowBack: true });
+  heroChair.name = 'HeroChair';
+  heroChair.position.set(0.0, 0, 1.84);
+  heroChair.rotation.y = Math.PI;
+  root.add(heroChair);
 
   return root;
 }

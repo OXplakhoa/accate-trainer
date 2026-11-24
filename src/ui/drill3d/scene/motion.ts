@@ -1,4 +1,4 @@
-import { DENOMINATIONS, type ChipCounts } from '../../../engine';
+import { DENOMINATIONS, RIVAL_IDS, type ChipCounts, type RivalId } from '../../../engine';
 import type {
   LessonHighlight,
   LiveSceneDetails,
@@ -6,7 +6,24 @@ import type {
   SceneRival,
   SceneTableSnapshot,
 } from '../contract';
+import {
+  DEFAULT_SEAT_LAYOUTS,
+  getTableSeatCount,
+  type SeatLayoutMap,
+} from './seatLayout';
 import { getEffectiveHighlight } from './snapshot';
+
+export interface RivalSeatPose {
+  readonly headRotY: number;
+  readonly headRotX: number;
+  readonly lean: number;
+}
+
+export interface MutableRivalSeatPose {
+  headRotY: number;
+  headRotX: number;
+  lean: number;
+}
 
 export interface CharacterPoseState {
   readonly caHeadRotY: number;
@@ -23,6 +40,18 @@ export interface CharacterPoseState {
   readonly nongLidTilt: number;
   readonly nongSteamScale: number;
   readonly nongBrowTilt: number;
+  /** Generalized posture for all 9 rivals (optional for backwards compatibility with legacy fixtures). */
+  readonly rivals?: Readonly<Record<RivalId, RivalSeatPose>>;
+}
+
+function makeRivalsMap(
+  overrides: Partial<Record<RivalId, RivalSeatPose>> = {},
+): Readonly<Record<RivalId, RivalSeatPose>> {
+  const result = {} as Record<RivalId, RivalSeatPose>;
+  for (const id of RIVAL_IDS) {
+    result[id] = overrides[id] ?? { headRotY: 0, headRotX: 0.02, lean: 0 };
+  }
+  return result;
 }
 
 export const PHASE_CHARACTER_POSES: Record<ScenePhase, CharacterPoseState> = {
@@ -41,6 +70,11 @@ export const PHASE_CHARACTER_POSES: Record<ScenePhase, CharacterPoseState> = {
     nongLidTilt: 0.02,
     nongSteamScale: 0.65,
     nongBrowTilt: 0.16,
+    rivals: makeRivalsMap({
+      ca: { headRotY: 0.06, headRotX: -0.02, lean: 0 },
+      cao: { headRotY: -0.05, headRotX: 0.03, lean: 0 },
+      nong: { headRotY: -0.05, headRotX: 0.02, lean: 0 },
+    }),
   },
   decision: {
     caHeadRotY: 0.14,
@@ -57,6 +91,11 @@ export const PHASE_CHARACTER_POSES: Record<ScenePhase, CharacterPoseState> = {
     nongLidTilt: 0.08,
     nongSteamScale: 1.0,
     nongBrowTilt: 0.3,
+    rivals: makeRivalsMap({
+      ca: { headRotY: 0.14, headRotX: 0.08, lean: 0 },
+      cao: { headRotY: 0.02, headRotX: 0.09, lean: 0 },
+      nong: { headRotY: -0.1, headRotX: 0.08, lean: 0 },
+    }),
   },
   review: {
     caHeadRotY: 0.22,
@@ -73,6 +112,11 @@ export const PHASE_CHARACTER_POSES: Record<ScenePhase, CharacterPoseState> = {
     nongLidTilt: 0.28,
     nongSteamScale: 1.45,
     nongBrowTilt: -0.12,
+    rivals: makeRivalsMap({
+      ca: { headRotY: 0.22, headRotX: -0.05, lean: 0 },
+      cao: { headRotY: -0.14, headRotX: -0.04, lean: 0 },
+      nong: { headRotY: -0.16, headRotX: -0.06, lean: 0 },
+    }),
   },
 };
 
@@ -91,6 +135,32 @@ const STREET_BOARD_PITCH: Record<NonNullable<LiveSceneDetails['street']>, number
   river: 0.04,
 };
 
+function normalizeAngleRad(angle: number): number {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function computeGazeYaw(
+  viewerPos: readonly [number, number, number],
+  viewerRotY: number,
+  targetPos: readonly [number, number, number],
+): number {
+  const dx = targetPos[0] - viewerPos[0];
+  const dz = targetPos[2] - viewerPos[2];
+  if (Math.hypot(dx, dz) < 1e-4) {
+    return 0;
+  }
+  const worldYaw = Math.atan2(dx, dz);
+  const rel = normalizeAngleRad(worldYaw - viewerRotY);
+  return clamp(rel * 0.55, -0.42, 0.42);
+}
+
 /**
  * Live-mode character posture based strictly on public turn order and street (no inferred tells).
  * The active rival leans subtly forward toward the table while other occupied rivals
@@ -100,76 +170,92 @@ export function getLiveCharacterPose(
   activeRival: SceneRival | null,
   heroActive: boolean,
   street: LiveSceneDetails['street'] = null,
+  seatLayouts?: SeatLayoutMap,
 ): CharacterPoseState {
   const boardPitch = street ? STREET_BOARD_PITCH[street] : 0;
 
-  if (activeRival === 'ca') {
-    return {
-      ...LIVE_NEUTRAL_EXPRESSION,
-      caHeadRotY: 0.08,
-      caHeadRotX: 0.1 + boardPitch,
-      caLean: 0.095,
-      caoHeadRotY: -0.34,
-      caoHeadRotX: 0.03 + boardPitch,
-      caoLean: 0,
-      nongHeadRotY: -0.26,
-      nongHeadRotX: 0.03 + boardPitch,
-      nongLean: 0,
-    };
+  const getLayout = (id: RivalId) => seatLayouts?.[id] ?? DEFAULT_SEAT_LAYOUTS[id];
+  const heroPos = seatLayouts?.hero.characterPos ?? DEFAULT_SEAT_LAYOUTS.hero.characterPos;
+  const targetPos = activeRival
+    ? getLayout(activeRival).characterPos
+    : heroActive
+      ? heroPos
+      : ([0, 0, 0] as const);
+
+  const rivals = {} as Record<RivalId, RivalSeatPose>;
+  for (const id of RIVAL_IDS) {
+    const layout = getLayout(id);
+    if (activeRival === id) {
+      rivals[id] = {
+        headRotY: clamp(-Math.sin(layout.angle) * 0.08, -0.1, 0.1),
+        headRotX: 0.1 + boardPitch,
+        lean: 0.095,
+      };
+    } else if (activeRival !== null) {
+      rivals[id] = {
+        headRotY: computeGazeYaw(layout.characterPos, layout.characterRotY, targetPos),
+        headRotX: 0.03 + boardPitch,
+        lean: 0,
+      };
+    } else if (heroActive) {
+      rivals[id] = {
+        headRotY: computeGazeYaw(layout.characterPos, layout.characterRotY, heroPos),
+        headRotX: 0.05,
+        lean: 0,
+      };
+    } else {
+      rivals[id] = {
+        headRotY: clamp(-Math.sin(layout.angle) * 0.06, -0.08, 0.08),
+        headRotX: 0.01,
+        lean: 0,
+      };
+    }
   }
-  if (activeRival === 'cao') {
-    return {
-      ...LIVE_NEUTRAL_EXPRESSION,
-      caHeadRotY: 0.34,
-      caHeadRotX: 0.02 + boardPitch,
-      caLean: 0,
-      caoHeadRotY: 0.0,
-      caoHeadRotX: 0.11 + boardPitch,
-      caoLean: 0.095,
-      nongHeadRotY: -0.34,
-      nongHeadRotX: 0.02 + boardPitch,
-      nongLean: 0,
-    };
+
+  // Preserve exact legacy 4-seat values for ca / cao / nong when no custom multi-seat layout overrides them
+  const isClassic4Seat =
+    !seatLayouts ||
+    (seatLayouts.ca?.seatOrderIndex === 1 &&
+      seatLayouts.cao?.seatOrderIndex === 2 &&
+      seatLayouts.nong?.seatOrderIndex === 3 &&
+      Object.keys(seatLayouts).length === 4);
+
+  if (isClassic4Seat) {
+    if (activeRival === 'ca') {
+      rivals.ca = { headRotY: 0.08, headRotX: 0.1 + boardPitch, lean: 0.095 };
+      rivals.cao = { headRotY: -0.34, headRotX: 0.03 + boardPitch, lean: 0 };
+      rivals.nong = { headRotY: -0.26, headRotX: 0.03 + boardPitch, lean: 0 };
+    } else if (activeRival === 'cao') {
+      rivals.ca = { headRotY: 0.34, headRotX: 0.02 + boardPitch, lean: 0 };
+      rivals.cao = { headRotY: 0.0, headRotX: 0.11 + boardPitch, lean: 0.095 };
+      rivals.nong = { headRotY: -0.34, headRotX: 0.02 + boardPitch, lean: 0 };
+    } else if (activeRival === 'nong') {
+      rivals.ca = { headRotY: 0.26, headRotX: 0.03 + boardPitch, lean: 0 };
+      rivals.cao = { headRotY: 0.34, headRotX: 0.03 + boardPitch, lean: 0 };
+      rivals.nong = { headRotY: -0.08, headRotX: 0.1 + boardPitch, lean: 0.095 };
+    } else if (heroActive) {
+      rivals.ca = { headRotY: -0.18, headRotX: 0.05, lean: 0 };
+      rivals.cao = { headRotY: 0.0, headRotX: 0.06, lean: 0 };
+      rivals.nong = { headRotY: 0.18, headRotX: 0.05, lean: 0 };
+    } else if (activeRival === null) {
+      rivals.ca = { headRotY: 0.06, headRotX: 0.01, lean: 0 };
+      rivals.cao = { headRotY: 0.0, headRotX: 0.02, lean: 0 };
+      rivals.nong = { headRotY: -0.06, headRotX: 0.01, lean: 0 };
+    }
   }
-  if (activeRival === 'nong') {
-    return {
-      ...LIVE_NEUTRAL_EXPRESSION,
-      caHeadRotY: 0.26,
-      caHeadRotX: 0.03 + boardPitch,
-      caLean: 0,
-      caoHeadRotY: 0.34,
-      caoHeadRotX: 0.03 + boardPitch,
-      caoLean: 0,
-      nongHeadRotY: -0.08,
-      nongHeadRotX: 0.1 + boardPitch,
-      nongLean: 0.095,
-    };
-  }
-  if (heroActive) {
-    return {
-      ...LIVE_NEUTRAL_EXPRESSION,
-      caHeadRotY: -0.18,
-      caHeadRotX: 0.05,
-      caLean: 0,
-      caoHeadRotY: 0.0,
-      caoHeadRotX: 0.06,
-      caoLean: 0,
-      nongHeadRotY: 0.18,
-      nongHeadRotX: 0.05,
-      nongLean: 0,
-    };
-  }
+
   return {
     ...LIVE_NEUTRAL_EXPRESSION,
-    caHeadRotY: 0.06,
-    caHeadRotX: 0.01,
-    caLean: 0,
-    caoHeadRotY: 0.0,
-    caoHeadRotX: 0.02,
-    caoLean: 0,
-    nongHeadRotY: -0.06,
-    nongHeadRotX: 0.01,
-    nongLean: 0,
+    caHeadRotY: rivals.ca.headRotY,
+    caHeadRotX: rivals.ca.headRotX,
+    caLean: rivals.ca.lean,
+    caoHeadRotY: rivals.cao.headRotY,
+    caoHeadRotX: rivals.cao.headRotX,
+    caoLean: rivals.cao.lean,
+    nongHeadRotY: rivals.nong.headRotY,
+    nongHeadRotX: rivals.nong.headRotX,
+    nongLean: rivals.nong.lean,
+    rivals,
   };
 }
 
@@ -188,9 +274,40 @@ export interface MutableCharacterPoseState {
   nongLidTilt: number;
   nongSteamScale: number;
   nongBrowTilt: number;
+  rivals: Record<RivalId, MutableRivalSeatPose>;
+}
+
+export function resolveRivalPose(pose: CharacterPoseState, id: RivalId): RivalSeatPose {
+  if (id === 'ca') {
+    return {
+      headRotY: pose.caHeadRotY,
+      headRotX: pose.caHeadRotX,
+      lean: pose.caLean,
+    };
+  }
+  if (id === 'cao') {
+    return {
+      headRotY: pose.caoHeadRotY,
+      headRotX: pose.caoHeadRotX,
+      lean: pose.caoLean,
+    };
+  }
+  if (id === 'nong') {
+    return {
+      headRotY: pose.nongHeadRotY,
+      headRotX: pose.nongHeadRotX,
+      lean: pose.nongLean,
+    };
+  }
+  return pose.rivals?.[id] ?? { headRotY: 0, headRotX: 0.02, lean: 0 };
 }
 
 export function createMutableCharacterPose(src: CharacterPoseState): MutableCharacterPoseState {
+  const rivals = {} as Record<RivalId, MutableRivalSeatPose>;
+  for (const id of RIVAL_IDS) {
+    const rp = resolveRivalPose(src, id);
+    rivals[id] = { headRotY: rp.headRotY, headRotX: rp.headRotX, lean: rp.lean };
+  }
   return {
     caHeadRotY: src.caHeadRotY,
     caHeadRotX: src.caHeadRotX,
@@ -206,6 +323,7 @@ export function createMutableCharacterPose(src: CharacterPoseState): MutableChar
     nongLidTilt: src.nongLidTilt,
     nongSteamScale: src.nongSteamScale,
     nongBrowTilt: src.nongBrowTilt,
+    rivals,
   };
 }
 
@@ -224,6 +342,14 @@ export function copyCharacterPose(src: CharacterPoseState, out: MutableCharacter
   out.nongLidTilt = src.nongLidTilt;
   out.nongSteamScale = src.nongSteamScale;
   out.nongBrowTilt = src.nongBrowTilt;
+  for (let i = 0; i < RIVAL_IDS.length; i += 1) {
+    const id = RIVAL_IDS[i]!;
+    const rp = resolveRivalPose(src, id);
+    const dst = out.rivals[id];
+    dst.headRotY = rp.headRotY;
+    dst.headRotX = rp.headRotX;
+    dst.lean = rp.lean;
+  }
 }
 
 export function lerpCharacterPoseInto(
@@ -246,6 +372,15 @@ export function lerpCharacterPoseInto(
   out.nongLidTilt = from.nongLidTilt + (to.nongLidTilt - from.nongLidTilt) * t;
   out.nongSteamScale = from.nongSteamScale + (to.nongSteamScale - from.nongSteamScale) * t;
   out.nongBrowTilt = from.nongBrowTilt + (to.nongBrowTilt - from.nongBrowTilt) * t;
+  for (let i = 0; i < RIVAL_IDS.length; i += 1) {
+    const id = RIVAL_IDS[i]!;
+    const a = resolveRivalPose(from, id);
+    const b = resolveRivalPose(to, id);
+    const dst = out.rivals[id];
+    dst.headRotY = a.headRotY + (b.headRotY - a.headRotY) * t;
+    dst.headRotX = a.headRotX + (b.headRotX - a.headRotX) * t;
+    dst.lean = a.lean + (b.lean - a.lean) * t;
+  }
 }
 
 export function lerpCharacterPose(
@@ -253,6 +388,16 @@ export function lerpCharacterPose(
   to: CharacterPoseState,
   t: number,
 ): CharacterPoseState {
+  const rivals = {} as Record<RivalId, RivalSeatPose>;
+  for (const id of RIVAL_IDS) {
+    const a = resolveRivalPose(from, id);
+    const b = resolveRivalPose(to, id);
+    rivals[id] = {
+      headRotY: a.headRotY + (b.headRotY - a.headRotY) * t,
+      headRotX: a.headRotX + (b.headRotX - a.headRotX) * t,
+      lean: a.lean + (b.lean - a.lean) * t,
+    };
+  }
   return {
     caHeadRotY: from.caHeadRotY + (to.caHeadRotY - from.caHeadRotY) * t,
     caHeadRotX: from.caHeadRotX + (to.caHeadRotX - from.caHeadRotX) * t,
@@ -268,6 +413,7 @@ export function lerpCharacterPose(
     nongLidTilt: from.nongLidTilt + (to.nongLidTilt - from.nongLidTilt) * t,
     nongSteamScale: from.nongSteamScale + (to.nongSteamScale - from.nongSteamScale) * t,
     nongBrowTilt: from.nongBrowTilt + (to.nongBrowTilt - from.nongBrowTilt) * t,
+    rivals,
   };
 }
 
@@ -403,12 +549,13 @@ export function planSceneMotion(
 
   const prevPoseKey = getCharacterPoseKey(prev);
   const nextPoseKey = getCharacterPoseKey(next);
-  const cameraChanges = prev.phase !== next.phase;
+  const seatCountChanged = getTableSeatCount(prev.spot) !== getTableSeatCount(next.spot);
+  const cameraChanges = prev.phase !== next.phase || seatCountChanged;
   const poseChanges = prevPoseKey !== nextPoseKey;
 
   if (cameraChanges) {
-    // Instantaneous cut when entering decision OR when reducedMotion is enabled
-    if (next.reducedMotion || next.phase === 'decision') {
+    // Instantaneous cut when entering decision OR when reducedMotion is enabled OR when seat count changes
+    if (next.reducedMotion || next.phase === 'decision' || seatCountChanged) {
       return {
         kind: 'snap',
         shouldAnimate: false,

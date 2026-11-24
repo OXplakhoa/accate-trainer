@@ -1,4 +1,4 @@
-import { DENOMINATIONS, emptyChips, type ChipCounts, type Street } from '../../../engine';
+import { DENOMINATIONS, emptyChips, RIVAL_IDS, type ChipCounts, type Street } from '../../../engine';
 import type { PublicTableSeat, TableSeatId } from '../../sandbox/types';
 import type { LiveSceneDetails, SceneTableSnapshot } from '../contract';
 import { countTotalChips } from './outs';
@@ -20,7 +20,7 @@ export const TABLE_ANIMATION_DURATIONS = {
   flopAfterDealDelayMs: 110,
 } as const;
 
-export const ALL_SEAT_IDS: readonly TableSeatId[] = ['hero', 'ca', 'cao', 'nong'];
+export const ALL_SEAT_IDS: readonly TableSeatId[] = ['hero', ...RIVAL_IDS];
 
 const STREET_ORDER: Readonly<Record<Street, number>> = {
   preflop: 0,
@@ -221,6 +221,24 @@ export function getPlanDurationMs(animations: readonly TableAnimation[]): number
   return maxEnd;
 }
 
+function createEmptySeatChipMap(): Record<TableSeatId, MutableChipCounts> {
+  const map = {} as Record<TableSeatId, MutableChipCounts>;
+  for (const seatId of ALL_SEAT_IDS) {
+    map[seatId] = copyMutableChips(undefined);
+  }
+  return map;
+}
+
+function cloneSeatChipMap(
+  src: Readonly<Record<TableSeatId, ChipCounts>>,
+): Record<TableSeatId, MutableChipCounts> {
+  const map = {} as Record<TableSeatId, MutableChipCounts>;
+  for (const seatId of ALL_SEAT_IDS) {
+    map[seatId] = copyMutableChips(src[seatId]);
+  }
+  return map;
+}
+
 /**
  * Computes stationary resting chip piles for a live snapshot with strict chip conservation:
  * - Center pot draws `potChips - Σ streetChips (all seats)` per denomination.
@@ -229,18 +247,8 @@ export function getPlanDurationMs(animations: readonly TableAnimation[]): number
  * In all cases: `centerPot + Σ seatBets + Σ seatStacks === potChips + Σ seat.stackChips`.
  */
 export function computeRestingChipAllocation(live: LiveSceneDetails): TableChipAllocation {
-  const seatStacks: Record<TableSeatId, MutableChipCounts> = {
-    hero: copyMutableChips(undefined),
-    ca: copyMutableChips(undefined),
-    cao: copyMutableChips(undefined),
-    nong: copyMutableChips(undefined),
-  };
-  const seatBets: Record<TableSeatId, MutableChipCounts> = {
-    hero: copyMutableChips(undefined),
-    ca: copyMutableChips(undefined),
-    cao: copyMutableChips(undefined),
-    nong: copyMutableChips(undefined),
-  };
+  const seatStacks = createEmptySeatChipMap();
+  const seatBets = createEmptySeatChipMap();
 
   for (const seat of live.seats) {
     seatStacks[seat.id] = copyMutableChips(seat.stackChips);
@@ -315,18 +323,8 @@ export function computeTableChipAllocation(
   }
 
   const centerPot = copyMutableChips(resting.centerPot);
-  const seatStacks: Record<TableSeatId, MutableChipCounts> = {
-    hero: copyMutableChips(resting.seatStacks.hero),
-    ca: copyMutableChips(resting.seatStacks.ca),
-    cao: copyMutableChips(resting.seatStacks.cao),
-    nong: copyMutableChips(resting.seatStacks.nong),
-  };
-  const seatBets: Record<TableSeatId, MutableChipCounts> = {
-    hero: copyMutableChips(resting.seatBets.hero),
-    ca: copyMutableChips(resting.seatBets.ca),
-    cao: copyMutableChips(resting.seatBets.cao),
-    nong: copyMutableChips(resting.seatBets.nong),
-  };
+  const seatStacks = cloneSeatChipMap(resting.seatStacks);
+  const seatBets = cloneSeatChipMap(resting.seatBets);
   const inFlight = copyMutableChips(undefined);
 
   for (const anim of animations) {

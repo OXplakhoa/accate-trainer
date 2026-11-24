@@ -194,7 +194,7 @@ export interface SandboxExternalApi {
   readonly playTimerTick?: (urgent?: boolean) => void;
 }
 
-export type TableSeatId = 'hero' | 'ca' | 'cao' | 'nong';
+export type TableSeatId = 'hero' | RivalId;
 export interface PublicTableSeat {
   readonly id: TableSeatId;
   readonly stackChips: ChipCounts;
