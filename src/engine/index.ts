@@ -12,5 +12,6 @@ export * from './pots';
 export * from './showdown';
 export * from './tableBoundary';
 export * from './calculator';
+export * from './coach';
 export * from './rivals';
 export type { WeightedCombo } from './calculator';
