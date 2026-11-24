@@ -45,7 +45,7 @@ export interface GradeFlowDeps {
   /** Latest rendered session. */
   getSession: () => SandboxSessionState;
   /** Latest deal generation, used to validate committed decisions and late callbacks. */
-  getGeneration?: () => number;
+  getGeneration: () => number;
   buildPayload: (session: SandboxSessionState) => CoachWorkerPayload;
   save: (summary: CoachGradeSummary) => void;
   setFeedback: (update: (state: CoachFeedbackState) => CoachFeedbackState) => void;
@@ -73,11 +73,11 @@ function findCommittedRecord(
 
 function isCommittedDecision(
   committed: SandboxSessionState,
-  activeGeneration: number | undefined,
+  activeGeneration: number,
   candidate: GradeCandidate,
 ): boolean {
   if (committed.sessionSeed !== candidate.before.sessionSeed) return false;
-  if (activeGeneration !== undefined && activeGeneration !== candidate.generation) return false;
+  if (activeGeneration !== candidate.generation) return false;
   const record = findCommittedRecord(committed, candidate.before.handNumber, candidate.decisionIndex);
   return (
     record !== undefined &&
@@ -105,18 +105,21 @@ export function createGradeFlow(deps: GradeFlowDeps) {
     const target = request.decisionIndex + 1;
     const decisions = now.heroDecisionsCurrentHand.length;
     if (now.hand?.activePlayerId !== HERO_PLAYER_ID && decisions === target) {
-      deps.setFeedback((state) => ({ ...state, shown: feedback }));
+      deps.setFeedback(() => ({ shown: feedback, previous: null }));
     } else if (decisions >= target) {
       deps.setFeedback((state) => ({ ...state, previous: feedback }));
     }
   };
 
-  const accept = (request: GradeCandidate, report: CoachReport | null, isLatest: boolean) => {
+  const accept = (
+    request: GradeCandidate,
+    report: CoachReport | null,
+    isLatest: boolean,
+    now: SandboxSessionState = deps.getSession(),
+  ) => {
     if (!report) return;
-    const now = deps.getSession();
-    const activeGeneration = deps.getGeneration?.();
     if (now.sessionSeed !== request.before.sessionSeed) return;
-    if (activeGeneration !== undefined && activeGeneration !== request.generation) return;
+    if (deps.getGeneration() !== request.generation) return;
     try {
       const grade = gradeSelfCalc({ report, answers: request.ctx.answers, action: request.type });
       if (request.ctx.level === 'self') deps.save(buildCoachGradeSummary({ report, grade }));
@@ -128,17 +131,22 @@ export function createGradeFlow(deps: GradeFlowDeps) {
   };
 
   const start = (request: GradeCandidate, committed: SandboxSessionState) => {
-    const { before, ctx, type } = request;
+    const { before, ctx } = request;
     deps.setFeedback(() => EMPTY_FEEDBACK);
     try {
+      const identity = {
+        sessionSeed: before.sessionSeed,
+        session: request.generation,
+        hand: before.handNumber,
+        decisionIndex: request.decisionIndex,
+      };
       if (ctx.level !== 'self' && ctx.visibleReport) {
-        const grade = gradeSelfCalc({ report: ctx.visibleReport, answers: ctx.answers, action: type });
-        applyFeedback(request, committed, { report: ctx.visibleReport, grade });
+        accept(request, ctx.visibleReport, registry.claimLatest(identity), committed);
         return;
       }
       let cancel = () => {};
       const finish = registry.track(
-        { session: request.generation, hand: before.handNumber, decisionIndex: request.decisionIndex },
+        identity,
         () => cancel(),
         (report: CoachReport | null, isLatest) => accept(request, report, isLatest),
       );
@@ -178,11 +186,11 @@ export function createGradeFlow(deps: GradeFlowDeps) {
       };
     },
     /** Validate staged candidates against the committed session and start jobs for committed ones only. */
-    flush(committedSession: SandboxSessionState = deps.getSession(), currentGeneration?: number) {
+    flush(committedSession: SandboxSessionState) {
       const batch = candidates;
       candidates = [];
-      const activeGeneration = currentGeneration ?? deps.getGeneration?.();
-      const sessionKey = `${activeGeneration ?? ''}:${committedSession.sessionSeed}`;
+      const activeGeneration = deps.getGeneration();
+      const sessionKey = `${activeGeneration}:${committedSession.sessionSeed}`;
       if (seenSessionKey !== sessionKey) {
         seen.clear();
         seenSessionKey = sessionKey;

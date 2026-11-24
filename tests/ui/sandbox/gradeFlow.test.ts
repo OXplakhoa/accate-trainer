@@ -1,7 +1,23 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gradeSelfCalc, type CoachGradeSummary, type CoachReport } from '../../../src/engine';
+import {
+  addChips,
+  applyAction,
+  CHIP_SET,
+  checkHandInvariants,
+  chipValue,
+  createDeck,
+  createRng,
+  emptyChips,
+  formatCard,
+  gradeSelfCalc,
+  parseCards,
+  startHand,
+  subtractChips,
+  type CoachGradeSummary,
+  type CoachReport,
+} from '../../../src/engine';
 import { CoachPanel } from '../../../src/ui/sandbox/coach/CoachPanel';
 import {
   createGradeFlow,
@@ -18,6 +34,7 @@ import {
   exchangeInHand,
   getHeroTurnIdentity,
   settleAwaitingPayout,
+  stageChip,
   startNextHand,
   stepOneBotTurn,
   toggleAudioMute,
@@ -52,12 +69,88 @@ function heroSession(seed = 'review-1'): SandboxSessionState {
   return session;
 }
 
+function reportFor(session: SandboxSessionState): CoachReport {
+  const job = createPayloadReportJob(buildPayload(session));
+  while (!job.step(500).done) { /* run to completion */ }
+  return job.result();
+}
+
+/**
+ * Deterministic flop fixture (seed `sol-r4-twice-hero`): Hero opens the flop with A♥ A♦ on A♠ A♣ 2♦.
+ * After Hero checks (decision 0), the single active rival bets 5, giving Hero a Call 5 spot (decision 1)
+ * that closes the flop and lets Hero open the turn in the same commit.
+ */
+function twiceHeroFlopFixture(): {
+  session: SandboxSessionState;
+  rivalBet5: (prev: SandboxSessionState) => SandboxSessionState;
+} {
+  const seed = 'sol-r4-twice-hero';
+  const base = createSandboxSession({
+    seed,
+    settings: { playerCount: 4, enablePreflopBetting: true, tieBreakMode: 'split', coachLevel: 'show' },
+  });
+  const ids = base.hand!.seats.map((seat) => seat.playerId);
+  const seats = ids.map((playerId) => ({ playerId, stack: { 5: 10, 10: 10, 50: 0, 100: 0 } }));
+  const totalStacks = seats.reduce((acc, seat) => addChips(acc, seat.stack), emptyChips());
+  const bank = subtractChips(CHIP_SET, totalStacks);
+  const hero = parseCards('Ah Ad');
+  const board = parseCards('As Ac 2d 3c 7d');
+  const pool = createDeck().filter((card) => ![...hero, ...board].some((reserved) => formatCard(reserved) === formatCard(card)));
+  const deck = [];
+  for (let round = 0; round < 2; round += 1) {
+    for (let j = 1; j <= ids.length; j += 1) {
+      deck.push(ids[j % ids.length] === HERO_PLAYER_ID ? hero[round]! : pool.shift()!);
+    }
+  }
+  deck.push(...board, ...pool);
+  const started = startHand({
+    seats,
+    bank,
+    rng: createRng(seed).fork('engine'),
+    config: { enablePreflopBetting: true, dealerIndex: 0, tieBreakMode: 'split' },
+    fixtures: { openerId: HERO_PLAYER_ID, deck },
+  });
+  if (!started.ok) throw new Error(started.message);
+  let hand = started.state;
+  expect(checkHandInvariants(hand).ok).toBe(true);
+  for (const type of ['check', 'check', 'fold', 'fold'] as const) {
+    const res = applyAction(hand, hand.activePlayerId!, { type });
+    if (!res.ok) throw new Error(res.message);
+    hand = res.state;
+    expect(checkHandInvariants(hand).ok).toBe(true);
+  }
+  expect(hand.street).toBe('flop');
+  expect(hand.activePlayerId).toBe(HERO_PLAYER_ID);
+  const rivalBet5 = (prev: SandboxSessionState): SandboxSessionState => {
+    const chips = { 5: 1, 10: 0, 50: 0, 100: 0 };
+    const res = applyAction(prev.hand!, prev.hand!.activePlayerId!, { type: 'bet', chips, amount: chipValue(chips) });
+    if (!res.ok) throw new Error(res.message);
+    expect(checkHandInvariants(res.state).ok).toBe(true);
+    return { ...prev, hand: res.state };
+  };
+  return { session: { ...base, hand, deferReview: true }, rivalBet5 };
+}
+
+let cachedTwiceHeroReports: { reportA: CoachReport; reportB: CoachReport } | null = null;
+function twiceHeroReports(): { reportA: CoachReport; reportB: CoachReport } {
+  if (!cachedTwiceHeroReports) {
+    const { session, rivalBet5 } = twiceHeroFlopFixture();
+    const reportA = reportFor(session);
+    const app = mount(session, { level: 'show', answers: {}, visibleReport: reportA });
+    app.click('check');
+    app.commit();
+    app.apply(rivalBet5);
+    app.commit();
+    const reportB = reportFor(app.session);
+    cachedTwiceHeroReports = { reportA, reportB };
+  }
+  return cachedTwiceHeroReports;
+}
+
 let cachedReport: CoachReport | null = null;
 function realReport(): CoachReport {
   if (!cachedReport) {
-    const job = createPayloadReportJob(buildPayload(heroSession()));
-    while (!job.step(500).done) { /* run to completion */ }
-    cachedReport = job.result();
+    cachedReport = reportFor(heroSession());
   }
   return cachedReport;
 }
@@ -139,8 +232,8 @@ function mount(
     replace(value: SandboxSessionState) { pending.push(value); },
     bumpGeneration() { generation += 1; },
     commit,
-    release(index: number) {
-      workers[index]!.onmessage?.({ data: { type: 'result', report: realReport() } });
+    release(index: number, report: CoachReport = realReport()) {
+      workers[index]!.onmessage?.({ data: { type: 'result', report } });
     },
     /** Let the bots play until Hero is to act again (or the hand ends). */
     botsToHero() {
@@ -372,6 +465,168 @@ describe('Tự tính grade flow (app wiring with a controllable Worker)', () => 
     expect(app.workers).toHaveLength(0);
     expect(app.feedback.shown).toBeNull();
     expect(app.feedback.previous?.report).toBe(realReport());
+  });
+
+  it('Hiện số: older async A released after newer sync B keeps B as Lượt trước (Sol r4 B1)', () => {
+    const { session, rivalBet5 } = twiceHeroFlopFixture();
+    const { reportA, reportB } = twiceHeroReports();
+    const app = mount(session, { level: 'show', answers: {}, visibleReport: null });
+
+    // Decision A (index 0): Check before live report is ready -> graded asynchronously.
+    app.click('check', { visibleReport: null });
+    app.commit();
+    expect(app.workers).toHaveLength(1);
+    expect(app.session.heroDecisionsCurrentHand).toHaveLength(1);
+
+    // Rival bets 5 -> Hero faces Call 5 on flop.
+    app.apply(rivalBet5);
+    app.commit();
+    expect(app.session.hand?.activePlayerId).toBe(HERO_PLAYER_ID);
+    expect(reportB.clearSpot?.isClearSpot).toBe(true);
+    expect(reportB.clearSpot?.recommendedAction).toBe('call');
+
+    // Decision B (index 1): live report ready, Hero calls 5 -> closes flop and Hero opens turn in same commit.
+    app.apply((prev) => stageChip(prev, 5));
+    app.click('call', { visibleReport: reportB });
+    app.commit();
+    expect(app.session.hand?.street).toBe('turn');
+    expect(app.session.hand?.activePlayerId).toBe(HERO_PLAYER_ID);
+    expect(app.session.heroDecisionsCurrentHand).toHaveLength(2);
+    expect(app.workers).toHaveLength(1);
+    expect(app.feedback.shown).toBeNull();
+    expect(app.feedback.previous?.report).toBe(reportB);
+    expect(app.feedback.previous?.grade.action.status).toBe('good');
+
+    // Late release of older Worker A must NOT replace B's Lượt trước verdict.
+    app.release(0, reportA);
+    expect(app.feedback.shown).toBeNull();
+    expect(app.feedback.previous?.report).toBe(reportB);
+    expect(app.feedback.previous?.grade.action.action).toBe('call');
+    expect(app.rows).toHaveLength(0);
+  });
+
+  it('Hiện số: newer async B replaces older sync A when B finishes (reverse order)', () => {
+    const { session, rivalBet5 } = twiceHeroFlopFixture();
+    const { reportA, reportB } = twiceHeroReports();
+    const app = mount(session, { level: 'show', answers: {}, visibleReport: null });
+
+    // Decision A (index 0): live report ready -> sync publish.
+    app.click('check', { visibleReport: reportA });
+    app.commit();
+    expect(app.workers).toHaveLength(0);
+    expect(app.feedback.shown?.report).toBe(reportA);
+
+    // Rival bets 5 -> Hero turn 2 moves A to Lượt trước.
+    app.apply(rivalBet5);
+    app.commit();
+    expect(app.feedback.shown).toBeNull();
+    expect(app.feedback.previous?.report).toBe(reportA);
+
+    // Decision B (index 1): live report not ready -> async grading.
+    app.apply((prev) => stageChip(prev, 5));
+    app.click('call', { visibleReport: null });
+    app.commit();
+    expect(app.workers).toHaveLength(1);
+    expect(app.feedback).toEqual(EMPTY_FEEDBACK);
+
+    // Release newer B -> displays B as Lượt trước on turn.
+    app.release(0, reportB);
+    expect(app.feedback.shown).toBeNull();
+    expect(app.feedback.previous?.report).toBe(reportB);
+    expect(app.feedback.previous?.grade.action.action).toBe('call');
+    expect(app.rows).toHaveLength(0);
+  });
+
+  it('Tự tính: older async A released after newer async B still persists A without overwriting B display', () => {
+    const { session, rivalBet5 } = twiceHeroFlopFixture();
+    const { reportA, reportB } = twiceHeroReports();
+    const selfSession: SandboxSessionState = {
+      ...session,
+      appliedSettings: { ...session.appliedSettings, coachLevel: 'self' },
+    };
+    const app = mount(selfSession, { level: 'self', visibleReport: null });
+
+    app.click('check', { answers: { outs: 9 } });
+    app.commit();
+    app.apply(rivalBet5);
+    app.commit();
+
+    app.apply((prev) => stageChip(prev, 5));
+    app.click('call', { answers: { outs: 0, potOddsPercent: 16.7 } });
+    app.commit();
+    expect(app.workers).toHaveLength(2);
+
+    // Newer B finishes first.
+    app.release(1, reportB);
+    expect(app.rows).toHaveLength(1);
+    expect(app.rows[0]!.action.action).toBe('call');
+    expect(app.feedback.previous?.report).toBe(reportB);
+
+    // Older A finishes second: persisted to progress, but display keeps B.
+    app.release(0, reportA);
+    expect(app.rows).toHaveLength(2);
+    expect(app.rows[1]!.fields.outs?.given).toBe(9);
+    expect(app.feedback.shown).toBeNull();
+    expect(app.feedback.previous?.report).toBe(reportB);
+  });
+
+  it('Tự tính: older async A finishing before newer async B shows A as Lượt trước, then newer B wins display', () => {
+    const { session, rivalBet5 } = twiceHeroFlopFixture();
+    const { reportA, reportB } = twiceHeroReports();
+    const selfSession: SandboxSessionState = {
+      ...session,
+      appliedSettings: { ...session.appliedSettings, coachLevel: 'self' },
+    };
+    const app = mount(selfSession, { level: 'self', visibleReport: null });
+
+    app.click('check', { answers: { outs: 9 } });
+    app.commit();
+    app.apply(rivalBet5);
+    app.commit();
+
+    app.apply((prev) => stageChip(prev, 5));
+    app.click('call', { answers: { outs: 0 } });
+    app.commit();
+    expect(app.workers).toHaveLength(2);
+
+    // Older A finishes while B is still pending -> A displays as Lượt trước and persists.
+    app.release(0, reportA);
+    expect(app.rows).toHaveLength(1);
+    expect(app.feedback.previous?.report).toBe(reportA);
+
+    // Newer B finishes -> B persists and replaces display.
+    app.release(1, reportB);
+    expect(app.rows).toHaveLength(2);
+    expect(app.feedback.shown).toBeNull();
+    expect(app.feedback.previous?.report).toBe(reportB);
+  });
+
+  it('mixed levels: older Tự tính async A late after newer Hiện số sync B still persists A without replacing B display', () => {
+    const { session, rivalBet5 } = twiceHeroFlopFixture();
+    const { reportA, reportB } = twiceHeroReports();
+    const app = mount(session, { level: 'self', visibleReport: null });
+
+    // Decision A in Tự tính -> async Worker 0 held.
+    app.click('check', { level: 'self', answers: { outs: 9 }, visibleReport: null });
+    app.commit();
+    expect(app.workers).toHaveLength(1);
+
+    app.apply(rivalBet5);
+    app.commit();
+
+    // Hero switches to Hiện số and takes Decision B with visibleReport ready -> sync publish.
+    app.apply((prev) => stageChip(prev, 5));
+    app.click('call', { level: 'show', answers: {}, visibleReport: reportB });
+    app.commit();
+    expect(app.workers).toHaveLength(1);
+    expect(app.feedback.previous?.report).toBe(reportB);
+
+    // Older Tự tính Worker A completes -> persists A's row, but keeps B displayed.
+    app.release(0, reportA);
+    expect(app.rows).toHaveLength(1);
+    expect(app.rows[0]!.fields.outs?.given).toBe(9);
+    expect(app.feedback.shown).toBeNull();
+    expect(app.feedback.previous?.report).toBe(reportB);
   });
 });
 

@@ -1,4 +1,18 @@
-type DecisionIdentity = { session: number; hand: number; decisionIndex: number };
+export type DecisionIdentity = {
+  readonly sessionSeed?: string;
+  readonly session: number;
+  readonly hand: number;
+  readonly decisionIndex: number;
+};
+
+function isAtLeastAsRecent(identity: DecisionIdentity, latest: DecisionIdentity | null): boolean {
+  if (latest === null) return true;
+  if ((identity.sessionSeed ?? '') !== (latest.sessionSeed ?? '') || identity.session !== latest.session) {
+    return true;
+  }
+  if (identity.hand !== latest.hand) return identity.hand > latest.hand;
+  return identity.decisionIndex >= latest.decisionIndex;
+}
 
 export function createGradeRegistry() {
   const pending = new Set<() => void>();
@@ -10,9 +24,15 @@ export function createGradeRegistry() {
     pending.clear();
     latest = null;
   };
+  const claimLatest = (identity: DecisionIdentity): boolean => {
+    const isLatest = isAtLeastAsRecent(identity, latest);
+    if (isLatest) latest = identity;
+    return isLatest;
+  };
   return {
     dispose,
     replaceSession: dispose,
+    claimLatest,
     track<T>(identity: DecisionIdentity, stop: () => void, accept: (value: T, isLatest: boolean) => void) {
       const started = generation;
       let finished = false;
@@ -22,10 +42,7 @@ export function createGradeRegistry() {
         finished = true;
         pending.delete(stop);
         stop();
-        const isLatest = latest === null || identity.session !== latest.session || identity.hand > latest.hand ||
-          (identity.hand === latest.hand && identity.decisionIndex > latest.decisionIndex);
-        if (isLatest) latest = identity;
-        accept(value, isLatest);
+        accept(value, claimLatest(identity));
       };
     },
   };

@@ -28,6 +28,7 @@ describe('grading job identity', () => {
     first('first');
     expect(accepted).toEqual(['second']);
   });
+
   it('cleans up even if grading throws after an action', () => {
     const initial = createSandboxSession({ seed: 'grading-exception', settings: { playerCount: 4 }, fixtures: { openerId: HERO_PLAYER_ID } });
     const afterAction = performHeroAction(initial, 'check');
@@ -41,4 +42,17 @@ describe('grading job identity', () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
+  it('shares the recency rule between synchronous claimLatest and tracked async callbacks', () => {
+    const registry = createGradeRegistry();
+    const accepted: string[] = [];
+    const first = registry.track(
+      { sessionSeed: 'seed-a', session: 1, hand: 1, decisionIndex: 0 },
+      () => {},
+      (value: string, latest: boolean) => { if (latest) accepted.push(value); },
+    );
+    expect(registry.claimLatest({ sessionSeed: 'seed-a', session: 1, hand: 1, decisionIndex: 1 })).toBe(true);
+    accepted.push('sync-second');
+    first('late-first');
+    expect(accepted).toEqual(['sync-second']);
+  });
 });

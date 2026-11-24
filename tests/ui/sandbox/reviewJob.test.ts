@@ -11,9 +11,10 @@ import {
 } from '../../../src/ui/sandbox';
 import { startReviewJob } from '../../../src/ui/sandbox/reviewJob';
 
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const settings = { playerCount: 5, enabledRivalIds: ['da', 'ca', 'cao', 'soi', 'nong'], enablePreflopBetting: false } as const;
+const fallbackSettings = { playerCount: 4, enabledRivalIds: ['da', 'ca', 'cao'], enablePreflopBetting: false } as const;
 
 function playHand(seed: string, deferReview: boolean): SandboxSessionState {
   let s: SandboxSessionState = { ...createSandboxSession({ seed, settings: { ...settings } }), deferReview };
@@ -26,8 +27,77 @@ function playHand(seed: string, deferReview: boolean): SandboxSessionState {
   return s;
 }
 
+/** Single-decision 4-seat hand for fast, deterministic Worker fallback tests. */
+function playFallbackHand(seed: string, deferReview: boolean): SandboxSessionState {
+  let s: SandboxSessionState = { ...createSandboxSession({ seed, settings: { ...fallbackSettings } }), deferReview };
+  let safety = 0;
+  while (s.phase === 'in-hand' && s.hand?.phase === 'betting' && safety++ < 200) {
+    if (s.hand.activePlayerId === HERO_PLAYER_ID) {
+      s = performHeroAction(s, 'fold');
+    } else s = stepOneBotTurn(s);
+  }
+  return s;
+}
+
+let cachedFallbackFixture: { sync: SandboxSessionState; deferred: SandboxSessionState } | null = null;
+function fallbackFixture() {
+  if (!cachedFallbackFixture) {
+    cachedFallbackFixture = {
+      sync: playFallbackHand('b2-fallback', false),
+      deferred: playFallbackHand('b2-fallback', true),
+    };
+  }
+  return cachedFallbackFixture;
+}
+
 const seatRivalIds = (s: SandboxSessionState) => Object.fromEntries(Object.values(s.seatProfiles)
   .filter((p) => p.rivalId !== null).map((p) => [p.playerId, p.rivalId!]));
+
+function installManualTimers() {
+  let nextId = 1;
+  let scheduled = 0;
+  const tasks = new Map<number, () => void>();
+  vi.stubGlobal('setTimeout', (fn: () => void) => {
+    const id = nextId++;
+    scheduled += 1;
+    tasks.set(id, fn);
+    return id;
+  });
+  vi.stubGlobal('clearTimeout', (id: number) => {
+    tasks.delete(id);
+  });
+  return {
+    get scheduled() { return scheduled; },
+    flush() {
+      while (tasks.size > 0) {
+        const entry = tasks.entries().next().value;
+        if (!entry) break;
+        tasks.delete(entry[0]);
+        entry[1]();
+      }
+    },
+  };
+}
+
+function runFallbackReview(
+  pending: NonNullable<SandboxSessionState['pendingReview']>,
+  timers: ReturnType<typeof installManualTimers>,
+) {
+  let review: NonNullable<SandboxSessionState['lastHandReview']> | null = null;
+  let errored = false;
+  startReviewJob(
+    pending,
+    (done) => { review = done; },
+    () => { errored = true; },
+  );
+  // Confirms the fallback yields before completing rather than finishing synchronously.
+  expect(review).toBeNull();
+  expect(errored).toBe(false);
+  timers.flush();
+  expect(errored).toBe(false);
+  expect(review).not.toBeNull();
+  return review!;
+}
 
 describe('hand review deferral and fallback', () => {
   it('B1 keeps deferReview after a settings new-session', () => {
@@ -37,61 +107,60 @@ describe('hand review deferral and fallback', () => {
     expect(applySettingsUpdate({ ...s, deferReview: false }, s.appliedSettings, 'new-session').deferReview).toBe(false);
   });
 
-  it('B2 builds the same review with Worker undefined, after a yield', async () => {
+  it('B2 builds the same review with Worker undefined, after a yield', () => {
+    const timers = installManualTimers();
     vi.stubGlobal('Worker', undefined);
-    const sync = playHand('b2-seed', false);
-    const deferred = playHand('b2-seed', true);
-    expect(sync.lastHandReview).not.toBeNull();
+    const { sync, deferred } = fallbackFixture();
+    expect(sync.lastHandReview?.decisions).toHaveLength(1);
     expect(deferred.lastHandReview).toBeNull();
     expect(deferred.pendingReview).not.toBeNull();
-    const review = await new Promise((resolve, reject) => {
-      startReviewJob(deferred.pendingReview!, resolve, () => reject(new Error('review failed')));
-    });
+    const review = runFallbackReview(deferred.pendingReview!, timers);
     expect(review).toEqual(sync.lastHandReview);
   });
 
-  it('B2 cancel prevents the fallback result, and a failing build reports an error', async () => {
+  it('B2 cancel prevents the fallback result, and a failing build reports an error', () => {
+    const timers = installManualTimers();
     vi.stubGlobal('Worker', undefined);
-    const deferred = playHand('b2-cancel', true);
+    const { deferred } = fallbackFixture();
     const done = vi.fn();
-    startReviewJob(deferred.pendingReview!, done, () => {})();
-    await new Promise((r) => setTimeout(r, 5));
+    const onError = vi.fn();
+    startReviewJob(deferred.pendingReview!, done, onError)();
+    timers.flush();
     expect(done).not.toHaveBeenCalled();
-    await new Promise<void>((resolve) => {
-      startReviewJob({ ...deferred.pendingReview!, hand: null as never }, done, resolve);
-    });
+    expect(onError).not.toHaveBeenCalled();
+    startReviewJob({ ...deferred.pendingReview!, hand: null as never }, done, onError);
+    timers.flush();
     expect(done).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it('B2 falls back when the Worker constructor throws', async () => {
+  it('B2 falls back when the Worker constructor throws', () => {
+    const timers = installManualTimers();
     vi.stubGlobal('Worker', class { constructor() { throw new Error('blocked'); } });
-    const sync = playHand('b2-throw', false);
-    const deferred = playHand('b2-throw', true);
-    const review = await new Promise((resolve, reject) => {
-      startReviewJob(deferred.pendingReview!, resolve, () => reject(new Error('review failed')));
-    });
+    const { sync, deferred } = fallbackFixture();
+    expect(sync.lastHandReview?.decisions).toHaveLength(1);
+    const review = runFallbackReview(deferred.pendingReview!, timers);
     expect(review).toEqual(sync.lastHandReview);
   });
 
-  it('terminates the Worker when postMessage throws and completes inline', async () => {
+  it('terminates the Worker when postMessage throws and completes inline', () => {
+    const timers = installManualTimers();
     const terminate = vi.fn();
     vi.stubGlobal('Worker', class { terminate = terminate; postMessage() { throw new Error('cannot post'); } });
-    const deferred = playHand('post-throw', true);
-    const review = await new Promise((resolve, reject) => {
-      startReviewJob(deferred.pendingReview!, resolve, () => reject(new Error('review failed')));
-    });
+    const { sync, deferred } = fallbackFixture();
+    expect(sync.lastHandReview?.decisions).toHaveLength(1);
+    const review = runFallbackReview(deferred.pendingReview!, timers);
     expect(terminate).toHaveBeenCalledTimes(1);
-    expect(review).toEqual(playHand('post-throw', false).lastHandReview);
+    expect(review).toEqual(sync.lastHandReview);
   });
 
-  it('review equals panel numbers on side-pot decisions (no-Worker path)', async () => {
+  it('review equals panel numbers on side-pot decisions (no-Worker path)', () => {
+    const timers = installManualTimers();
     vi.stubGlobal('Worker', undefined);
     let multiPot = 0;
     for (const seed of ['sp-1', 'sp-2', 'sp-3', 'sp-4']) {
       const s = playHand(seed, true);
-      const review = await new Promise<NonNullable<SandboxSessionState['lastHandReview']>>((resolve, reject) => {
-        startReviewJob(s.pendingReview!, resolve, () => reject(new Error('review failed')));
-      });
+      const review = runFallbackReview(s.pendingReview!, timers);
       for (const dec of review.decisions) {
         const type = dec.record.chosenAction.type;
         if (dec.record.fromOutOfTurn || !['fold', 'call', 'check'].includes(type)) continue;
@@ -106,20 +175,16 @@ describe('hand review deferral and fallback', () => {
       }
     }
     expect(multiPot).toBeGreaterThan(0);
-  }, 60_000);
+  }, 30_000);
 
-  it('G6 fallback spreads the review over many timer ticks and matches the sync result', async () => {
+  it('G6 fallback spreads the review over many timer ticks and matches the sync result', () => {
+    const timers = installManualTimers();
     vi.stubGlobal('Worker', undefined);
     const sync = playHand('g6-chunks', false);
     const deferred = playHand('g6-chunks', true);
-    const timers = vi.spyOn(globalThis, 'setTimeout');
-    const review = await new Promise((resolve, reject) => {
-      startReviewJob(deferred.pendingReview!, resolve, () => reject(new Error('review failed')));
-    });
-    const ticks = timers.mock.calls.length;
-    timers.mockRestore();
+    const review = runFallbackReview(deferred.pendingReview!, timers);
     expect(sync.lastHandReview!.decisions.length).toBeGreaterThan(0);
-    expect(ticks).toBeGreaterThan(sync.lastHandReview!.decisions.length * 3);
+    expect(timers.scheduled).toBeGreaterThan(sync.lastHandReview!.decisions.length * 3);
     expect(review).toEqual(sync.lastHandReview);
-  }, 60_000);
+  });
 });
