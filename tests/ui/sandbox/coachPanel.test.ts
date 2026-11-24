@@ -1,8 +1,9 @@
-﻿import { createElement } from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SandboxApp } from '../../../src/ui/sandbox/SandboxApp';
 import { CoachPanel } from '../../../src/ui/sandbox/coach/CoachPanel';
+import { parseCoachAnswer } from '../../../src/ui/sandbox/coach/parseAnswer';
 import { DEFAULT_SANDBOX_SETTINGS, sanitizeSettings } from '../../../src/ui/sandbox/settings';
 import type { CoachReport } from '../../../src/engine';
 
@@ -24,6 +25,14 @@ describe('Sandbox Bảng số', () => {
     expect(html).not.toContain('Đáp án');
     expect(html).not.toContain('Equity chung');
     expect(renderToStaticMarkup(createElement(CoachPanel, { ...base, street: 'turn' }))).not.toContain('% tới river');
+  });
+  it('requires whole-number outs and explains the constraint', () => {
+    const html = renderToStaticMarkup(createElement(CoachPanel, base));
+    expect(html).toContain('Outs phải là số nguyên');
+    expect(html).toMatch(/input[^>]*step="1"/);
+    expect(parseCoachAnswer('outs', '9.5')).toBeUndefined();
+    expect(parseCoachAnswer('outs', '9')).toBe(9);
+    expect(parseCoachAnswer('nextCardPercent', '9.5')).toBe(9.5);
   });
   it('K2 hides answer numbers across the Sandbox before Hero acts', () => {
     for (const coachLevel of ['self', 'off'] as const) {
@@ -64,4 +73,3 @@ describe('Sandbox Bảng số', () => {
     expect(html).not.toContain('Bảng số');
   });
 });
-

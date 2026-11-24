@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CoachPanel } from '../../../src/ui/sandbox/coach/CoachPanel';
 import {
   assertHandInvariants,
@@ -45,6 +45,8 @@ const DEFAULT_STACK: ChipCounts = Object.freeze({ 5: 10, 10: 10, 50: 0, 100: 0 }
 const ROYAL_BOARD = 'As Ks Qs Js Ts';
 const COACH_SEED = 'coach-tests';
 
+afterEach(() => { vi.restoreAllMocks(); });
+
 describe('public coach input', () => {
   it('reconstructs the worker RNG from a public-only payload', () => {
     const input = flushFixture();
@@ -62,6 +64,7 @@ describe('public coach input', () => {
     assertHandInvariants(state);
     const job = createPayloadReportJob(structuredClone(payload));
     while (!job.step(7).done) assertHandInvariants(state);
+    assertHandInvariants(state);
     expect(job.result()).toEqual(buildCoachReport(input));
   });
   it('matches the state path without including hidden cards, deck or outcome', () => {
@@ -358,7 +361,7 @@ describe('Coach report', () => {
       answers: {}, onAnswers: () => {}, report, feedback: null,
     }));
     expect(html).toContain(`Equity dùng cho EV và kết luận: ${fmt(effectiveEquity)}%`);
-    expect(html).toContain(`(chỉ pot chính): ${fmt(overall.equity)}%`);
+    expect(html).toContain(`Equity pot chính trước ${overall.opponentIds.length} đối thủ: ${fmt(overall.equity)}%`);
     expect(html).not.toContain('Equity chung:');
     expect(html.indexOf('Người chưa hành động')).toBeGreaterThan(-1);
     expect(html.indexOf('Người chưa hành động')).toBeLessThan(html.indexOf('EV fold'));

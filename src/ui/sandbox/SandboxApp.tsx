@@ -186,6 +186,15 @@ export function SandboxApp({
 
   const sessionRef = useRef<SandboxSessionState>(session);
   sessionRef.current = session;
+  const gradeWorkersRef = useRef(new Set<Worker>());
+  useEffect(() => {
+    const workers = gradeWorkersRef.current;
+    return () => {
+      for (const worker of workers) { worker.onmessage = null; worker.onerror = null; worker.terminate(); }
+      workers.clear();
+    };
+  }, [session.sessionSeed]);
+  useEffect(() => { setCoachFeedback(null); setPreviousCoachFeedback(null); }, [session.sessionSeed]);
 
   const effectiveReducedMotionRef = useRef<boolean>(effectiveReducedMotion);
   effectiveReducedMotionRef.current = effectiveReducedMotion;
@@ -550,43 +559,52 @@ export function SandboxApp({
       unlockAudio();
       const current = sessionRef.current;
       const next = performHeroAction(current, type);
+      const turnKey = getHeroTurnIdentity(current, dealGenerationRef.current);
+      const applyAction = () => setSession((prev) =>
+        getHeroTurnIdentity(prev, dealGenerationRef.current) === turnKey
+          ? performHeroAction(prev, type) : prev);
       if (mode === 'sandbox' && current.appliedSettings.coachLevel !== 'off' &&
           next.heroDecisionsCurrentHand.length > current.heroDecisionsCurrentHand.length) {
         try {
           if (current.appliedSettings.coachLevel === 'self') {
             const worker = startCoachWorker();
+            gradeWorkersRef.current.add(worker);
             worker.onmessage = (event) => {
               if (event.data.type === 'result') {
-                const report = event.data.report;
-                const grade = gradeSelfCalc({ report, answers: coachAnswers, action: type });
-                appendSandboxGrade(buildCoachGradeSummary({ report, grade }));
-                if (sessionRef.current.handNumber === current.handNumber &&
-                    sessionRef.current.hand?.activePlayerId !== HERO_PLAYER_ID &&
-                    sessionRef.current.heroDecisionsCurrentHand.length === next.heroDecisionsCurrentHand.length) {
-                  setCoachFeedback({ report, grade });
-                } else if (sessionRef.current.handNumber === current.handNumber &&
-                    sessionRef.current.hand?.activePlayerId === HERO_PLAYER_ID &&
-                    sessionRef.current.heroDecisionsCurrentHand.length === next.heroDecisionsCurrentHand.length) {
-                  // Late result during Hero's next turn: previous decision's report only.
-                  setPreviousCoachFeedback({ report, grade });
+                try {
+                  if (sessionRef.current.sessionSeed !== current.sessionSeed || sessionRef.current.handNumber !== current.handNumber) return;
+                  const report = event.data.report;
+                  const grade = gradeSelfCalc({ report, answers: coachAnswers, action: type });
+                  appendSandboxGrade(buildCoachGradeSummary({ report, grade }));
+                  if (sessionRef.current.handNumber === current.handNumber &&
+                      sessionRef.current.hand?.activePlayerId !== HERO_PLAYER_ID &&
+                      sessionRef.current.heroDecisionsCurrentHand.length === next.heroDecisionsCurrentHand.length) {
+                    setCoachFeedback({ report, grade });
+                  } else if (sessionRef.current.heroDecisionsCurrentHand.length >= next.heroDecisionsCurrentHand.length) {
+                    setPreviousCoachFeedback({ report, grade });
+                  }
+                } catch {
+                  setCoachFeedback(null);
+                } finally {
+                  gradeWorkersRef.current.delete(worker);
+                  worker.terminate();
                 }
-                worker.terminate();
-              } else if (event.data.type === 'error') worker.terminate();
+              } else if (event.data.type === 'error') { gradeWorkersRef.current.delete(worker); worker.terminate(); }
             };
-            worker.onerror = () => worker.terminate();
+            worker.onerror = () => { gradeWorkersRef.current.delete(worker); worker.terminate(); };
             worker.postMessage(buildPayload(current));
-            setSession(next);
+            applyAction();
             return;
           }
           const report = visibleCoachReport;
-          if (!report) { setCoachFeedback(null); setSession(next); return; }
+          if (!report) { setCoachFeedback(null); applyAction(); return; }
           const grade = gradeSelfCalc({ report, answers: coachAnswers, action: type });
           setCoachFeedback({ report, grade });
         } catch {
           setCoachFeedback(null);
         }
       }
-      setSession(next);
+      applyAction();
     },
     [unlockAudio, mode, buildPayload, coachAnswers, visibleCoachReport],
   );

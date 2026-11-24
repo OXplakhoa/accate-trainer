@@ -1,6 +1,7 @@
-﻿import type { CoachAnswers, CoachField, CoachGrade, CoachReport } from '../../../engine';
+import type { CoachAnswers, CoachField, CoachGrade, CoachReport } from '../../../engine';
 import type { CoachLevel } from '../types';
 import { getRivalProfile } from '../../../engine';
+import { parseCoachAnswer } from './parseAnswer';
 
 const labels: Record<CoachField, string> = { outs: 'Outs', nextCardPercent: '% trúng 1 lá', toRiverPercent: '% tới river', potOddsPercent: 'Pot odds (%)' };
 const fields: CoachField[] = ['outs', 'nextCardPercent', 'toRiverPercent', 'potOddsPercent'];
@@ -27,17 +28,18 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
       <option value="off">Tắt</option><option value="self">Tự tính</option><option value="show">Hiện số</option>
     </select></label>
     <p>Pot: {pot} · Call: {call}</p>
-    {level === 'self' && active && previousFeedback && <details aria-label="Lượt trước"><summary>Lượt trước: {verdict(previousFeedback.report)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[previousFeedback.grade.action.status]}</summary>
+    {level === 'self' && previousFeedback && <details aria-label="Lượt trước"><summary>Lượt trước: {verdict(previousFeedback.report)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[previousFeedback.grade.action.status]}</summary>
       {fields.filter((f) => f !== 'toRiverPercent' || previousFeedback.report.street === 'flop').map((f) => {
         const g = previousFeedback.grade.fields[f];
         return <p key={f}>{labels[f]}: {g.status === 'skipped' ? 'Bỏ qua' : g.status === 'not-applicable' ? 'Không áp dụng' : g.status === 'wrong' ? '✗' : g.status === 'close' ? '✓ (sát)' : '✓'}{g.given !== null && ` · Bạn: ${numberVi(g.given)}`}{g.expected !== null && ` · Đáp án: ${numberVi(g.expected)}`}</p>;
       })}</details>}
     {level === 'self' && active && <div className="sb-coach__inputs">{fields.filter((f) => f !== 'toRiverPercent' || street === 'flop').map((f) => <label key={f}>{labels[f]}
-      <input type="number" inputMode="decimal" value={answers[f] ?? ''} onChange={(e) => {
-        const next = { ...answers }; const value = e.target.value;
-        if (value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > (f === 'outs' ? 52 : 100)) delete next[f]; else next[f] = Number(value);
+      <input type="number" inputMode={f === 'outs' ? 'numeric' : 'decimal'} step={f === 'outs' ? 1 : 'any'} value={answers[f] ?? ''} onChange={(e) => {
+        const next = { ...answers }; const value = parseCoachAnswer(f, e.target.value);
+        if (value === undefined) delete next[f]; else next[f] = value;
         onAnswers(next);
       }} />
+      {f === 'outs' && <small>Outs phải là số nguyên từ 0 đến 52.</small>}
     </label>)}</div>}
     {level === 'self' && feedback && result && <div aria-label="Kết quả tự tính"><strong>Kết quả sau hành động</strong>
       {fields.filter((f) => f !== 'toRiverPercent' || result.street === 'flop').map((f) => {
@@ -55,7 +57,7 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
       <p>Outs: {report.outs ? `${report.outs.count} sạch · ${report.outs.mixed.length} hỗn hợp · ${report.outs.chop.length} chia pot` : report.outsReasonVi}</p>
       {report.hitPercent && <p>Trúng lá kế: {numberVi(report.hitPercent.nextCardPercent)}% · tới river: {report.hitPercent.toRiverPercent === null ? '—' : `${numberVi(report.hitPercent.toRiverPercent)}%`} · Rule of 2: {report.hitPercent.ruleOf2Percent === null ? '—' : `${numberVi(report.hitPercent.ruleOf2Percent)}%`} · Rule of 4: {report.hitPercent.ruleOf4Percent === null ? '—' : `${numberVi(report.hitPercent.ruleOf4Percent)}%`}{report.hitPercent.ruleOf4AdjustedPercent !== null && ` · Rule of 4 điều chỉnh: ${numberVi(report.hitPercent.ruleOf4AdjustedPercent)}%`}</p>}
       <p>Equity dùng cho EV và kết luận: {numberVi(report.equity.effectiveEquity * 100)}% · {report.equity.overall.samples} mẫu</p>
-      {report.equity.pots.length > 1 && <p>Thắng cả {report.equity.overall.opponentIds.length} đối thủ cùng lúc (chỉ pot chính): {numberVi(report.equity.overall.equity * 100)}%. Equity dùng cho EV là trung bình có trọng số theo từng pot ({report.equity.pots.filter((p) => p.estimate !== null).map((p) => `${p.labelVi} ${numberVi(p.estimate!.equity * 100)}%`).join(' · ')}).</p>}
+      {report.equity.pots.length > 1 && <details><summary>Equity pot chính trước {report.equity.overall.opponentIds.length} đối thủ: {numberVi(report.equity.overall.equity * 100)}%</summary><p>Equity dùng cho EV là trung bình có trọng số theo từng pot ({report.equity.pots.filter((p) => p.estimate !== null).map((p) => `${p.labelVi} ${numberVi(p.estimate!.equity * 100)}%`).join(' · ')}).</p></details>}
       {report.equity.pots.length > 1 && report.assumptionsVi.filter((l) => l.startsWith('Người chưa hành động')).map((l) => <p key={l}>{displayLine(l)}</p>)}
       <p>EV fold: {numberVi(report.ev.fold.ev)} · call: {report.ev.call ? `${numberVi(report.ev.call.ev)} (ước tính)` : 'không áp dụng'} · check: {report.ev.check ? `${numberVi(report.ev.check.ev)} (ước tính)` : 'không áp dụng'}</p>
       <p>{verdict(report)}</p>
@@ -69,4 +71,3 @@ export function CoachPanel({ level, onLevel, pot, call, street, active, answers,
     </div>}
   </section>;
 }
-
