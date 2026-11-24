@@ -932,7 +932,8 @@ export function SandboxApp({
               setCoachFeedback(null); setCoachAnswers({});
             }} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
             active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}
-            report={visibleCoachReport} feedback={coachFeedback} progress={coachProgress} />}
+            report={visibleCoachReport} feedback={coachFeedback} progress={coachProgress}
+            playerNames={Object.fromEntries(Object.values(session.seatProfiles).map((profile) => [profile.playerId, profile.displayName]))} />}
 
           {session.phase === 'in-hand' && activeHand !== null ? (
             <HeroControls

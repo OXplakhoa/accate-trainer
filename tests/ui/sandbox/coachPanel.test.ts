@@ -27,11 +27,12 @@ describe('Sandbox Bảng số', () => {
   });
   it('K6 displays engine assumptions, split, warnings and estimated EV', () => {
     const report = { potOdds: null, potOddsReasonVi: 'Không cần call', outs: null, outsReasonVi: 'Không có outs', hitPercent: null,
-      equity: { overall: { equity: 0.5 }, perRival: [], pots: [] }, ev: { fold: { ev: 0 }, call: null, check: null }, clearSpot: null,
+      equity: { overall: { equity: 0.5, samples: 100, notesVi: [] }, perRival: [], pots: [] }, ev: { fold: { ev: 0 }, call: null, check: null }, clearSpot: null,
       assumptionsVi: ['Range theo kiểu rival', 'Số đối thủ: 3. Cap: 50.', '100 mẫu, seed test', 'Cảnh báo mẫu một phần'] } as unknown as CoachReport;
     const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', report }));
     for (const line of report.assumptionsVi) expect(html).toContain(line);
-    expect(html).toContain('EV call/check là ước tính');
+    expect(html).toContain('<summary>Giả định</summary>');
+    expect(html).not.toContain('<details open');
   });
   it('K9 omits the panel in Tournament', () => {
     const html = renderToStaticMarkup(createElement(SandboxApp, { initialSeed: 'k9-seed', storage: null, mode: 'tournament' }));
