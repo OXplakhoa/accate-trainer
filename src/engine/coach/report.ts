@@ -12,7 +12,7 @@ import { analyzeDrillRangeOuts } from '../drill/solver';
 import type { HandCategory } from '../handEval';
 import { prepareCoachDecision, type CoachDecision } from './decision';
 import { createPreparedCoachEquityJob } from './equity';
-import type { CoachEquity, CoachInput, CoachReport, CoachReportJob } from './types';
+import type { CoachEquity, CoachInput, CoachPublicInput, CoachReport, CoachReportJob } from './types';
 
 const HAND_CATEGORY_LABELS_VI: Readonly<Record<HandCategory, string>> = {
   'high-card': 'mậu thầu',
@@ -172,7 +172,7 @@ function assembleReport(decision: CoachDecision, equity: CoachEquity): CoachRepo
 }
 
 /** Shares the prepared public decision between equity and the full report. */
-export function createCoachReportJob(input: CoachInput): CoachReportJob {
+export function createCoachReportJob(input: CoachInput | CoachPublicInput): CoachReportJob {
   const decision = prepareCoachDecision(input);
   const job = createPreparedCoachEquityJob(decision, input);
   let report: CoachReport | undefined;

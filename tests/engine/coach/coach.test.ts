@@ -21,7 +21,7 @@ import {
 } from '../../../src/engine/calculator';
 import { formatCard, parseCard } from '../../../src/engine/cards';
 import { addChips, CHIP_SET, emptyChips, subtractChips, type ChipCounts } from '../../../src/engine/chips';
-import { buildDrillSpotSolution } from '../../../src/engine/drill/solver';
+import { buildDrillSpotSolution, extractPublicTimelineForState } from '../../../src/engine/drill/solver';
 import type { HandState, Street } from '../../../src/engine/handTypes';
 import { getRivalSeatMetadata, type RivalId } from '../../../src/engine/rivals';
 import { createRng } from '../../../src/engine/rng';
@@ -33,11 +33,43 @@ import {
   gradeSelfCalc,
 } from '../../../src/engine/coach';
 import type { CoachInput, CoachReport } from '../../../src/engine/coach/types';
+import { createCoachWorkerPayload, createPayloadReportJob } from '../../../src/ui/sandbox/coach/payload';
 
 const HERO_ID = 'hero';
 const DEFAULT_STACK: ChipCounts = Object.freeze({ 5: 10, 10: 10, 50: 0, 100: 0 });
 const ROYAL_BOARD = 'As Ks Qs Js Ts';
 const COACH_SEED = 'coach-tests';
+
+describe('public coach input', () => {
+  it('reconstructs the worker RNG from a public-only payload', () => {
+    const input = flushFixture();
+    const { state } = input;
+    const payload = createCoachWorkerPayload(state, {
+      heroId: input.heroId, seatRivalIds: input.seatRivalIds, rivalSeats: input.rivalSeats,
+      equitySamples: input.equitySamples, perRivalSamples: input.perRivalSamples,
+      sessionSeed: COACH_SEED, handNumber: 1, decisionIndex: 0,
+    });
+    expect(JSON.stringify(payload)).not.toMatch(/holeCards|deck|outcome/);
+    const job = createPayloadReportJob(structuredClone(payload));
+    while (!job.step(7).done) assertHandInvariants(state);
+    expect(job.result()).toEqual(buildCoachReport(input));
+  });
+  it('matches the state path without including hidden cards, deck or outcome', () => {
+    const input = flushFixture();
+    const { state, ...rest } = input;
+    const publicInput = {
+      ...rest,
+      snapshot: extractDecisionSnapshot(state, input.heroId, { includePublicSeats: true }),
+      publicTimeline: extractPublicTimelineForState(state),
+    };
+    const serialized = JSON.stringify(publicInput);
+    expect(serialized).not.toMatch(/holeCards|deck|outcome/);
+    const job = createCoachReportJob(publicInput);
+    while (!job.step(7).done) assertHandInvariants(state);
+    assertHandInvariants(state);
+    expect(job.result()).toEqual(buildCoachReport(input));
+  });
+});
 
 function startFixture(options: {
   readonly hero?: string;
@@ -342,6 +374,12 @@ describe('Coach report', () => {
     expect(report.clearSpot?.signedMarginPp).toBeCloseTo(100 * (expectedReturn - 25) / 90, 10);
     expect(gradeSelfCalc({ report, answers: {}, action: 'fold' }).action.status).toBe('good');
     expect(gradeSelfCalc({ report, answers: {}, action: 'call' }).action.status).toBe('mistake');
+    for (const chunk of [1, 7, 37, Infinity]) {
+      const job = createCoachReportJob(input);
+      while (!job.step(chunk).done) assertHandInvariants(state);
+      assertHandInvariants(state);
+      expect(job.result()).toEqual(report);
+    }
 
     const { solution } = buildDrillSpotSolution({ ...input, conceptId: 'ev-comparison' });
     expect(solution.clearSpot.recommendedAction).toBe('call');

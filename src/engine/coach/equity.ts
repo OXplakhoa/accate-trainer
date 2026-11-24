@@ -6,7 +6,7 @@ import {
 import type { Rng } from '../rng';
 import { prepareCoachDecision, type CoachDecision } from './decision';
 import { createPotEquitySimulation } from './potEquity';
-import type { CoachEquity, CoachEquityEstimate, CoachEquityJob, CoachInput } from './types';
+import type { CoachEquity, CoachEquityEstimate, CoachEquityJob, CoachInput, CoachPublicInput } from './types';
 
 export const DEFAULT_COACH_EQUITY_SAMPLES = 450;
 export const DEFAULT_COACH_PER_RIVAL_SAMPLES = 100;
@@ -207,6 +207,6 @@ export function createPreparedCoachEquityJob(
   return Object.freeze({ step, result });
 }
 
-export function createCoachEquityJob(input: CoachInput): CoachEquityJob {
+export function createCoachEquityJob(input: CoachInput | CoachPublicInput): CoachEquityJob {
   return createPreparedCoachEquityJob(prepareCoachDecision(input), input);
 }

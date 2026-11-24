@@ -5,10 +5,11 @@ import type {
   FoldEvResult,
   MultiPotCallEvResult,
   PotOddsResult,
+  DecisionSnapshotWithSeats,
 } from '../calculator';
 import type { Card } from '../cards';
 import type { BettingAction, HandState, Street } from '../handTypes';
-import type { RivalId, RivalSeatMetadata, NongTiltState } from '../rivals';
+import type { RivalId, RivalSeatMetadata, NongTiltState, PublicTimelineEvent } from '../rivals';
 import type { Rng } from '../rng';
 
 export interface CoachInput {
@@ -20,6 +21,12 @@ export interface CoachInput {
   readonly rng: Rng;
   readonly equitySamples?: number;
   readonly perRivalSamples?: number;
+}
+
+/** Serializable public information at the decision boundary. */
+export interface CoachPublicInput extends Omit<CoachInput, 'state'> {
+  readonly snapshot: DecisionSnapshotWithSeats;
+  readonly publicTimeline: readonly PublicTimelineEvent[];
 }
 
 export interface CoachEquityEstimate {
