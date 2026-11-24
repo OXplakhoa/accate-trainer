@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   assertHandInvariants,
   betAction,
@@ -8,27 +8,31 @@ import {
   mustDeclare,
   mustStartHand,
   raiseAction,
-} from '../../../tests/engine/handTestHelpers';
+} from '../handTestHelpers';
 import {
+  analyzeOutsAgainstRange,
+  canonicalizeComboCards,
+  classifyClearSpot,
   evaluateClearSpotDecision,
   evaluateOutsCount,
   evaluateOutsProbabilityError,
   evaluatePotOddsError,
-} from '../calculator';
-import { formatCard, parseCard } from '../cards';
-import { addChips, CHIP_SET, emptyChips, subtractChips, type ChipCounts } from '../chips';
-import { buildDrillSpotSolution } from '../drill/solver';
-import type { HandState, Street } from '../handTypes';
-import { getRivalSeatMetadata, type RivalId } from '../rivals';
-import { createRng } from '../rng';
+  extractDecisionSnapshot,
+} from '../../../src/engine/calculator';
+import { formatCard, parseCard } from '../../../src/engine/cards';
+import { addChips, CHIP_SET, emptyChips, subtractChips, type ChipCounts } from '../../../src/engine/chips';
+import { buildDrillSpotSolution } from '../../../src/engine/drill/solver';
+import type { HandState, Street } from '../../../src/engine/handTypes';
+import { getRivalSeatMetadata, type RivalId } from '../../../src/engine/rivals';
+import { createRng } from '../../../src/engine/rng';
 import {
   buildCoachGradeSummary,
   buildCoachReport,
   createCoachEquityJob,
   createCoachReportJob,
   gradeSelfCalc,
-} from './index';
-import type { CoachInput, CoachReport } from './types';
+} from '../../../src/engine/coach';
+import type { CoachInput, CoachReport } from '../../../src/engine/coach/types';
 
 const HERO_ID = 'hero';
 const DEFAULT_STACK: ChipCounts = Object.freeze({ 5: 10, 10: 10, 50: 0, 100: 0 });
@@ -261,6 +265,89 @@ describe('Coach report', () => {
     assertReportBounds(report);
   });
 
+  it('keeps live seats awaiting a river call eligible for the main pot', () => {
+    const river = checkToStreet(startFixture({ board: ROYAL_BOARD, openerId: 'r3' }), 'river');
+    const state = mustApply(river, 'r3', betAction(river, 'r3', 20)).state;
+    const input = coachInput(state);
+    const report = summarize(input);
+
+    // The four 5-chip antes tie four ways. Only hero and r3 match the 20 bet,
+    // so they split the 40 side pot. Return = 20/4 + 40/2 = 25. EV = 25 − 20.
+    expect(report).toMatchObject({ potBeforeCall: 40, callAmount: 20 });
+    expect(report.equity.pots).toMatchObject([
+      { heroEligible: true, potBeforeCall: 20, heroAddedAmount: 0, eligibleOpponentIds: ['r1', 'r2', 'r3'] },
+      { heroEligible: true, potBeforeCall: 20, heroAddedAmount: 20, eligibleOpponentIds: ['r3'] },
+    ]);
+    const [main, side] = report.equity.pots;
+    expect(report.equity.overall).toMatchObject({ equity: 1 / 4, opponentIds: ['r1', 'r2', 'r3'] });
+    expect(main?.estimate).toBe(report.equity.overall);
+    expect(side?.estimate).toMatchObject({
+      equity: 1 / 2, opponentIds: ['r3'], samples: 37, seedLabel: report.equity.overall.seedLabel,
+    });
+    expect(report.ev.call).toMatchObject({ totalEligiblePotAfterCall: 60, totalExpectedReturn: 25, ev: 5 });
+    expect(report.equity.effectiveEquity).toBe(25 / 60);
+    expect(report.potOdds?.requiredEquity).toBe(20 / 60);
+    expect(report.clearSpot?.recommendedAction).toBe('call');
+    expect(report.clearSpot?.signedMarginPp).toBeCloseTo(100 * 5 / 60, 10);
+    expect(gradeSelfCalc({ report, answers: {}, action: 'call' }).action.status).toBe('good');
+    expect(report.assumptionsVi).toContain(
+      'Người chưa hành động (r1, r2) được tính là vẫn còn trong ván nhưng chưa bỏ thêm chip.',
+    );
+
+    const job = createCoachReportJob(input);
+    while (!job.step(7).done) assertHandInvariants(state);
+    assertHandInvariants(state);
+    expect(job.result()).toEqual(report);
+  });
+
+  it('grades a fold when the main pot is multiway even though the heads-up slice favors a call', () => {
+    let state = startFixture({ hero: '3c Qd', board: '5c 2d Ts 2c Ac' });
+    state = mustApply(state, 'r1', betAction(state, 'r1', 5)).state;
+    for (const id of ['r2', 'r3', HERO_ID]) {
+      state = mustApply(state, id, callAction(state, id)).state;
+    }
+    state = checkToStreet(state, 'river');
+    state = mustApply(state, 'r1', { type: 'check' }).state;
+    state = mustApply(state, 'r2', { type: 'check' }).state;
+    state = mustApply(state, 'r3', betAction(state, 'r3', 25)).state;
+    const input: CoachInput = {
+      ...coachInput(state, 'dien'),
+      seatRivalIds: { r1: 'ca', r2: 'ca', r3: 'dien' },
+      rivalSeats: { r1: getRivalSeatMetadata('ca'), r2: getRivalSeatMetadata('ca'), r3: getRivalSeatMetadata('dien') },
+      equitySamples: 240,
+    };
+    const report = summarize(input);
+
+    // Main = 4 × (5 ante + 5 preflop) = 40, side = 2 × 25 = 50.
+    // In the same 240 deals, hero earns 9 main shares and 83.5 side shares.
+    // EV = 40 × 9/240 + 50 × 83.5/240 − 25 = −6.10417.
+    // Extending the heads-up share to all 90 chips gives +6.3125 instead.
+    expect(report.equity.pots).toMatchObject([
+      { potBeforeCall: 40, heroAddedAmount: 0, eligibleOpponentIds: ['r1', 'r2', 'r3'] },
+      { potBeforeCall: 25, heroAddedAmount: 25, eligibleOpponentIds: ['r3'] },
+    ]);
+    const [main, side] = report.equity.pots;
+    expect(main?.estimate).toBe(report.equity.overall);
+    expect(report.equity.overall.equity).toBe(9 / 240);
+    expect(side?.estimate).toMatchObject({
+      equity: 83.5 / 240, samples: 240, seedLabel: report.equity.overall.seedLabel,
+    });
+    const price = report.potOdds!.requiredEquity;
+    const expectedReturn = 40 * (9 / 240) + 50 * (83.5 / 240);
+    expect(price).toBe(25 / 90);
+    expect(classifyClearSpot(side!.estimate!.equity, price).recommendedAction).toBe('call');
+    expect(report.ev.call?.ev).toBeCloseTo(expectedReturn - 25, 10);
+    expect(report.equity.effectiveEquity).toBeCloseTo(expectedReturn / 90, 10);
+    expect(report.clearSpot?.recommendedAction).toBe('fold');
+    expect(report.clearSpot?.signedMarginPp).toBeCloseTo(100 * (expectedReturn - 25) / 90, 10);
+    expect(gradeSelfCalc({ report, answers: {}, action: 'fold' }).action.status).toBe('good');
+    expect(gradeSelfCalc({ report, answers: {}, action: 'call' }).action.status).toBe('mistake');
+
+    const { solution } = buildDrillSpotSolution({ ...input, conceptId: 'ev-comparison' });
+    expect(solution.clearSpot.recommendedAction).toBe('call');
+    assertHandInvariants(state);
+  });
+
   it('prices a short all-in call using the winnable portion of the pot', () => {
     const flop = headsUpPreflop(startFixture({
       board: ROYAL_BOARD,
@@ -383,6 +470,63 @@ describe('Coach report', () => {
     }
     expect(job.result()).toEqual(report.equity);
     assertReportBounds(report);
+  });
+});
+
+describe('Calculator outs cache regression', () => {
+  it('returns identical results with cold and warm ranks, including reversed combo cards', () => {
+    const { state } = flushFixture();
+    const { heroCards, board } = extractDecisionSnapshot(state, HERO_ID);
+    const [a, b, c] = ['As', 'Ad', 'Ac'].map(parseCard);
+    const combos = [
+      { cards: [a!, b!] as const, weight: 1 },
+      { cards: [a!, c!] as const, weight: 2 },
+      { cards: [b!, c!] as const, weight: 3 },
+    ];
+    const input = { heroCards, board, opponentRange: { opponentId: 'r1', label: 'r1', combos } };
+    const get = Map.prototype.get;
+    let useCache = false;
+    let hits = 0;
+    const cacheReads = vi.spyOn(Map.prototype, 'get').mockImplementation(function (this: Map<unknown, unknown>, key) {
+      const value: unknown = get.call(this, key);
+      // The cache is local to a single analysis. Force its numeric rank reads
+      // to miss for the cold pass, while retaining every other map's behavior.
+      if (typeof key !== 'number' || typeof value !== 'object' || value === null || !('category' in value)) {
+        return value;
+      }
+      hits++;
+      return useCache ? value : undefined;
+    });
+    let cold;
+    let warm;
+    let reversedWarm;
+    let coldHits;
+    let warmHits;
+    const reversed = combos.map(({ cards: [first, second], weight }) => ({
+      cards: [second, first] as const, weight,
+    }));
+    try {
+      cold = analyzeOutsAgainstRange(input);
+      coldHits = hits;
+      useCache = true;
+      warm = analyzeOutsAgainstRange(input);
+      warmHits = hits - coldHits;
+      reversedWarm = analyzeOutsAgainstRange({ ...input, opponentRange: { ...input.opponentRange, combos: reversed } });
+    } finally {
+      cacheReads.mockRestore();
+    }
+    // As/Ad/Ac can be assembled in three ways, so its second and third ranks
+    // are cache hits. Raw card order is canonicalized before the key is built.
+    expect(coldHits).toBe(2);
+    expect(warmHits).toBe(2);
+    expect(hits - coldHits - warmHits).toBe(2);
+    for (const { cards } of reversed) {
+      const { cardIds: [high, low] } = canonicalizeComboCards(cards);
+      expect(high).toBeGreaterThan(low);
+    }
+    expect(warm).toEqual(cold);
+    expect(reversedWarm).toEqual(cold);
+    assertHandInvariants(state);
   });
 });
 

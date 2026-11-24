@@ -523,6 +523,7 @@ export function analyzeOutsAgainstRange(
       const beforeCmp = comboBeforeCmps[i]!;
       // The current board is fixed. The same three extra cards can occur
       // with a different one marked as the next card, but rank identically.
+      // This key relies on the descending canonical cardIds order from ranges.ts.
       const [firstId, secondId] = combo.cardIds;
       const low = Math.min(cardId, secondId);
       const high = Math.max(cardId, firstId);

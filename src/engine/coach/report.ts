@@ -73,10 +73,14 @@ function describeDraw({ snapshot, primaryRival }: CoachDecision) {
   };
 }
 
-function evaluateActions(snapshot: CoachDecision['snapshot'], equity: CoachEquity) {
+function evaluateActions(
+  snapshot: CoachDecision['snapshot'],
+  equity: CoachEquity,
+  waitingSeatsNote: string | null,
+) {
   const assumptionsContext = assumptionsContextFromSnapshot(snapshot, Object.freeze([
     'EV dùng equity trước các range ước lượng từ kiểu chơi và hành động công khai.',
-    'Khi tính call, các ghế chưa theo mức cược hiện tại được giả định không góp thêm.',
+    ...(waitingSeatsNote === null ? [] : [waitingSeatsNote]),
   ]));
   const eligiblePot = equity.pots.reduce(
     (sum, pot) => sum + (pot.heroEligible ? pot.potBeforeCall : 0), 0,
@@ -136,16 +140,18 @@ function evaluateActions(snapshot: CoachDecision['snapshot'], equity: CoachEquit
 
 function assembleReport(decision: CoachDecision, equity: CoachEquity): CoachReport {
   const { snapshot, rivals } = decision;
+  const waitingSeatIds = snapshot.publicSeats.filter((seat) =>
+    seat.playerId !== snapshot.heroId && seat.status === 'active' &&
+    seat.streetContribution < snapshot.currentBet,
+  ).map((seat) => seat.playerId);
+  const waitingSeatsNote = waitingSeatIds.length === 0 ? null :
+    `Người chưa hành động (${waitingSeatIds.join(', ')}) được tính là vẫn còn trong ván nhưng chưa bỏ thêm chip.`;
   const assumptionsVi = [
     `Số đối thủ còn trong ván: ${snapshot.activeOpponentCount}. Cap street: ${snapshot.streetCap}.`,
+    ...(waitingSeatsNote === null ? [] : [waitingSeatsNote]),
     ...rivals.map((rival) => rival.rangeSummaryVi),
     `Equity chung: ${equity.overall.samples} mẫu, seed «${equity.overall.seedLabel}».`,
     ...equity.overall.notesVi,
-    ...equity.pots.flatMap((pot) =>
-      pot.estimate === null || pot.estimate === equity.overall
-        ? []
-        : pot.estimate.notesVi.map((note) => `${pot.labelVi}: ${note}`),
-    ),
     'Equity tính phần pot được chia khi hòa. EV dựa trên equity từ các range giả định.',
   ];
   return Object.freeze({
@@ -160,7 +166,7 @@ function assembleReport(decision: CoachDecision, equity: CoachEquity): CoachRepo
     isCallAllIn: snapshot.isCallAllIn,
     ...describeDraw(decision),
     equity,
-    ...evaluateActions(snapshot, equity),
+    ...evaluateActions(snapshot, equity, waitingSeatsNote),
     assumptionsVi: Object.freeze(assumptionsVi),
   });
 }

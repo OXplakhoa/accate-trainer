@@ -1,9 +1,6 @@
 import { extractDecisionSnapshot, type OpponentRangeInput } from '../calculator';
-import {
-  buildContestedPotSlicesForCall,
-  extractPublicTimelineForState,
-  findPrimaryRivalSeat,
-} from '../drill/solver';
+import { extractPublicTimelineForState, findPrimaryRivalSeat } from '../drill/solver';
+import { calculatePots } from '../pots';
 import { estimateRivalRange, inferPublicActionFromTimeline, type RivalRangeEstimate } from '../rivals';
 import type { CoachInput } from './types';
 
@@ -73,21 +70,42 @@ export function prepareCoachDecision(input: CoachInput) {
     });
   const primaryRival = rivals.find((rival) => rival.playerId === primaryPlayerId)!;
 
-  const pots = buildContestedPotSlicesForCall(
-    snapshot.publicSeats,
-    snapshot.currentBet,
-    snapshot.potBeforeCall,
-    heroId,
-    snapshot.callAmount,
-    primaryPlayerId,
-  ).map((pot, index) => ({
-    potId: index === 0 ? 'main' : `side-${index}`,
-    labelVi: index === 0 ? 'Pot chính' : `Pot phụ ${index}`,
-    potBeforeCall: pot.potBeforeCall,
-    heroAddedAmount: pot.heroAddedAmount,
-    heroEligible: pot.heroEligible,
-    eligibleOpponentIds: Object.freeze(pot.eligiblePlayerIds.filter((id) => id !== heroId)),
+  const heroBeforeCall = snapshot.publicSeats.find((seat) => seat.playerId === heroId)!.totalContribution;
+  const contributions = snapshot.publicSeats.map((seat) => ({
+    playerId: seat.playerId,
+    amount: seat.totalContribution + (seat.playerId === heroId ? snapshot.callAmount : 0),
+    folded: seat.status === 'folded',
   }));
+  const { pots: calledPots, uncalledRefund } = calculatePots(contributions);
+  const contributionById = new Map(contributions.map(({ playerId, amount }) => [playerId, amount]));
+  let heroAddedSoFar = 0;
+  const pots = calledPots.map(({ index, amount, eligiblePlayerIds }) => {
+    const heroEligible = eligiblePlayerIds.includes(heroId);
+    // The smallest matched total among a pot's eligible players is its upper level.
+    const heroAddedThroughPot = heroEligible
+      ? Math.max(0, Math.min(...eligiblePlayerIds.map((id) => contributionById.get(id)!)) - heroBeforeCall)
+      : heroAddedSoFar;
+    const heroAddedAmount = heroAddedThroughPot - heroAddedSoFar;
+    heroAddedSoFar = heroAddedThroughPot;
+    return {
+      potId: index === 0 ? 'main' : `side-${index}`,
+      labelVi: index === 0 ? 'Pot chính' : `Pot phụ ${index}`,
+      potBeforeCall: amount - heroAddedAmount,
+      heroAddedAmount,
+      heroEligible,
+      eligibleOpponentIds: Object.freeze(eligiblePlayerIds.filter((id) => id !== heroId)),
+    };
+  });
+  if (uncalledRefund !== null && uncalledRefund.playerId !== heroId) {
+    pots.push({
+      potId: 'uncalled-refund',
+      labelVi: 'Chip hoàn lại do chưa được theo',
+      potBeforeCall: uncalledRefund.amount,
+      heroAddedAmount: 0,
+      heroEligible: false,
+      eligibleOpponentIds: Object.freeze([]),
+    });
+  }
   return { snapshot, rivals, primaryRival, pots };
 }
 

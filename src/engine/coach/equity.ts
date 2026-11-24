@@ -5,6 +5,7 @@ import {
 } from '../calculator';
 import type { Rng } from '../rng';
 import { prepareCoachDecision, type CoachDecision } from './decision';
+import { createPotEquitySimulation } from './potEquity';
 import type { CoachEquity, CoachEquityEstimate, CoachEquityJob, CoachInput } from './types';
 
 export const DEFAULT_COACH_EQUITY_SAMPLES = 450;
@@ -16,10 +17,11 @@ interface EquityTask {
   readonly rng: Rng;
   readonly samples: number;
   fallback?: OpponentRangeInput;
-  simulation?: ReturnType<typeof createEquitySimulation>;
+  simulation?: ReturnType<typeof createEquitySimulation> | ReturnType<typeof createPotEquitySimulation>;
   attempts: number;
   completedSamples: number;
   estimate?: CoachEquityEstimate;
+  potEquities?: readonly number[];
 }
 
 function startTask(
@@ -52,6 +54,7 @@ function advanceTask(
     }
 
     const result = task.simulation.result();
+    if ('potEquities' in result) task.potEquities = result.potEquities;
     const notesVi: string[] = [];
     if (task.fallback !== undefined) {
       notesVi.push(
@@ -66,7 +69,7 @@ function advanceTask(
       method: 'monte-carlo',
       samples: result.completedSamples,
       requestedSamples: task.samples,
-      seedLabel: result.assumptions.samples!.seed,
+      seedLabel: 'seedLabel' in result ? result.seedLabel : result.assumptions.samples!.seed,
       opponentIds: Object.freeze(
         task.fallback === undefined
           ? task.ranges.map((range) => range.opponentId)
@@ -113,25 +116,15 @@ export function createPreparedCoachEquityJob(
     return task;
   };
   const overall = addTask(rivals.map((rival) => rival.range), overallSamples, rng);
-  const potTasksByOpponentSet = new Map([
-    [JSON.stringify(overall.ranges.map((range) => range.opponentId)), overall],
-  ]);
-  const potTasks = pots.map((pot) => {
-    if (!pot.heroEligible || pot.eligibleOpponentIds.length === 0) {
+  const opponentIndexesByPot = pots.map((pot) => {
+    if (!pot.heroEligible || pot.eligibleOpponentIds.length === rivals.length) {
       return null;
     }
-    const ranges = rivals
-      .filter((rival) => pot.eligibleOpponentIds.includes(rival.playerId))
-      .map((rival) => rival.range);
-    const key = JSON.stringify(ranges.map((range) => range.opponentId));
-    const existingTask = potTasksByOpponentSet.get(key);
-    if (existingTask !== undefined) {
-      return existingTask;
-    }
-    const task = addTask(ranges, overallSamples, rng.fork(`pot:${pot.potId}`));
-    potTasksByOpponentSet.set(key, task);
-    return task;
+    return rivals.flatMap((rival, index) => pot.eligibleOpponentIds.includes(rival.playerId) ? [index] : []);
   });
+  if (opponentIndexesByPot.some((indexes) => indexes !== null)) {
+    overall.simulation = createPotEquitySimulation(snapshot, overall.ranges, opponentIndexesByPot, rng, overallSamples);
+  }
   const rivalTasks = rivals.map((rival) =>
     addTask([rival.range], rivalSamples, rng.fork(`rival:${rival.playerId}`)),
   );
@@ -179,10 +172,16 @@ export function createPreparedCoachEquityJob(
       return equity;
     }
 
-    const potEquity = pots.map((pot, index) => Object.freeze({
-      ...pot,
-      estimate: potTasks[index]?.estimate ?? null,
-    }));
+    const overallEstimate = overall.estimate!;
+    const potEquity = pots.map((pot, index) => {
+      const estimate = !pot.heroEligible ? null : opponentIndexesByPot[index] === null ? overallEstimate :
+        Object.freeze({
+          ...overallEstimate,
+          equity: overall.potEquities![index]!,
+          opponentIds: pot.eligibleOpponentIds,
+        });
+      return Object.freeze({ ...pot, estimate });
+    });
     let eligiblePotAfterCall = 0;
     let expectedReturn = 0;
     for (const pot of potEquity) {
@@ -193,14 +192,14 @@ export function createPreparedCoachEquityJob(
       }
     }
     equity = Object.freeze({
-      overall: overall.estimate!,
+      overall: overallEstimate,
       perRival: Object.freeze(rivals.map(({ playerId, rivalId, rangeSummaryVi }, index) =>
         Object.freeze({ playerId, rivalId, rangeSummaryVi, ...rivalTasks[index]!.estimate! }),
       )),
       pots: Object.freeze(potEquity),
       effectiveEquity: eligiblePotAfterCall > 0
         ? expectedReturn / eligiblePotAfterCall
-        : overall.estimate!.equity,
+        : overallEstimate.equity,
     });
     return equity;
   }
