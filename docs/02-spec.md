@@ -205,7 +205,6 @@ Bot **chỉ biết**: 2 lá của chính nó, các lá chung đã lật, lịch 
 | % trúng 1 lá | outs / số lá chưa biết (47 ở flop, 46 ở turn) | Chính xác |
 | % trúng tới river (từ flop) | 1 − C(47−outs,2)/C(47,2) | Chính xác; so với Rule of 4 (và bản chỉnh khi outs > 8) |
 | Pot odds (equity cần) | call / (pot sau khi đối thủ bet + call) | Chính xác; hiển thị % chính, kèm "x-to-1" (✅ D38 ghi chú) |
-
 | Equity | Xác suất thắng (chia hòa theo phần) trước **range** rival theo kiểu chơi và hành động | Mô phỏng Monte Carlo trên range; luôn ghi giả định: range, số đối thủ, stack, pot, cap |
 | EV quyết định | So EV của các hành động hợp lệ | Từ equity + pot + khoản phải bỏ (call/fold chính xác; bet/raise ước lượng có ghi giả định) |
 | Spot "rõ ràng" | Chênh lệch giữa equity và equity cần > 5 điểm % | Dùng cho chỉ số đúng/sai và Tournament review |
