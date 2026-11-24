@@ -11,14 +11,16 @@ export interface DemoSection {
 }
 
 export const SECTION_GAP = 0.8;
-export const DEMO_MASTER_LEVEL = 4;
+/** The demo renders at app level; the +12 dB lift for easy listening is applied after rendering. */
+export const DEMO_MASTER_LEVEL = 1;
+export const DEMO_POST_GAIN = 4;
 export const DEMO_SEED = 'accate-sound-demo';
 
 /** Schedules the whole demo (about 40 s) on `ctx` and returns the labelled sections. */
 export function scheduleSoundDemo(ctx: BaseAudioContext): readonly DemoSection[] {
   const rng = createRng(DEMO_SEED);
   const audio = new AudioCore({ muted: false, music: 0, chips: 100, cards: 100, timer: 100 }, rng);
-  // The app scales every channel down for headroom; the demo lifts it back so it is easy to hear.
+  // Rendered at the app signal chain (gain 1) so the limiter and soft-clip behave as in the app.
   audio.attach(ctx, DEMO_MASTER_LEVEL);
   const sounds = new TableSounds(audio, rng);
   const chips = (counts: Partial<Record<5 | 10 | 50 | 100, number>>) => ({

@@ -4,6 +4,7 @@ import { AudioCore, MAX_AUDIO_VOICES } from '../../../src/ui/audio/AudioCore';
 import { generateImpulseResponse, generateNoise } from '../../../src/ui/audio/buffers';
 import { SECTION_GAP, scheduleSoundDemo } from '../../../src/ui/audio/demo/soundDemo';
 import { panForSeat } from '../../../src/ui/audio/seatPan';
+import { SANDBOX_SEAT_PAN } from '../../../src/ui/sandbox/audio';
 import { TableSounds } from '../../../src/ui/audio/TableSounds';
 import type { AudioSettings } from '../../../src/ui/sandbox/types';
 import { audioEnvironment } from './fakeAudio';
@@ -105,6 +106,18 @@ describe('panForSeat', () => {
     }
     expect(panForSeat(Number.NaN, 6)).toBe(0);
     expect(panForSeat(2, 1)).toBe(0);
+  });
+});
+
+describe('panForSeat side', () => {
+  it('puts the seat on Hero left at negative pan and the last seat on the right', () => {
+    for (let count = 4; count <= 10; count++) {
+      expect(panForSeat(0, count)).toBe(0);
+      expect(panForSeat(1, count)).toBeLessThan(0);
+      expect(panForSeat(count - 1, count)).toBeGreaterThan(0);
+    }
+    expect(Math.sign(panForSeat(1, 4))).toBe(Math.sign(SANDBOX_SEAT_PAN.ca!));
+    expect(Math.sign(panForSeat(3, 4))).toBe(Math.sign(SANDBOX_SEAT_PAN.nong!));
   });
 });
 
