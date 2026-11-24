@@ -49,14 +49,19 @@ vi.mock('../../../src/ui/drill3d/scene/actionBubble', async (importOriginal) => 
     ...actual,
     createActionBubbleTexture: (
       spec: { label: string; tone: string },
-      options?: { compact?: boolean },
+      options?: { compact?: boolean; compactVariant?: 'hero' | 'rival' },
     ) => {
       const tex = new three.Texture();
       tex.name = `bubble:${spec.label}`;
       if (options?.compact) {
-        const measured =
-          MEASURED_WIDTH_MAP[spec.label] ?? actual.HERO_ACTION_BUBBLE_CANVAS.maxWidth;
-        const layout = actual.computeHeroActionBubbleLayout(measured);
+        const isRival = options.compactVariant === 'rival';
+        const fallbackWidth = isRival
+          ? actual.RIVAL_COMPACT_BUBBLE_CANVAS.maxWidth
+          : actual.HERO_ACTION_BUBBLE_CANVAS.maxWidth;
+        const measured = MEASURED_WIDTH_MAP[spec.label] ?? fallbackWidth;
+        const layout = isRival
+          ? actual.computeRivalCompactBubbleLayout(measured)
+          : actual.computeHeroActionBubbleLayout(measured);
         tex.image = { width: layout.canvasWidth, height: layout.canvasHeight };
         tex.userData.bubbleLayout = layout;
       } else {

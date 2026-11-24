@@ -784,8 +784,11 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     }
 
     const layout = getActiveLayout(seatId);
-    const nextKey = `${layout.compactBubble ? 'C' : 'N'}:${layout.bubbleScale.y}:${spec.tone}:${spec.label}`;
-    const textureOptions = layout.compactBubble ? { compact: true } : undefined;
+    const compactVariant: 'hero' | 'rival' = seatId === 'hero' ? 'hero' : 'rival';
+    const nextKey = `${layout.compactBubble ? `C:${compactVariant}` : 'N'}:${layout.bubbleScale.y}:${spec.tone}:${spec.label}`;
+    const textureOptions = layout.compactBubble
+      ? { compact: true, compactVariant }
+      : undefined;
     let sprite = seatBubbles[seatId];
     if (!sprite) {
       const texture = createActionBubbleTexture(spec, textureOptions);

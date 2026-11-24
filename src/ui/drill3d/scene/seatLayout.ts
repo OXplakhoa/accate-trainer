@@ -2,8 +2,13 @@ import { RIVAL_IDS, type RivalId } from '../../../engine';
 import type { TableSeatId } from '../../sandbox/types';
 import type { SceneTableSnapshot } from '../contract';
 
-// Kept in sync with HERO_ACTION_BUBBLE_CANVAS (maxWidth = 300, height = 92) so seatLayout.ts stays pure/Three-free
+// Kept in sync with HERO_ACTION_BUBBLE_CANVAS (300x92) and RIVAL_COMPACT_BUBBLE_CANVAS (276x76)
+// so seatLayout.ts stays pure and Three.js-free.
 const HERO_BUBBLE_MAX_ASPECT = 300 / 92;
+const RIVAL_COMPACT_BUBBLE_HEIGHT = 76;
+const RIVAL_COMPACT_BUBBLE_FLAT_CAP_PX = 46;
+const RIVAL_COMPACT_BUBBLE_MAX_ASPECT = 276 / RIVAL_COMPACT_BUBBLE_HEIGHT;
+const TARGET_RIVAL_FLAT_CAP_AT_320 = 9.22;
 
 export interface SeatLayout {
   readonly id: TableSeatId;
@@ -247,76 +252,119 @@ interface BubbleTier {
 }
 
 /**
- * Staggered bubble heights & oval radii for 5–10 seat tables so adjacent rival pills
- * stay inside the rail footprint, above the board/pot/HUD, and keep >= 2 CSS px
- * border clearance even when every seat displays a maximum-width label (Raise 50 / All-in 495).
+ * Distance-normalized world sprite height for 5–10 seat compact rival badges so every
+ * rival badge projects to a uniform ~9.22 CSS px flat-cap height at 320x700 (aspect 1.0)
+ * regardless of depth from the decision camera, avoiding oversized foreground pills.
+ * Pure math matching `computeCameraPreset('decision', seatCount)` in sceneController.ts.
+ */
+function computeRivalBubbleScaleY(
+  pos: readonly [number, number, number],
+  seatCount: number,
+  u: number,
+): number {
+  const pullback = 1 + 0.27 * u;
+  const basePosX = -0.88;
+  const basePosY = 2.22;
+  const basePosZ = 3.48;
+  const baseTargetX = -0.14;
+  const baseTargetY = 0.12;
+  const baseTargetZ = -0.18;
+  const dx = basePosX - baseTargetX;
+  const dy = basePosY - baseTargetY;
+  const dz = basePosZ - baseTargetZ;
+  const targetX = baseTargetX * (1 - 0.85 * u);
+  const targetY = baseTargetY + 0.06 * u;
+  const targetZ = baseTargetZ - 0.05 * u;
+  const camX = targetX + dx * pullback * (1 - 0.38 * u);
+  const camY = targetY + dy * (1 + 0.25 * u);
+  const camZ = targetZ + dz * pullback;
+  const fx = targetX - camX;
+  const fy = targetY - camY;
+  const fz = targetZ - camZ;
+  const fLen = Math.hypot(fx, fy, fz);
+  const depth = ((pos[0] - camX) * fx + (pos[1] - camY) * fy + (pos[2] - camZ) * fz) / fLen;
+  const minHFov = 58 + 16.0 * u;
+  const baseFov = 38 + 5.2 * u;
+  const fovDeg = seatCount > 4 ? Math.max(baseFov, minHFov) : baseFov;
+  const tanHalf = Math.tan((fovDeg * Math.PI) / 360);
+  const targetSpritePx =
+    TARGET_RIVAL_FLAT_CAP_AT_320 / (RIVAL_COMPACT_BUBBLE_FLAT_CAP_PX / RIVAL_COMPACT_BUBBLE_HEIGHT);
+  return (targetSpritePx / 306) * 2 * depth * tanHalf;
+}
+
+/**
+ * Head-clear staggered bubble heights & oval radii for 5–10 seat tables:
+ * places every rival badge either cleanly above the posed rival heads or below the chin
+ * over the chest/rail, keeping face visibility intact (<= 10% head coverage across all
+ * figure types and streets), >= 2 CSS px badge-pair clearance for max-width labels,
+ * clear of board/pot/Hero/HUD, and strictly inside the outer rail footprint.
  */
 function getBubbleTier(rivalCount: number, idx: number): BubbleTier {
   if (rivalCount <= 4) {
     const tiers: readonly BubbleTier[] = [
-      { y: 0.64, rx: 1.84, rz: 1.14 },
-      { y: 1.12, rx: 1.86, rz: 1.22 },
-      { y: 0.44, rx: 1.76, rz: 1.08 },
-      { y: 1.16, rx: 1.86, rz: 1.22 },
+      { y: 0.22, rx: 2.04, rz: 1.14 },
+      { y: 1.32, rx: 2.24, rz: 1.21, dPhi: -0.16 },
+      { y: 0.28, rx: 1.84, rz: 1.14 },
+      { y: 1.48, rx: 2.12, rz: 1.32 },
     ];
     return tiers[idx] ?? tiers[0]!;
   }
   if (rivalCount === 5) {
     const tiers: readonly BubbleTier[] = [
-      { y: 0.62, rx: 1.86, rz: 1.16 },
-      { y: 1.3, rx: 2.06, rz: 1.08 },
-      { y: 0.5, rx: 1.76, rz: 1.08 },
-      { y: 1.18, rx: 1.9, rz: 1.24 },
-      { y: 0.62, rx: 1.86, rz: 1.16 },
+      { y: 0.2, rx: 2.2, rz: 1.14 },
+      { y: 1.36, rx: 1.94, rz: 1.36, dPhi: 0.036 },
+      { y: 0.28, rx: 1.86, rz: 1.14 },
+      { y: 1.57, rx: 2.18, rz: 1.46, dPhi: 0.056 },
+      { y: 1.33, rx: 2.24, rz: 1.45, dPhi: 0.1 },
     ];
     return tiers[idx] ?? tiers[0]!;
   }
   if (rivalCount === 6) {
     const tiers: readonly BubbleTier[] = [
-      { y: 0.32, rx: 1.92, rz: 1.14 },
-      { y: 1.46, rx: 1.78, rz: 1.4 },
-      { y: 0.64, rx: 2.18, rz: 1.18 },
-      { y: 1.44, rx: 1.96, rz: 1.1 },
-      { y: 0.74, rx: 1.92, rz: 1.36 },
-      { y: 0.28, rx: 1.88, rz: 1.08 },
+      { y: 0.16, rx: 2.22, rz: 0.98 },
+      { y: 1.46, rx: 2.12, rz: 1.36 },
+      { y: 0.26, rx: 1.84, rz: 1.14 },
+      { y: 1.35, rx: 2.24, rz: 1.24, dPhi: 0.014 },
+      { y: 1.78, rx: 2.2, rz: 1.24, dPhi: -0.112 },
+      { y: 1.48, rx: 2.2, rz: 1.44, dPhi: -0.056 },
     ];
     return tiers[idx] ?? tiers[0]!;
   }
   if (rivalCount === 7) {
     const tiers: readonly BubbleTier[] = [
-      { y: 0.28, rx: 2.0, rz: 1.12 },
-      { y: 0.88, rx: 2.22, rz: 1.22 },
-      { y: 1.48, rx: 1.92, rz: 1.32 },
-      { y: 0.76, rx: 1.76, rz: 1.08 },
-      { y: 1.44, rx: 2.08, rz: 1.44 },
-      { y: 0.88, rx: 2.18, rz: 1.22 },
-      { y: 0.4, rx: 1.88, rz: 1.2 },
+      { y: 0.14, rx: 2.18, rz: 1.14, dPhi: -0.076 },
+      { y: 1.58, rx: 2.14, rz: 1.36 },
+      { y: 0.24, rx: 1.76, rz: 1.26, dPhi: -0.028 },
+      { y: 1.48, rx: 2.14, rz: 1.38 },
+      { y: 0.24, rx: 1.84, rz: 1.14 },
+      { y: 1.86, rx: 2.16, rz: 1.4 },
+      { y: 1.56, rx: 2.1, rz: 1.24 },
     ];
     return tiers[idx] ?? tiers[0]!;
   }
   if (rivalCount === 8) {
     const tiers: readonly BubbleTier[] = [
-      { y: 0.3, rx: 2.04, rz: 1.12 },
-      { y: 1.14, rx: 2.18, rz: 1.12, dPhi: -0.05 },
-      { y: 1.62, rx: 2.22, rz: 1.18 },
-      { y: 0.56, rx: 1.84, rz: 1.12 },
-      { y: 1.34, rx: 1.88, rz: 1.36 },
-      { y: 0.74, rx: 2.24, rz: 1.22, dPhi: -0.025 },
-      { y: 1.66, rx: 2.14, rz: 1.24 },
-      { y: 0.44, rx: 2.14, rz: 1.09, dPhi: -0.05 },
+      { y: 0.12, rx: 2.18, rz: 1.46, dPhi: -0.08 },
+      { y: 1.52, rx: 2.24, rz: 1.04, dPhi: -0.112 },
+      { y: 1.78, rx: 2.12, rz: 1.22, dPhi: -0.012 },
+      { y: 0.24, rx: 2.0, rz: 1.03 },
+      { y: 1.5, rx: 2.14, rz: 1.38 },
+      { y: 0.28, rx: 1.84, rz: 1.04 },
+      { y: 1.88, rx: 2.16, rz: 1.4, dPhi: -0.004 },
+      { y: 1.66, rx: 2.18, rz: 1.32, dPhi: 0.128 },
     ];
     return tiers[idx] ?? tiers[0]!;
   }
   const tiers: readonly BubbleTier[] = [
-    { y: 0.58, rx: 1.98, rz: 1.06, dPhi: 0.03 },
-    { y: 1.35, rx: 2.23, rz: 1.1, dPhi: -0.135 },
-    { y: 1.74, rx: 2.22, rz: 1.24 },
-    { y: 0.56, rx: 1.79, rz: 1.14, dPhi: 0.015 },
-    { y: 1.63, rx: 2.22, rz: 1.44, dPhi: 0.034 },
-    { y: 1.1, rx: 1.72, rz: 1.2, dPhi: -0.048 },
-    { y: 1.78, rx: 2.24, rz: 1.24 },
-    { y: 1.22, rx: 2.22, rz: 1.16 },
-    { y: 0.8, rx: 2.04, rz: 1.12 },
+    { y: 0.08, rx: 2.18, rz: 1.4, dPhi: -0.096 },
+    { y: 1.58, rx: 2.24, rz: 1.46, dPhi: 0.004 },
+    { y: 1.86, rx: 2.08, rz: 1.36 },
+    { y: 0.24, rx: 1.72, rz: 1.15, dPhi: 0.06 },
+    { y: 1.48, rx: 2.14, rz: 1.38 },
+    { y: 0.2, rx: 2.09, rz: 1.04, dPhi: 0.136 },
+    { y: 2.15, rx: 1.6, rz: 0.98, dPhi: 0.148 },
+    { y: 1.38, rx: 2.24, rz: 0.96, dPhi: 0.16 },
+    { y: 1.9, rx: 1.71, rz: 1.23 },
   ];
   return tiers[idx] ?? tiers[0]!;
 }
@@ -412,8 +460,6 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
   const stackScale = seatCount <= 6 ? 0.54 : seatCount <= 8 ? 0.48 : 0.44;
   const betScale = seatCount <= 6 ? 0.58 : seatCount <= 8 ? 0.52 : 0.48;
   const ringFactor = seatCount <= 6 ? 0.92 : seatCount <= 8 ? 0.84 : 0.76;
-  const bubbleY = 0.37 + 0.15 * u;
-  const defaultCompactWidth = bubbleY * HERO_BUBBLE_MAX_ASPECT;
 
   for (let i = 0; i < rivalCount; i += 1) {
     const rivalId = uniqueRivals[i]!;
@@ -452,6 +498,8 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
       tier.y,
       -tier.rz * Math.cos(bubblePhi),
     ];
+    const bubbleY = computeRivalBubbleScaleY(bubblePos, seatCount, u);
+    const defaultCompactWidth = bubbleY * RIVAL_COMPACT_BUBBLE_MAX_ASPECT;
 
     result[rivalId] = {
       id: rivalId,

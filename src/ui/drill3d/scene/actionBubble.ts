@@ -114,6 +114,22 @@ export const HERO_ACTION_BUBBLE_CANVAS = {
   minHorizontalPadding: 24,
 } as const;
 
+/**
+ * Tighter variable-width compact pill canvas for 5–10 seat rival badges:
+ * keeps the exact same 700 65px typography (46 texture px flat-cap ascent in Brave)
+ * inside a 76px-tall canvas with trimmed outer padding so rival badges stay >= 9 CSS px
+ * flat-cap readable at 320x700 while occupying ~25% less screen area and staying clear of faces.
+ */
+export const RIVAL_COMPACT_BUBBLE_CANVAS = {
+  minWidth: 132,
+  maxWidth: 276,
+  height: 76,
+  fontSize: 65,
+  fontWeight: 700,
+  desiredHorizontalPadding: 28,
+  minHorizontalPadding: 20,
+} as const;
+
 export interface HeroActionBubbleLayout {
   readonly canvasWidth: number;
   readonly canvasHeight: number;
@@ -121,6 +137,30 @@ export interface HeroActionBubbleLayout {
   readonly textMaxWidth: number;
   readonly measuredTextWidth: number;
   readonly horizontalScale: number;
+}
+
+function computeCompactCanvasLayout(
+  measuredTextWidth: number,
+  spec: typeof HERO_ACTION_BUBBLE_CANVAS | typeof RIVAL_COMPACT_BUBBLE_CANVAS,
+): HeroActionBubbleLayout {
+  const safeMeasured =
+    Number.isFinite(measuredTextWidth) && measuredTextWidth > 0 ? measuredTextWidth : 0;
+  const desiredWidth =
+    Math.ceil((safeMeasured + spec.desiredHorizontalPadding) / 2) * 2;
+  const canvasWidth = Math.min(
+    spec.maxWidth,
+    Math.max(spec.minWidth, desiredWidth),
+  );
+  const textMaxWidth = canvasWidth - spec.minHorizontalPadding;
+  const horizontalScale = safeMeasured > textMaxWidth ? textMaxWidth / safeMeasured : 1;
+  return {
+    canvasWidth,
+    canvasHeight: spec.height,
+    fontSize: spec.fontSize,
+    textMaxWidth,
+    measuredTextWidth: safeMeasured,
+    horizontalScale,
+  };
 }
 
 /**
@@ -131,41 +171,38 @@ export interface HeroActionBubbleLayout {
 export function computeHeroActionBubbleLayout(
   measuredTextWidth: number,
 ): HeroActionBubbleLayout {
-  const safeMeasured =
-    Number.isFinite(measuredTextWidth) && measuredTextWidth > 0 ? measuredTextWidth : 0;
-  const desiredWidth =
-    Math.ceil((safeMeasured + HERO_ACTION_BUBBLE_CANVAS.desiredHorizontalPadding) / 2) * 2;
-  const canvasWidth = Math.min(
-    HERO_ACTION_BUBBLE_CANVAS.maxWidth,
-    Math.max(HERO_ACTION_BUBBLE_CANVAS.minWidth, desiredWidth),
-  );
-  const textMaxWidth = canvasWidth - HERO_ACTION_BUBBLE_CANVAS.minHorizontalPadding;
-  const horizontalScale = safeMeasured > textMaxWidth ? textMaxWidth / safeMeasured : 1;
-  return {
-    canvasWidth,
-    canvasHeight: HERO_ACTION_BUBBLE_CANVAS.height,
-    fontSize: HERO_ACTION_BUBBLE_CANVAS.fontSize,
-    textMaxWidth,
-    measuredTextWidth: safeMeasured,
-    horizontalScale,
-  };
+  return computeCompactCanvasLayout(measuredTextWidth, HERO_ACTION_BUBBLE_CANVAS);
+}
+
+/**
+ * Pure monotonic sizing rule for 5–10 seat compact rival pills based on measured text width.
+ */
+export function computeRivalCompactBubbleLayout(
+  measuredTextWidth: number,
+): HeroActionBubbleLayout {
+  return computeCompactCanvasLayout(measuredTextWidth, RIVAL_COMPACT_BUBBLE_CANVAS);
 }
 
 export interface ActionBubbleTextureOptions {
   readonly compact?: boolean;
+  readonly compactVariant?: 'hero' | 'rival';
 }
 
-function createCompactHeroActionBubbleTexture(spec: ActionBubbleSpec): THREE.CanvasTexture {
+function createCompactActionBubbleTexture(
+  spec: ActionBubbleSpec,
+  variant: 'hero' | 'rival',
+): THREE.CanvasTexture {
+  const dims = variant === 'rival' ? RIVAL_COMPACT_BUBBLE_CANVAS : HERO_ACTION_BUBBLE_CANVAS;
   const canvas = document.createElement('canvas');
-  canvas.width = HERO_ACTION_BUBBLE_CANVAS.maxWidth;
-  canvas.height = HERO_ACTION_BUBBLE_CANVAS.height;
+  canvas.width = dims.maxWidth;
+  canvas.height = dims.height;
   const ctx = canvas.getContext('2d');
-  const font = `${HERO_ACTION_BUBBLE_CANVAS.fontWeight} ${HERO_ACTION_BUBBLE_CANVAS.fontSize}px ${BUBBLE_FONT_FAMILY}`;
+  const font = `${dims.fontWeight} ${dims.fontSize}px ${BUBBLE_FONT_FAMILY}`;
 
-  let layout = computeHeroActionBubbleLayout(HERO_ACTION_BUBBLE_CANVAS.maxWidth);
+  let layout = computeCompactCanvasLayout(dims.maxWidth, dims);
   if (ctx) {
     ctx.font = font;
-    layout = computeHeroActionBubbleLayout(ctx.measureText(spec.label).width);
+    layout = computeCompactCanvasLayout(ctx.measureText(spec.label).width, dims);
 
     canvas.width = layout.canvasWidth;
     canvas.height = layout.canvasHeight;
@@ -173,28 +210,53 @@ function createCompactHeroActionBubbleTexture(spec: ActionBubbleSpec): THREE.Can
     const style = TONE_STYLES[spec.tone];
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Subtle grounded shadow
-    ctx.save();
-    ctx.fillStyle = 'rgba(22, 16, 12, 0.30)';
-    drawPillPath(ctx, 6, 8, layout.canvasWidth - 12, 76, 38);
-    ctx.fill();
-    ctx.restore();
+    if (variant === 'rival') {
+      // Subtle grounded shadow
+      ctx.save();
+      ctx.fillStyle = 'rgba(22, 16, 12, 0.30)';
+      drawPillPath(ctx, 5, 6, layout.canvasWidth - 10, 66, 33);
+      ctx.fill();
+      ctx.restore();
 
-    // Main pill body
-    drawPillPath(ctx, 4, 4, layout.canvasWidth - 8, 76, 38);
-    ctx.fillStyle = style.bg;
-    ctx.fill();
+      // Main pill body
+      drawPillPath(ctx, 3, 3, layout.canvasWidth - 6, 66, 33);
+      ctx.fillStyle = style.bg;
+      ctx.fill();
 
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = style.border;
-    ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = style.border;
+      ctx.stroke();
 
-    // Bold, high-contrast label sized monotonically from measureText
-    ctx.fillStyle = style.text;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = font;
-    ctx.fillText(spec.label, layout.canvasWidth / 2, 43, layout.textMaxWidth);
+      // Bold, high-contrast label sized monotonically from measureText
+      ctx.fillStyle = style.text;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = font;
+      ctx.fillText(spec.label, layout.canvasWidth / 2, 37, layout.textMaxWidth);
+    } else {
+      // Subtle grounded shadow (Hero badge2 exact geometry)
+      ctx.save();
+      ctx.fillStyle = 'rgba(22, 16, 12, 0.30)';
+      drawPillPath(ctx, 6, 8, layout.canvasWidth - 12, 76, 38);
+      ctx.fill();
+      ctx.restore();
+
+      // Main pill body
+      drawPillPath(ctx, 4, 4, layout.canvasWidth - 8, 76, 38);
+      ctx.fillStyle = style.bg;
+      ctx.fill();
+
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = style.border;
+      ctx.stroke();
+
+      // Bold, high-contrast label sized monotonically from measureText
+      ctx.fillStyle = style.text;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = font;
+      ctx.fillText(spec.label, layout.canvasWidth / 2, 43, layout.textMaxWidth);
+    }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -209,7 +271,7 @@ export function createActionBubbleTexture(
   options: ActionBubbleTextureOptions = {},
 ): THREE.CanvasTexture {
   if (options.compact) {
-    return createCompactHeroActionBubbleTexture(spec);
+    return createCompactActionBubbleTexture(spec, options.compactVariant ?? 'hero');
   }
 
   const dims = ACTION_BUBBLE_CANVAS;
