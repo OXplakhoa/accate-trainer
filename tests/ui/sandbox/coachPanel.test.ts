@@ -37,13 +37,27 @@ describe('Sandbox Bảng số', () => {
   });
   it('K6 displays engine assumptions, split, warnings and estimated EV', () => {
     const report = { potOdds: null, potOddsReasonVi: 'Không cần call', outs: null, outsReasonVi: 'Không có outs', hitPercent: null,
-      equity: { overall: { equity: 0.5, samples: 100, notesVi: [] }, perRival: [], pots: [] }, ev: { fold: { ev: 0 }, call: null, check: null }, clearSpot: null,
+      equity: { overall: { equity: 0.5, samples: 100, notesVi: [] }, effectiveEquity: 0.5, perRival: [], pots: [] }, ev: { fold: { ev: 0 }, call: null, check: null }, clearSpot: null,
       assumptionsVi: ['Range theo kiểu rival', 'Số đối thủ: 3. Cap: 50.', '100 mẫu, seed test', 'Cảnh báo mẫu một phần'] } as unknown as CoachReport;
     const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', report }));
     for (const line of report.assumptionsVi) expect(html).toContain(line);
     expect(html).toContain('<summary>Giả định</summary>');
     expect(html).not.toContain('<details open');
     expect(html).toContain('Đối đầu riêng (heads-up)');
+  });
+  it('E2 shows a late previous-turn grade collapsed without current-turn numbers', () => {
+    const prev = { street: 'turn', clearSpot: { isClearSpot: true, recommendedAction: 'call' } } as unknown as CoachReport;
+    const grade = { fields: {
+      outs: { status: 'correct', given: 9, expected: 9, delta: 0 }, nextCardPercent: { status: 'wrong', given: 30, expected: 19.6, delta: 10 },
+      toRiverPercent: { status: 'not-applicable', given: null, expected: null, delta: null }, potOddsPercent: { status: 'skipped', given: null, expected: 25, delta: null },
+    }, action: { status: 'good' } } as never;
+    const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, street: 'river', previousFeedback: { report: prev, grade } }));
+    expect(html).toContain('<summary>Lượt trước: Spot rõ: call · Tốt</summary>');
+    expect(html).not.toContain('<details open');
+    expect(html).toContain('Đáp án: 19,6');
+    expect(html.indexOf('Lượt trước')).toBeLessThan(html.indexOf('sb-coach__inputs'));
+    expect(html).not.toContain('% tới river');
+    expect(renderToStaticMarkup(createElement(CoachPanel, { ...base, previousFeedback: null }))).not.toContain('Lượt trước');
   });
   it('K9 omits the panel in Tournament', () => {
     const html = renderToStaticMarkup(createElement(SandboxApp, { initialSeed: 'k9-seed', storage: null, mode: 'tournament' }));

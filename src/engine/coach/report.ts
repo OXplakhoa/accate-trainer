@@ -150,7 +150,7 @@ function assembleReport(decision: CoachDecision, equity: CoachEquity): CoachRepo
     `Số đối thủ còn trong ván: ${snapshot.activeOpponentCount}. Cap street: ${snapshot.streetCap}.`,
     ...(waitingSeatsNote === null ? [] : [waitingSeatsNote]),
     ...rivals.map((rival) => rival.rangeSummaryVi),
-    `Equity chung: ${equity.overall.samples} mẫu, seed «${equity.overall.seedLabel}».`,
+    `Mẫu mô phỏng equity: ${equity.overall.samples} mẫu, seed «${equity.overall.seedLabel}».`,
     ...equity.overall.notesVi,
     'Equity tính phần pot được chia khi hòa. EV dựa trên equity từ các range giả định.',
   ];

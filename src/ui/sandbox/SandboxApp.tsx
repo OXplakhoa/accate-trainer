@@ -142,6 +142,7 @@ export function SandboxApp({
 
   const [coachAnswers, setCoachAnswers] = useState<CoachAnswers>({});
   const [coachFeedback, setCoachFeedback] = useState<{ report: CoachReport; grade: CoachGrade } | null>(null);
+  const [previousCoachFeedback, setPreviousCoachFeedback] = useState<{ report: CoachReport; grade: CoachGrade } | null>(null);
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
@@ -327,6 +328,7 @@ export function SandboxApp({
 
   useEffect(() => {
     if (isHeroTurn) { setCoachAnswers({}); setCoachFeedback(null); }
+    else setPreviousCoachFeedback(null);
   }, [heroTurnKey, isHeroTurn]);
 
   const buildPayload = useCallback((current: SandboxSessionState) => {
@@ -564,6 +566,10 @@ export function SandboxApp({
                     sessionRef.current.hand?.activePlayerId !== HERO_PLAYER_ID &&
                     sessionRef.current.heroDecisionsCurrentHand.length === next.heroDecisionsCurrentHand.length) {
                   setCoachFeedback({ report, grade });
+                } else if (sessionRef.current.handNumber === current.handNumber &&
+                    sessionRef.current.hand?.activePlayerId === HERO_PLAYER_ID) {
+                  // Late result during Hero's next turn: previous decision's report only.
+                  setPreviousCoachFeedback({ report, grade });
                 }
                 worker.terminate();
               } else if (event.data.type === 'error') worker.terminate();
@@ -969,7 +975,7 @@ export function SandboxApp({
               setCoachFeedback(null); setCoachAnswers({});
             }} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
             active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}
-            report={visibleCoachReport} feedback={coachFeedback} progress={coachProgress}
+            report={visibleCoachReport} feedback={coachFeedback} previousFeedback={previousCoachFeedback} progress={coachProgress}
             playerNames={Object.fromEntries(Object.values(session.seatProfiles).map((profile) => [profile.playerId, profile.displayName]))} />}
 
           {session.phase === 'in-hand' && activeHand !== null ? (
@@ -1153,7 +1159,7 @@ export function SandboxApp({
       {reviewOpen && session.lastHandReview === null && session.pendingReview && (
         <div className="sb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem lại ván">
           <div className="sb-modal"><p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
-            <button type="button" onClick={() => setReviewOpen(false)}>Đóng</button></div>
+            <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={() => setReviewOpen(false)}>Đóng</button></div>
         </div>
       )}
     </div>

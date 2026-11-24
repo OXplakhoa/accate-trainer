@@ -1,4 +1,7 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { CoachPanel } from '../../../src/ui/sandbox/coach/CoachPanel';
 import {
   assertHandInvariants,
   betAction,
@@ -337,6 +340,41 @@ describe('Coach report', () => {
     while (!job.step(7).done) assertHandInvariants(state);
     assertHandInvariants(state);
     expect(job.result()).toEqual(report);
+  });
+
+  it('shows the effective equity that drives EV as the Hiện số headline in a side-pot spot', () => {
+    const river = checkToStreet(startFixture({ board: ROYAL_BOARD, openerId: 'r3' }), 'river');
+    const state = mustApply(river, 'r3', betAction(river, 'r3', 20)).state;
+    const report = summarize(coachInput(state));
+    const { effectiveEquity, overall } = report.equity;
+    // overall (1/4, beats all three) differs from the pot-weighted equity (25/60) used for EV.
+    expect(overall.equity).not.toBeCloseTo(effectiveEquity, 3);
+    const eligible = report.equity.pots.reduce((sum, pot) => sum + (pot.heroEligible ? pot.potBeforeCall + pot.heroAddedAmount : 0), 0);
+    expect(report.ev.call!.ev).toBeCloseTo(effectiveEquity * eligible - report.callAmount, 10);
+    const fmt = (n: number) => Number((n * 100).toFixed(1)).toLocaleString('vi-VN');
+    vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
+    const html = renderToStaticMarkup(createElement(CoachPanel, {
+      level: 'show', onLevel: () => {}, pot: 40, call: 20, street: 'river', active: true,
+      answers: {}, onAnswers: () => {}, report, feedback: null,
+    }));
+    expect(html).toContain(`Equity dùng cho EV và kết luận: ${fmt(effectiveEquity)}%`);
+    expect(html).toContain(`(chỉ pot chính): ${fmt(overall.equity)}%`);
+    expect(html).not.toContain('Equity chung:');
+  });
+
+  it('shows one equity number in a single-pot spot, equal to overall', () => {
+    const river = checkToStreet(headsUpPreflop(startFixture({ board: ROYAL_BOARD })), 'river');
+    const report = summarize(coachInput(mustApply(river, 'r1', betAction(river, 'r1', 20)).state));
+    {
+      expect(report.equity.pots).toHaveLength(1);
+      expect(report.equity.effectiveEquity).toBe(report.equity.overall.equity);
+      vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
+    const html = renderToStaticMarkup(createElement(CoachPanel, {
+        level: 'show', onLevel: () => {}, pot: 40, call: 20, street: 'river', active: true,
+        answers: {}, onAnswers: () => {}, report, feedback: null,
+      }));
+      expect(html).not.toContain('chỉ pot chính');
+    }
   });
 
   it('grades a fold when the main pot is multiway even though the heads-up slice favors a call', () => {
