@@ -33,7 +33,10 @@ export interface AudioSettings {
   readonly timer: number;
 }
 
+export type CoachLevel = 'off' | 'self' | 'show';
+
 export interface SandboxSettings {
+  readonly coachLevel: CoachLevel;
   readonly playerCount: number;
   readonly enabledRivalIds: readonly RivalId[];
   readonly enablePreflopBetting: boolean;

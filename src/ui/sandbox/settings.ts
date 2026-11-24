@@ -35,6 +35,7 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = Object.freeze({
 });
 
 export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = Object.freeze({
+  coachLevel: 'self',
   playerCount: 6,
   enabledRivalIds: Object.freeze([...RIVAL_IDS]),
   enablePreflopBetting: false,
@@ -274,8 +275,13 @@ export function sanitizeSettings(raw: unknown): {
     }
   }
 
+  const coachLevel = raw['coachLevel'] === 'off' || raw['coachLevel'] === 'self' || raw['coachLevel'] === 'show'
+    ? raw['coachLevel'] : DEFAULT_SANDBOX_SETTINGS.coachLevel;
+  if (raw['coachLevel'] !== undefined && raw['coachLevel'] !== coachLevel) recovered = true;
+
   return {
     settings: Object.freeze({
+      coachLevel,
       playerCount,
       enabledRivalIds: Object.freeze(enabledRivalIds),
       enablePreflopBetting,

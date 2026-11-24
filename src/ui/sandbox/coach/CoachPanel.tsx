@@ -1,0 +1,51 @@
+﻿import type { CoachAnswers, CoachField, CoachGrade, CoachReport } from '../../../engine';
+import type { CoachLevel } from '../types';
+
+const labels: Record<CoachField, string> = { outs: 'Outs', nextCardPercent: '% trúng 1 lá', toRiverPercent: '% tới river', potOddsPercent: 'Pot odds (%)' };
+const fields: CoachField[] = ['outs', 'nextCardPercent', 'toRiverPercent', 'potOddsPercent'];
+const numberVi = (n: number) => Number(n.toFixed(1)).toLocaleString('vi-VN');
+const verdict = (report: CoachReport) => report.clearSpot === null ? 'Không phải spot rõ' : report.clearSpot.isClearSpot ? `Spot rõ: ${report.clearSpot.recommendedAction}` : 'Sát nút';
+
+export function CoachPanel({ level, onLevel, pot, call, street, active, answers, onAnswers, report, feedback }: {
+  level: CoachLevel; onLevel: (level: CoachLevel) => void; pot: number; call: number; street: string | null; active: boolean;
+  answers: CoachAnswers; onAnswers: (answers: CoachAnswers) => void; report: CoachReport | null;
+  feedback: { report: CoachReport; grade: CoachGrade } | null;
+}) {
+  const result = feedback?.report;
+  return <section className="sb-coach" aria-label="Bảng số">
+    <h2>Bảng số</h2>
+    <label>Mức <select aria-label="Mức bảng số" value={level} onChange={(e) => onLevel(e.target.value as CoachLevel)}>
+      <option value="off">Tắt</option><option value="self">Tự tính</option><option value="show">Hiện số</option>
+    </select></label>
+    <p>Pot: {pot} · Call: {call}</p>
+    {level === 'self' && active && <div className="sb-coach__inputs">{fields.filter((f) => f !== 'toRiverPercent' || street === 'flop').map((f) => <label key={f}>{labels[f]}
+      <input type="number" inputMode="decimal" value={answers[f] ?? ''} onChange={(e) => {
+        const next = { ...answers }; const value = e.target.value;
+        if (value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > (f === 'outs' ? 52 : 100)) delete next[f]; else next[f] = Number(value);
+        onAnswers(next);
+      }} />
+    </label>)}</div>}
+    {level === 'self' && feedback && result && <div aria-label="Kết quả tự tính"><strong>Kết quả sau hành động</strong>
+      {fields.filter((f) => f !== 'toRiverPercent' || result.street === 'flop').map((f) => {
+        const grade = feedback.grade.fields[f];
+        return <p key={f}>{labels[f]}: {grade.status === 'skipped' ? 'Bỏ qua' : grade.status === 'not-applicable' ? 'Không áp dụng' : grade.status === 'wrong' ? '✗' : grade.status === 'close' ? '✓ (sát)' : '✓'}
+          {grade.given !== null && ` · Bạn: ${numberVi(grade.given)}`}{grade.expected !== null && ` · Đáp án: ${numberVi(grade.expected)}`}
+          {grade.delta !== null && ` · lệch ${numberVi(Math.abs(grade.delta))} ${f === 'outs' ? 'outs' : 'điểm'}`}</p>;
+      })}
+      <p>{verdict(result)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[feedback.grade.action.status]}</p>
+    </div>}
+    {level === 'show' && feedback && <p>{verdict(feedback.report)} · {({good:'Tốt', mistake:'Sai', marginal:'sát nút', 'not-clear':'không phải spot rõ'})[feedback.grade.action.status]}</p>}
+    {level === 'show' && report && <div aria-label="Các con số">
+      <p>Pot odds: {report.potOdds ? `${numberVi(report.potOdds.requiredEquityPercent)}% · ${report.potOdds.potToCallLabel}` : report.potOddsReasonVi}</p>
+      <p>Outs: {report.outs ? `${report.outs.count} sạch · ${report.outs.mixed.length} hỗn hợp · ${report.outs.chop.length} chia pot` : report.outsReasonVi}</p>
+      {report.outs?.assumptionsVi.map((line, i) => <p key={`out-${i}`}>{line}</p>)}
+      {report.hitPercent && <p>Trúng lá kế: {numberVi(report.hitPercent.nextCardPercent)}% · tới river: {report.hitPercent.toRiverPercent === null ? '—' : `${numberVi(report.hitPercent.toRiverPercent)}%`} · Rule of 2: {report.hitPercent.ruleOf2Percent === null ? '—' : `${numberVi(report.hitPercent.ruleOf2Percent)}%`} · Rule of 4: {report.hitPercent.ruleOf4Percent === null ? '—' : `${numberVi(report.hitPercent.ruleOf4Percent)}%`}{report.hitPercent.ruleOf4AdjustedPercent !== null && ` · Rule of 4 điều chỉnh: ${numberVi(report.hitPercent.ruleOf4AdjustedPercent)}%`}</p>}
+      <p>Equity chung: {numberVi(report.equity.overall.equity * 100)}%</p>
+      {report.equity.perRival.map((r) => <p key={r.playerId}>{r.playerId} đối đầu riêng (heads-up): {numberVi(r.equity * 100)}% · {r.samples} mẫu · seed «{r.seedLabel}» · {r.rangeSummaryVi} {r.notesVi.join(' ')}</p>)}
+      {report.equity.pots.flatMap((pot) => pot.estimate?.notesVi.map((line, i) => <p key={`${pot.potId}-${i}`}>{pot.labelVi}: {line}</p>) ?? [])}
+      <p>EV fold: {numberVi(report.ev.fold.ev)} (chính xác) · call: {report.ev.call ? `${numberVi(report.ev.call.ev)} (ước tính)` : 'không áp dụng'} · check: {report.ev.check ? `${numberVi(report.ev.check.ev)} (ước tính)` : 'không áp dụng'}. EV call/check là ước tính vì dùng equity lấy mẫu.</p>
+      <p>{verdict(report)}</p>{report.assumptionsVi.map((line, i) => <p key={`assumption-${i}`}>{line}</p>)}
+    </div>}
+  </section>;
+}
+

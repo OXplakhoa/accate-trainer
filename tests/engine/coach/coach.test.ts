@@ -639,3 +639,15 @@ describe('Coach self-calc grading', () => {
     expect(gradeSelfCalc({ report: marginal, answers: {}, action: 'call' }).action.status).toBe('marginal');
   });
 });
+
+describe('K3 skipped Sandbox answers', () => {
+  it('reveals expected values while recording no skipped fields', () => {
+    const input = flushFixture();
+    const report = summarize(input);
+    const grade = gradeSelfCalc({ report, answers: {}, action: 'call' });
+    expect(grade.fields.outs.expected).not.toBeNull();
+    expect(grade.fields.potOddsPercent.expected).not.toBeNull();
+    expect(buildCoachGradeSummary({ report, grade }).fields).toEqual({});
+    assertHandInvariants(input.state);
+  });
+});

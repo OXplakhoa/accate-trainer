@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   calculatePots,
+  gradeSelfCalc,
+  type CoachAnswers,
+  type CoachGrade,
+  type CoachReport,
   chipValue,
   DENOMINATIONS,
   emptyChips,
@@ -11,6 +15,8 @@ import {
   type SeatState,
   type TableSeat as BoundarySeat,
 } from '../../engine';
+import { CoachPanel } from './coach/CoachPanel';
+import { createCoachWorkerPayload, createPayloadReportJob } from './coach/payload';
 import { buildSandboxTableView } from './tableView';
 import { ChipSvg } from './assets/ChipSvg';
 import { PlayingCard } from './assets/PlayingCard';
@@ -70,6 +76,7 @@ import {
   type SandboxAppProps,
   type SandboxSessionState,
   type SandboxSettings,
+  type CoachLevel,
 } from './types';
 import './sandbox.css';
 
@@ -130,6 +137,8 @@ export function SandboxApp({
     return created;
   });
 
+  const [coachAnswers, setCoachAnswers] = useState<CoachAnswers>({});
+  const [coachFeedback, setCoachFeedback] = useState<{ report: CoachReport; grade: CoachGrade } | null>(null);
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
@@ -296,6 +305,32 @@ export function SandboxApp({
     activeHand !== null
       ? `${session.sessionSeed}:${session.handNumber}:${activeHand.phase}:${activeHand.activePlayerId}:${activeHand.timeline.length}:${dealGenerationRef.current}`
       : 'between';
+
+  useEffect(() => {
+    if (isHeroTurn) { setCoachAnswers({}); setCoachFeedback(null); }
+  }, [heroTurnKey, isHeroTurn]);
+
+  const buildReport = useCallback((current: SandboxSessionState): CoachReport => {
+    const hand = current.hand!;
+    const seatRivalIds: Record<string, NonNullable<(typeof current.seatProfiles)[string]['rivalId']>> = {};
+    const rivalSeats: Record<string, NonNullable<ReturnType<typeof getSeatRivalMetadata>>> = {};
+    for (const profile of Object.values(current.seatProfiles)) {
+      if (profile.rivalId !== null) {
+        seatRivalIds[profile.playerId] = profile.rivalId;
+        const metadata = getSeatRivalMetadata(current, profile.playerId);
+        if (metadata) rivalSeats[profile.playerId] = metadata;
+      }
+    }
+    const job = createPayloadReportJob(createCoachWorkerPayload(hand, {
+      heroId: HERO_PLAYER_ID, seatRivalIds, rivalSeats, nongTiltState: current.nongTiltStateAtHandStart,
+      sessionSeed: current.sessionSeed, handNumber: current.handNumber,
+      decisionIndex: current.heroDecisionsCurrentHand.length,
+    }));
+    job.step(Infinity);
+    return job.result();
+  }, []);
+  const visibleCoachReport = useMemo(() => mode === 'sandbox' && session.appliedSettings.coachLevel === 'show' && isHeroTurn
+    ? buildReport(session) : null, [mode, session, isHeroTurn, buildReport]);
 
   // Soft cue once per Hero turn identity (AudioCore stays silent until a user gesture unlocks it).
   useEffect(() => {
@@ -468,9 +503,20 @@ export function SandboxApp({
   const handleHeroAction = useCallback(
     (type: 'fold' | 'check' | 'call' | 'bet' | 'raise') => {
       unlockAudio();
-      setSession((prev) => performHeroAction(prev, type));
+      const current = sessionRef.current;
+      const next = performHeroAction(current, type);
+      if (mode === 'sandbox' && current.appliedSettings.coachLevel !== 'off' &&
+          next.heroDecisionsCurrentHand.length > current.heroDecisionsCurrentHand.length) {
+        try {
+          const report = visibleCoachReport ?? buildReport(current);
+          setCoachFeedback({ report, grade: gradeSelfCalc({ report, answers: coachAnswers, action: type }) });
+        } catch {
+          setCoachFeedback(null);
+        }
+      }
+      setSession(next);
     },
-    [unlockAudio],
+    [unlockAudio, mode, buildReport, coachAnswers, visibleCoachReport],
   );
 
   const handleHeroOutOfTurn = useCallback(
@@ -846,6 +892,17 @@ export function SandboxApp({
               </section>
             </div>
           </div>
+
+          {mode === 'sandbox' && <CoachPanel level={session.appliedSettings.coachLevel}
+            onLevel={(level: CoachLevel) => {
+              const appliedSettings = { ...session.appliedSettings, coachLevel: level };
+              const pendingSettings = session.pendingSettings ? { ...session.pendingSettings, coachLevel: level } : null;
+              saveSandboxSettings(pendingSettings ?? appliedSettings, storage);
+              setSession((prev) => ({ ...prev, appliedSettings, pendingSettings }));
+              setCoachFeedback(null); setCoachAnswers({});
+            }} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
+            active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}
+            report={visibleCoachReport} feedback={coachFeedback} />}
 
           {session.phase === 'in-hand' && activeHand !== null ? (
             <HeroControls
