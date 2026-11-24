@@ -582,7 +582,7 @@ Tương phản: tóc/felt 1.8 nhưng tóc nằm trên nền tường (tóc/tư�
 
 **Silhouette:** to tròn nhất (`width 1.30, height 1.0, depth 1.30, waist 1.25`), ngả ra sau (`restLean -0.06`), `armRest: 'rail'` nhưng tay phải cầm xì gà khi idle. Đầu người tròn to, **mũ fedora vành rộng** (vành `r 0.31` → rộng 0.62, chóp `r 0.17, h 0.14`), **kính đen** hai mắt chữ nhật. Ria mép ngắn. Đỉnh mũ ở 1.00, nhưng đọc được nhờ vành rộng nhất bàn.
 
-Về **vương miện** trong 2D: 3D dùng fedora để thực tế hơn; đai mũ vàng `#f3cf7a` cắt 3 răng thấp (`h 0.025`) ở mặt trước, gợi lại vương miện. Xem câu hỏi mở Q2.
+Về **vương miện** trong 2D: 3D dùng fedora để thực tế hơn; đai mũ vàng `#f3cf7a` cắt 3 răng thấp (`h 0.025`) ở mặt trước, gợi lại vương miện. Đã chốt, xem §6.
 
 **Palette** (2D: nền `#65501e`, vòng `#f3cf7a`, da `#f0cba4`, vương miện `#f3cf7a` viền `#7d5c16`, kính `#1b2421`):
 
@@ -717,7 +717,7 @@ Tương phản: mặt/tường **1.2** → viền đầu bắt buộc (mũ tối
 
 **Silhouette:** giữ **đầu ấm trà** hôm nay (thân lathe, đai, nắp xoay có núm, **vòi** ở `+X` local, **quai cung** trên đỉnh có tay cầm gỗ). Thân trung bình (`width 1.02, height 1.0, depth 1.0, waist 1.0`), căng (`restLean +0.08`), `armRest: 'rail'`. Đỉnh quai ở 1.10. Quai cung + vòi lệch một bên là silhouette không ai có.
 
-**Đổi so với hôm nay (cần cho tilt đọc được):** vỏ ấm **bình thường màu da kem** `#f0cba4` như mặt 2D bình thường; **chỉ khi tilt** mới nóng lên đỏ `#e26252` như mặt 2D tilt. Hôm nay vỏ luôn đỏ `#c95849`, nên trạng thái tilt chỉ còn khác ở mày và hơi nước. Xem Q1.
+**Đổi so với hôm nay (cần cho tilt đọc được):** vỏ ấm **bình thường màu da kem** `#f0cba4` như mặt 2D bình thường; **chỉ khi tilt** mới nóng lên đỏ `#e26252` như mặt 2D tilt. Hôm nay vỏ luôn đỏ `#c95849`, nên trạng thái tilt chỉ còn khác ở mày và hơi nước. Đã chốt, xem §6.
 
 **Palette** (2D bình thường: nền `#5a3a28`, vòng `#e8a87c`, mặt `#f0cba4`, mày `#3c2618`, mắt `#2b1b12`, miệng `#5c3926`; 2D tilt: nền `#7f1d1d`, vòng `#ff7052`, mặt `#e26252` viền `#ffb399`, nét `#2d0909`, vệt nóng `#ff9f68`):
 
@@ -860,3 +860,11 @@ Lưu vào `F:\CODE\Poke\.handoff\shots\`, tên `p4b-*` hoặc `p4c-*`:
 6. `p4b-nong-tilt.png`: Nóng bình thường và tilt cạnh nhau, cùng camera; và một shot reduced motion lúc tilt.
 7. `p4x-10seat-reduced-motion.png`: bàn 10 ghế với reduced motion bật.
 8. `p4b-drill-before-after.png`: Drill 3 phase trước và sau (Cá, Cáo, Nóng).
+
+## 6. Quyết định đã chốt (2026-11-24)
+
+Người dùng chốt cả 3 câu theo đề xuất của bible này. P4b/P4c làm theo, không hỏi lại.
+
+1. **Nóng:** vỏ ấm màu kem `#f0cba4` khi bình thường, chuyển đỏ `#e26252` chỉ khi tilt (§3.9).
+2. **Đại gia:** đội fedora vành rộng; đai mũ vàng có 3 răng thấp gợi lại vương miện 2D (§3.6).
+3. **Đại gia:** ngồi sau chồng chip cao. Đó là stack thật xếp dạng tháp (`stackStyle: 'tower'`), không có chip giả (§3.6, prop 3).
