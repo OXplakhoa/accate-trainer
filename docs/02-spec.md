@@ -209,6 +209,8 @@ Bot **chỉ biết**: 2 lá của chính nó, các lá chung đã lật, lịch 
 | EV quyết định | So EV của các hành động hợp lệ | Từ equity + pot + khoản phải bỏ (call/fold chính xác; bet/raise ước lượng có ghi giả định) |
 | Spot "rõ ràng" | Chênh lệch giữa equity và equity cần > 5 điểm % | Dùng cho chỉ số đúng/sai và Tournament review |
 
+Pot odds trong mọi mode tính theo phần pot gọi được, bỏ chip sẽ trả lại (✅ D52).
+
 Chất lượng quyết định **chỉ** chấm trên thông tin tại thời điểm quyết định, không theo kết quả ván.
 
 ---

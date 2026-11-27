@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CoachPanel } from '../../../src/ui/sandbox/coach/CoachPanel';
 import {
   assertHandInvariants,
   betAction,
@@ -21,7 +24,7 @@ import {
 } from '../../../src/engine/calculator';
 import { formatCard, parseCard } from '../../../src/engine/cards';
 import { addChips, CHIP_SET, emptyChips, subtractChips, type ChipCounts } from '../../../src/engine/chips';
-import { buildDrillSpotSolution } from '../../../src/engine/drill/solver';
+import { buildDrillSpotSolution, extractPublicTimelineForState } from '../../../src/engine/drill/solver';
 import type { HandState, Street } from '../../../src/engine/handTypes';
 import { getRivalSeatMetadata, type RivalId } from '../../../src/engine/rivals';
 import { createRng } from '../../../src/engine/rng';
@@ -33,11 +36,53 @@ import {
   gradeSelfCalc,
 } from '../../../src/engine/coach';
 import type { CoachInput, CoachReport } from '../../../src/engine/coach/types';
+import { createCoachWorkerPayload, createPayloadReportJob } from '../../../src/ui/sandbox/coach/payload';
+import { handleCoachWorkerMessage, type CoachWorkerMessage } from '../../../src/ui/sandbox/coach/workerHandler';
+import { appendSandboxGrade, readSandboxGrades } from '../../../src/ui/drill/progressStorage';
 
 const HERO_ID = 'hero';
 const DEFAULT_STACK: ChipCounts = Object.freeze({ 5: 10, 10: 10, 50: 0, 100: 0 });
 const ROYAL_BOARD = 'As Ks Qs Js Ts';
 const COACH_SEED = 'coach-tests';
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe('public coach input', () => {
+  it('reconstructs the worker RNG from a public-only payload', () => {
+    const input = flushFixture();
+    const { state } = input;
+    const payload = createCoachWorkerPayload(state, {
+      heroId: input.heroId, seatRivalIds: input.seatRivalIds, rivalSeats: input.rivalSeats,
+      equitySamples: input.equitySamples, perRivalSamples: input.perRivalSamples,
+      sessionSeed: COACH_SEED, handNumber: 1, decisionIndex: 0,
+    });
+    const serialized = JSON.stringify(payload);
+    expect(serialized).not.toMatch(/holeCards|deck|outcome/i);
+    for (const seat of state.seats.filter((seat) => seat.playerId !== HERO_ID)) {
+      for (const card of seat.holeCards ?? []) expect(serialized).not.toContain(JSON.stringify(card));
+    }
+    assertHandInvariants(state);
+    const job = createPayloadReportJob(structuredClone(payload));
+    while (!job.step(7).done) assertHandInvariants(state);
+    assertHandInvariants(state);
+    expect(job.result()).toEqual(buildCoachReport(input));
+  });
+  it('matches the state path without including hidden cards, deck or outcome', () => {
+    const input = flushFixture();
+    const { state, ...rest } = input;
+    const publicInput = {
+      ...rest,
+      snapshot: extractDecisionSnapshot(state, input.heroId, { includePublicSeats: true }),
+      publicTimeline: extractPublicTimelineForState(state),
+    };
+    const serialized = JSON.stringify(publicInput);
+    expect(serialized).not.toMatch(/holeCards|deck|outcome/);
+    const job = createCoachReportJob(publicInput);
+    while (!job.step(7).done) assertHandInvariants(state);
+    assertHandInvariants(state);
+    expect(job.result()).toEqual(buildCoachReport(input));
+  });
+});
 
 function startFixture(options: {
   readonly hero?: string;
@@ -300,6 +345,43 @@ describe('Coach report', () => {
     expect(job.result()).toEqual(report);
   });
 
+  it('shows the effective equity that drives EV as the Hiện số headline in a side-pot spot', () => {
+    const river = checkToStreet(startFixture({ board: ROYAL_BOARD, openerId: 'r3' }), 'river');
+    const state = mustApply(river, 'r3', betAction(river, 'r3', 20)).state;
+    const report = summarize(coachInput(state));
+    const { effectiveEquity, overall } = report.equity;
+    // overall (1/4, beats all three) differs from the pot-weighted equity (25/60) used for EV.
+    expect(overall.equity).not.toBeCloseTo(effectiveEquity, 3);
+    const eligible = report.equity.pots.reduce((sum, pot) => sum + (pot.heroEligible ? pot.potBeforeCall + pot.heroAddedAmount : 0), 0);
+    expect(report.ev.call!.ev).toBeCloseTo(effectiveEquity * eligible - report.callAmount, 10);
+    const fmt = (n: number) => Number((n * 100).toFixed(1)).toLocaleString('vi-VN');
+    vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
+    const html = renderToStaticMarkup(createElement(CoachPanel, {
+      level: 'show', onLevel: () => {}, pot: 40, call: 20, street: 'river', active: true,
+      answers: {}, onAnswers: () => {}, report, feedback: null,
+    }));
+    expect(html).toContain(`Equity dùng cho EV và kết luận: ${fmt(effectiveEquity)}%`);
+    expect(html).toContain(`Equity pot chính trước ${overall.opponentIds.length} đối thủ: ${fmt(overall.equity)}%`);
+    expect(html).not.toContain('Equity chung:');
+    expect(html.indexOf('Người chưa hành động')).toBeGreaterThan(-1);
+    expect(html.indexOf('Người chưa hành động')).toBeLessThan(html.indexOf('EV fold'));
+  });
+
+  it('shows one equity number in a single-pot spot, equal to overall', () => {
+    const river = checkToStreet(headsUpPreflop(startFixture({ board: ROYAL_BOARD })), 'river');
+    const report = summarize(coachInput(mustApply(river, 'r1', betAction(river, 'r1', 20)).state));
+    {
+      expect(report.equity.pots).toHaveLength(1);
+      expect(report.equity.effectiveEquity).toBe(report.equity.overall.equity);
+      vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
+    const html = renderToStaticMarkup(createElement(CoachPanel, {
+        level: 'show', onLevel: () => {}, pot: 40, call: 20, street: 'river', active: true,
+        answers: {}, onAnswers: () => {}, report, feedback: null,
+      }));
+      expect(html).not.toContain('chỉ pot chính');
+    }
+  });
+
   it('grades a fold when the main pot is multiway even though the heads-up slice favors a call', () => {
     let state = startFixture({ hero: '3c Qd', board: '5c 2d Ts 2c Ac' });
     state = mustApply(state, 'r1', betAction(state, 'r1', 5)).state;
@@ -342,7 +424,18 @@ describe('Coach report', () => {
     expect(report.clearSpot?.signedMarginPp).toBeCloseTo(100 * (expectedReturn - 25) / 90, 10);
     expect(gradeSelfCalc({ report, answers: {}, action: 'fold' }).action.status).toBe('good');
     expect(gradeSelfCalc({ report, answers: {}, action: 'call' }).action.status).toBe('mistake');
+    for (const chunk of [1, 7, 37, Infinity]) {
+      const job = createCoachReportJob(input);
+      while (!job.step(chunk).done) assertHandInvariants(state);
+      assertHandInvariants(state);
+      expect(job.result()).toEqual(report);
+    }
 
+    const payload = createCoachWorkerPayload(state, { heroId: input.heroId, seatRivalIds: input.seatRivalIds, rivalSeats: input.rivalSeats, equitySamples: input.equitySamples, perRivalSamples: input.perRivalSamples, sessionSeed: COACH_SEED, handNumber: 1, decisionIndex: 0 });
+    const messages: CoachWorkerMessage[] = [];
+    handleCoachWorkerMessage(payload, (message) => messages.push(message), (run) => run());
+    expect(messages.at(-1)).toEqual({ type: 'result', report });
+    assertHandInvariants(state);
     const { solution } = buildDrillSpotSolution({ ...input, conceptId: 'ev-comparison' });
     expect(solution.clearSpot.recommendedAction).toBe('call');
     assertHandInvariants(state);
@@ -540,7 +633,16 @@ describe('Coach self-calc grading', () => {
     const grade = gradeSelfCalc({ report, answers: { potOddsPercent: 25 }, action: 'call' });
     expect(grade.fields.potOddsPercent).toMatchObject({ status: 'wrong', noteVi: 'Lệch 3,6 điểm %.' });
     expect(grade.fields.potOddsPercent.delta).toBeCloseTo(25 - 100 * 15 / 70, 10);
-    expect(buildCoachGradeSummary({ report, grade }).fields.potOddsPercent).toBe(grade.fields.potOddsPercent);
+    const summary = buildCoachGradeSummary({ report, grade });
+    expect(summary.fields.potOddsPercent).toBe(grade.fields.potOddsPercent);
+    let raw: string | null = null;
+    const store = { getItem: () => raw, setItem: (_key: string, value: string) => { raw = value; } };
+    appendSandboxGrade(summary, store);
+    expect(readSandboxGrades(store)[0]).toEqual(summary);
+    expect(readSandboxGrades(store)[0]?.source).toBe('sandbox');
+    expect(Math.abs(readSandboxGrades(store)[0]!.fields.potOddsPercent!.delta!).toFixed(1)).toBe('3.6');
+    expect(Object.keys(readSandboxGrades(store)[0]!.fields)).toEqual(['potOddsPercent']);
+    assertHandInvariants(state);
   });
 
   it('matches the shared Drill counts, probabilities, tolerance and pot odds', () => {
@@ -599,5 +701,17 @@ describe('Coach self-calc grading', () => {
     // Four shares of 1/4 and pot odds 20/100 = 20% give exactly 5 pp.
     const marginal = summarize(coachInput(fourWay));
     expect(gradeSelfCalc({ report: marginal, answers: {}, action: 'call' }).action.status).toBe('marginal');
+  });
+});
+
+describe('K3 skipped Sandbox answers', () => {
+  it('reveals expected values while recording no skipped fields', () => {
+    const input = flushFixture();
+    const report = summarize(input);
+    const grade = gradeSelfCalc({ report, answers: {}, action: 'call' });
+    expect(grade.fields.outs.expected).not.toBeNull();
+    expect(grade.fields.potOddsPercent.expected).not.toBeNull();
+    expect(buildCoachGradeSummary({ report, grade }).fields).toEqual({});
+    assertHandInvariants(input.state);
   });
 });

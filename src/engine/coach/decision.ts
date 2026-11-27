@@ -2,13 +2,18 @@ import { extractDecisionSnapshot, type OpponentRangeInput } from '../calculator'
 import { extractPublicTimelineForState, findPrimaryRivalSeat } from '../drill/solver';
 import { calculatePots } from '../pots';
 import { estimateRivalRange, inferPublicActionFromTimeline, type RivalRangeEstimate } from '../rivals';
-import type { CoachInput } from './types';
+import type { CoachInput, CoachPublicInput } from './types';
 
 /** The only boundary at which Coach accesses a hand state. */
-export function prepareCoachDecision(input: CoachInput) {
-  const { state, heroId, seatRivalIds, rivalSeats, nongTiltState } = input;
-  const snapshot = extractDecisionSnapshot(state, heroId, { includePublicSeats: true });
-  const publicTimeline = extractPublicTimelineForState(state);
+export function prepareCoachDecision(input: CoachInput | CoachPublicInput) {
+  const { heroId, seatRivalIds, rivalSeats, nongTiltState } = input;
+  const snapshot = 'state' in input
+    ? extractDecisionSnapshot(input.state, heroId, { includePublicSeats: true })
+    : input.snapshot;
+  const publicTimeline = 'state' in input ? extractPublicTimelineForState(input.state) : input.publicTimeline;
+  if (snapshot.heroId !== heroId) {
+    throw new Error('Coach snapshot hero does not match the requested hero.');
+  }
   if (snapshot.legalActions === null || snapshot.activeOpponentCount === 0) {
     throw new Error('Coach requires an active hero decision with a contesting opponent.');
   }

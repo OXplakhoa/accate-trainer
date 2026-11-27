@@ -33,7 +33,10 @@ export interface AudioSettings {
   readonly timer: number;
 }
 
+export type CoachLevel = 'off' | 'self' | 'show';
+
 export interface SandboxSettings {
+  readonly coachLevel: CoachLevel;
   readonly playerCount: number;
   readonly enabledRivalIds: readonly RivalId[];
   readonly enablePreflopBetting: boolean;
@@ -122,6 +125,16 @@ export interface StatusNotice {
 }
 
 export interface SandboxSessionState {
+  readonly deferReview?: boolean;
+  readonly pendingReview?: {
+    readonly handNumber: number;
+    readonly hand: HandState;
+    readonly decisions: readonly HeroDecisionRecord[];
+    readonly seatProfiles: Readonly<Record<string, SeatProfileInfo>>;
+    readonly nongTiltStateDuringHand: NongTiltState;
+    readonly sessionSeed: string;
+    readonly lang: TerminologyLanguage;
+  } | null;
   readonly sessionSeed: string;
   readonly handNumber: number;
   readonly phase: 'in-hand' | 'between-hands';
@@ -164,6 +177,8 @@ export interface HeroActionValidation {
   readonly raiseToAmount: number | null;
   readonly raiseAddedAmount: number | null;
   readonly validationHintVi: string | null;
+  /** Pot hero can win when calling (excludes uncalled excess); null when nothing to call. */
+  readonly callablePot?: number | null;
 }
 
 export type DealAnimationEndOutcome = 'completed' | 'superseded';

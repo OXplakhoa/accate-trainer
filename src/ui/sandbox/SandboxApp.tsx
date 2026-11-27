@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   calculatePots,
+  type CoachAnswers,
+  type CoachReport,
   chipValue,
   DENOMINATIONS,
   emptyChips,
@@ -11,6 +13,12 @@ import {
   type SeatState,
   type TableSeat as BoundarySeat,
 } from '../../engine';
+import { CoachPanel } from './coach/CoachPanel';
+import { createGradeFlow, EMPTY_FEEDBACK, feedbackAtHeroTurnStart, type CoachFeedbackState, type GradeFlow, type HeroActionType } from './coach/gradeFlow';
+import { startReviewJob } from './reviewJob';
+import { startReportJob } from './coach/reportJob';
+import { appendSandboxGrade } from '../drill/progressStorage';
+import { createCoachWorkerPayload } from './coach/payload';
 import { buildSandboxTableView } from './tableView';
 import { ChipSvg } from './assets/ChipSvg';
 import { PlayingCard } from './assets/PlayingCard';
@@ -37,7 +45,6 @@ import {
   getSeatRivalMetadata,
   inviteRivalAtBoundary,
   isSeatCardsRevealed,
-  performHeroAction,
   performHeroAutoTimeout,
   performHeroOutOfTurn,
   rebuyPlayerAtBoundary,
@@ -70,6 +77,7 @@ import {
   type SandboxAppProps,
   type SandboxSessionState,
   type SandboxSettings,
+  type CoachLevel,
 } from './types';
 import './sandbox.css';
 
@@ -114,10 +122,10 @@ export function SandboxApp({
         ...initialSettings?.audio,
       },
     };
-    const created = createSandboxSession({
+    const created = { ...createSandboxSession({
       seed: initialSeed,
       settings: mergedSettings,
-    });
+    }), deferReview: true };
     if (loaded.recoveredFromCorrupt) {
       return {
         ...created,
@@ -130,10 +138,15 @@ export function SandboxApp({
     return created;
   });
 
+  const [coachAnswers, setCoachAnswers] = useState<CoachAnswers>({});
+  const [coachFeedbackState, setCoachFeedbackState] = useState<CoachFeedbackState>(EMPTY_FEEDBACK);
+  const coachFeedback = coachFeedbackState.shown;
+  const previousCoachFeedback = coachFeedbackState.previous;
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewError, setReviewError] = useState(false);
   const [botsPaused, setBotsPaused] = useState(false);
   const [expandAllSeatDetails, setExpandAllSeatDetails] = useState(false);
   const [systemReducedMotion, setSystemReducedMotion] = useState<boolean>(() =>
@@ -142,6 +155,18 @@ export function SandboxApp({
 
   const effectiveReducedMotion = session.appliedSettings.reducedMotion || systemReducedMotion;
   const lang = session.appliedSettings.terminology;
+
+  useEffect(() => {
+    const pending = session.pendingReview;
+    if (!pending) return;
+    setReviewError(false);
+    return startReviewJob(
+      pending,
+      (review) => setSession((prev) => prev.pendingReview === pending
+        ? { ...prev, lastHandReview: review, pendingReview: null } : prev),
+      () => setReviewError(true),
+    );
+  }, [session.pendingReview]);
 
   const dealGenerationRef = useRef(1);
   const activeDealKey =
@@ -193,10 +218,21 @@ export function SandboxApp({
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  // Sync audio settings & dispose on unmount
+  // Sync audio settings, persist committed settings changes, & dispose on unmount
+  const persistedSettings = getPersistedSettingsForSession(session);
+  const lastPersistedSettingsRef = useRef<SandboxSettings>(persistedSettings);
+
   useEffect(() => {
     audioRef.current?.updateSettings(session.appliedSettings.audio);
   }, [session.appliedSettings.audio]);
+
+  useEffect(() => {
+    if (lastPersistedSettingsRef.current === persistedSettings) {
+      return;
+    }
+    lastPersistedSettingsRef.current = persistedSettings;
+    saveSandboxSettings(persistedSettings, storage);
+  }, [persistedSettings, storage]);
 
   useEffect(() => {
     return () => {
@@ -296,6 +332,63 @@ export function SandboxApp({
     activeHand !== null
       ? `${session.sessionSeed}:${session.handNumber}:${activeHand.phase}:${activeHand.activePlayerId}:${activeHand.timeline.length}:${dealGenerationRef.current}`
       : 'between';
+
+  // Controller turn identity: unchanged by chip exchanges inside the same Hero turn.
+  const heroTurnIdentity = getHeroTurnIdentity(session, dealGenerationRef.current);
+  useEffect(() => {
+    if (heroTurnIdentity === null) return;
+    setCoachAnswers({});
+    setCoachFeedbackState(feedbackAtHeroTurnStart);
+  }, [heroTurnIdentity]);
+
+  const buildPayload = useCallback((current: SandboxSessionState) => {
+    const hand = current.hand!;
+    const seatRivalIds: Record<string, NonNullable<(typeof current.seatProfiles)[string]['rivalId']>> = {};
+    const rivalSeats: Record<string, NonNullable<ReturnType<typeof getSeatRivalMetadata>>> = {};
+    for (const profile of Object.values(current.seatProfiles)) {
+      if (profile.rivalId !== null) {
+        seatRivalIds[profile.playerId] = profile.rivalId;
+        const metadata = getSeatRivalMetadata(current, profile.playerId);
+        if (metadata) rivalSeats[profile.playerId] = metadata;
+      }
+    }
+    return createCoachWorkerPayload(hand, {
+      heroId: HERO_PLAYER_ID, seatRivalIds, rivalSeats, nongTiltState: current.nongTiltStateAtHandStart,
+      sessionSeed: current.sessionSeed, handNumber: current.handNumber,
+      decisionIndex: current.heroDecisionsCurrentHand.length,
+    });
+  }, []);
+  const gradeFlowRef = useRef<GradeFlow | null>(null);
+  if (gradeFlowRef.current === null) {
+    gradeFlowRef.current = createGradeFlow({
+      getSession: () => sessionRef.current,
+      getGeneration: () => dealGenerationRef.current,
+      buildPayload: (before) => buildPayload(before),
+      save: (summary) => appendSandboxGrade(summary),
+      setFeedback: setCoachFeedbackState,
+    });
+  }
+  useEffect(() => {
+    const flow = gradeFlowRef.current;
+    return () => flow?.dispose();
+  }, [session.sessionSeed]);
+  useEffect(() => { setCoachFeedbackState(EMPTY_FEEDBACK); }, [session.sessionSeed]);
+  useEffect(() => { gradeFlowRef.current?.flush(session); }, [session]);
+  const [coachResult, setCoachResult] = useState<{ key: string; report: CoachReport | null; done: number; total: number; error?: boolean } | null>(null);
+  const showCoach = mode === 'sandbox' && session.appliedSettings.coachLevel === 'show' && isHeroTurn;
+  useEffect(() => {
+    if (!showCoach || heroTurnIdentity === null) return;
+    const key = heroTurnIdentity;
+    const payload = buildPayload(sessionRef.current);
+    setCoachResult({ key, report: null, done: 0, total: 0 });
+    return startReportJob(payload, {
+      result: (report) => setCoachResult({ key, report, done: 0, total: 0 }),
+      progress: (done, total) => setCoachResult({ key, report: null, done, total }),
+      error: () => setCoachResult({ key, report: null, done: 0, total: 0, error: true }),
+    }, { fallback: false });
+  }, [showCoach, heroTurnIdentity, buildPayload]);
+  const visibleCoachReport = showCoach && coachResult?.key === heroTurnIdentity ? coachResult.report : null;
+  const coachProgress = showCoach && !visibleCoachReport && !(coachResult?.key === heroTurnIdentity && coachResult.error) ? coachResult?.key === heroTurnIdentity ? coachResult : { done: 0, total: 0 } : null;
 
   // Soft cue once per Hero turn identity (AudioCore stays silent until a user gesture unlocks it).
   useEffect(() => {
@@ -466,11 +559,19 @@ export function SandboxApp({
   }, [unlockAudio]);
 
   const handleHeroAction = useCallback(
-    (type: 'fold' | 'check' | 'call' | 'bet' | 'raise') => {
+    (type: HeroActionType) => {
       unlockAudio();
-      setSession((prev) => performHeroAction(prev, type));
+      const current = sessionRef.current;
+      const generation = dealGenerationRef.current;
+      const updater = gradeFlowRef.current!.heroActionUpdater(
+        type,
+        getHeroTurnIdentity(current, generation),
+        generation,
+        { mode, level: current.appliedSettings.coachLevel, answers: coachAnswers, visibleReport: visibleCoachReport },
+      );
+      setSession(updater);
     },
-    [unlockAudio],
+    [unlockAudio, mode, coachAnswers, visibleCoachReport],
   );
 
   const handleHeroOutOfTurn = useCallback(
@@ -508,27 +609,22 @@ export function SandboxApp({
     (next: SandboxSettings, applyMode: 'apply-boundary' | 'new-session') => {
       unlockAudio();
       const { settings: sanitized } = sanitizeSettings(next);
-      audioRef.current?.updateSettings(sanitized.audio);
       if (applyMode === 'new-session') {
+        gradeFlowRef.current?.replaceSession();
         audioRef.current?.clearPlayedHistory();
         completedDealKeyRef.current = null;
         dealGenerationRef.current += 1;
       }
-      saveSandboxSettings(sanitized, storage);
       processedTurnKeyRef.current = null;
       setSession((prev) => applySettingsUpdate(prev, sanitized, applyMode));
     },
-    [storage, unlockAudio],
+    [unlockAudio],
   );
 
   const handleToggleMute = useCallback(() => {
     unlockAudio();
-    const next = toggleAudioMute(sessionRef.current);
-    sessionRef.current = next;
-    audioRef.current?.updateSettings(next.appliedSettings.audio);
-    saveSandboxSettings(getPersistedSettingsForSession(next), storage);
-    setSession(next);
-  }, [storage, unlockAudio]);
+    setSession((prev) => toggleAudioMute(prev));
+  }, [unlockAudio]);
 
   const handleTestAudio = useCallback(
     (channel: 'chips' | 'cards' | 'timer', draft: SandboxSettings) => {
@@ -806,7 +902,7 @@ export function SandboxApp({
                             : 'Ván đã hoàn tất.'}
                       </p>
                       <div className="sb-turn-status__btns">
-                        {session.lastHandReview && (
+                        {(session.lastHandReview || session.pendingReview) && (
                           <button
                             type="button"
                             className="sb-btn sb-btn--secondary sb-btn--sm"
@@ -847,6 +943,19 @@ export function SandboxApp({
             </div>
           </div>
 
+          {mode === 'sandbox' && <CoachPanel level={session.appliedSettings.coachLevel}
+            onLevel={(level: CoachLevel) => {
+              setSession((prev) => ({
+                ...prev,
+                appliedSettings: { ...prev.appliedSettings, coachLevel: level },
+                pendingSettings: prev.pendingSettings ? { ...prev.pendingSettings, coachLevel: level } : null,
+              }));
+              setCoachFeedbackState(EMPTY_FEEDBACK); setCoachAnswers({});
+            }} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
+            active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}
+            report={visibleCoachReport} feedback={coachFeedback} previousFeedback={previousCoachFeedback} progress={coachProgress} error={showCoach && coachResult?.key === heroTurnIdentity && !!coachResult.error}
+            playerNames={Object.fromEntries(Object.values(session.seatProfiles).map((profile) => [profile.playerId, profile.displayName]))} />}
+
           {session.phase === 'in-hand' && activeHand !== null ? (
             <HeroControls
               heroCards={heroSeat?.holeCards ?? null}
@@ -861,7 +970,7 @@ export function SandboxApp({
               pendingHeroLeave={session.pendingHeroLeave}
               isAwaitingPayout={activeHand.phase === 'awaiting-payout'}
               isHandComplete={activeHand.phase === 'complete'}
-              disableMidHandFeedback={disableMidHandFeedback}
+              disableMidHandFeedback={disableMidHandFeedback || (mode === 'sandbox' && session.appliedSettings.coachLevel !== 'show')}
               timerSlot={timerSlot}
               canPracticeSpot={canPracticeCurrentSpot}
               onStageChip={handleStageChip}
@@ -878,7 +987,7 @@ export function SandboxApp({
                   : undefined
               }
               onSettlePayout={handleSettlePayout}
-              onOpenReview={session.lastHandReview ? () => setReviewOpen(true) : undefined}
+              onOpenReview={session.lastHandReview || session.pendingReview ? () => setReviewOpen(true) : undefined}
               onNextHand={handleNextHand}
             />
           ) : session.boundary !== null ? (
@@ -892,7 +1001,7 @@ export function SandboxApp({
               onSeatHeroBack={() => setSession((prev) => seatHeroAtBoundary(prev))}
               onOpenExchange={() => setExchangeOpen(true)}
               onStartNextHand={handleNextHand}
-              onOpenReview={session.lastHandReview ? () => setReviewOpen(true) : undefined}
+              onOpenReview={session.lastHandReview || session.pendingReview ? () => setReviewOpen(true) : undefined}
             />
           ) : null}
         </div>
@@ -1024,6 +1133,12 @@ export function SandboxApp({
           onNextHand={handleNextHand}
           onClose={() => setReviewOpen(false)}
         />
+      )}
+      {reviewOpen && session.lastHandReview === null && session.pendingReview && (
+        <div className="sb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem lại ván">
+          <div className="sb-modal"><p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
+            <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={() => setReviewOpen(false)}>Đóng</button></div>
+        </div>
       )}
     </div>
   );

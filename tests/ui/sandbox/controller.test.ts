@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkReadyForNextHand,
+  buildCoachReport,
+  createRng,
   chipValue,
   createDeck,
   emptyChips,
@@ -759,12 +761,30 @@ describe('P4 Sandbox Controller — Invariants, C2–C7, T1–T4, X4–X6, Showd
     }
 
     // Verify every hero decision in review has finite potOdds, EV, qualityLabel & assumptions
+    let parityDecisions = 0;
     for (const dec of s.lastHandReview!.decisions) {
       expect(Number.isFinite(dec.chosenEv)).toBe(true);
       expect(Number.isFinite(dec.record.potOdds.requiredEquity)).toBe(true);
       expect(dec.assumptionsVi.length).toBeGreaterThan(0);
       expect(['Tốt', 'Sát nút', 'Chưa tối ưu', 'Sai lầm']).toContain(dec.qualityLabel);
+      if (!dec.record.fromOutOfTurn && ['fold', 'call', 'check'].includes(dec.record.chosenAction.type)) {
+        parityDecisions++;
+        const seatRivalIds = Object.fromEntries(Object.values(s.seatProfiles)
+          .filter((profile) => profile.rivalId !== null)
+          .map((profile) => [profile.playerId, profile.rivalId!]));
+        const coach = buildCoachReport({
+          state: dec.record.handStateAtDecision, heroId: HERO_PLAYER_ID, seatRivalIds, rivalSeats: {},
+          nongTiltState: s.nongTiltStateAtHandStart,
+          rng: createRng(s.sessionSeed).fork(`hand-${s.handNumber}`).fork(`coach-${dec.record.decisionIndex}`),
+        });
+        const action = dec.record.chosenAction.type;
+        expect({ equity: dec.estimatedEquity, samples: dec.equitySamples, ev: dec.chosenEv }).toEqual({
+          equity: coach.equity.effectiveEquity, samples: coach.equity.overall.samples,
+          ev: action === 'fold' ? coach.ev.fold.ev : action === 'call' ? coach.ev.call!.ev : coach.ev.check!.ev,
+        });
+      }
     }
+    expect(parityDecisions).toBeGreaterThan(0);
 
     // Start Hand #2: pending preflop setting MUST apply now at boundary!
     const hand2 = startNextHand(s);

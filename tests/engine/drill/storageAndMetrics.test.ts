@@ -82,6 +82,15 @@ function makeAttemptFixture(overrides: Partial<DrillAttemptRecord>, seq = 1): Dr
 }
 
 describe('P3 Drill — Metrics M1–M4, level-up suggestion D7, and resilient versioned storage', () => {
+  it('loads a legacy attempt without source with identical Drill metrics', () => {
+    assertPureInv1();
+    const original = recordCompletedAttempt(createInitialDrillPersistedState(), makeAttemptFixture({}));
+    const legacy = JSON.stringify(original);
+    expect(legacy).not.toContain('source');
+    const restored = parseDrillPersistedState(legacy).state;
+    expect(restored.attempts).toEqual(original.attempts);
+    expect(buildDrillProgressReport(restored)).toEqual(buildDrillProgressReport(original));
+  });
   it('repairs legacy Check scoring without dropping the saved attempt', () => {
     assertPureInv1();
     const legacy = makeAttemptFixture({

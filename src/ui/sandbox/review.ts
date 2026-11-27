@@ -1,5 +1,7 @@
 import {
   assumptionsContextFromSnapshot,
+  buildCoachReport,
+  createCoachReportJob,
   calculateBetOrRaiseEv,
   calculateCallEv,
   calculateCheckEv,
@@ -139,13 +141,16 @@ function classifyDecisionQuality(params: {
   return { label: 'Sai lầm', tone: 'mistake' };
 }
 
-function evaluateHeroDecision(
+/** Equity samples per review step; a step is the longest uninterrupted main-thread task. */
+export const REVIEW_STEP_SAMPLES = 16;
+
+function* evaluateHeroDecisionSteps(
   record: HeroDecisionRecord,
   seatProfiles: Readonly<Record<string, SeatProfileInfo>>,
   nongTiltStateDuringHand: NongTiltState,
   decisionRng: Rng,
   lang: TerminologyLanguage,
-): HeroDecisionReview {
+): Generator<void, HeroDecisionReview, void> {
   const { snapshot, chosenAction, potOdds, handStateAtDecision } = record;
   const publicTimelineAtDecision: PublicTimelineEvent[] = [];
   for (let i = 0; i < Math.min(record.timelineLengthAtDecision, handStateAtDecision.timeline.length); i++) {
@@ -203,14 +208,37 @@ function evaluateHeroDecision(
       });
       rangeSummariesVi.push(est.descriptionVi);
     }
+    yield;
   }
 
   let estimatedEquity: number | null = null;
   let equitySamples = 0;
   const equityRng = decisionRng.fork('equity');
+  let coachReport: ReturnType<typeof buildCoachReport> | null = null;
+  if (!record.fromOutOfTurn) {
+    try {
+      const seatRivalIds = Object.fromEntries(Object.values(seatProfiles)
+        .filter((profile) => profile.rivalId !== null)
+        .map((profile) => [profile.playerId, profile.rivalId!]));
+      yield;
+      const coachJob = createCoachReportJob({
+        state: handStateAtDecision, heroId: snapshot.heroId, seatRivalIds, rivalSeats: {},
+        nongTiltState: nongTiltStateDuringHand, rng: decisionRng,
+      });
+      yield;
+      while (!coachJob.step(REVIEW_STEP_SAMPLES).done) yield;
+      yield;
+      coachReport = coachJob.result();
+      yield;
+      estimatedEquity = coachReport.equity.effectiveEquity;
+      equitySamples = coachReport.equity.overall.samples;
+    } catch {
+      // Retain the legacy fallback for decisions the coach cannot evaluate.
+    }
+  }
   const assumptionsContext = assumptionsContextFromSnapshot(snapshot);
 
-  if (opponentRanges.length > 0) {
+  if (coachReport === null && opponentRanges.length > 0) {
     try {
       const eqRes = simulateEquity({
         heroCards: snapshot.heroCards,
@@ -275,21 +303,21 @@ function evaluateHeroDecision(
 
   if (estimatedEquity !== null) {
     assumptionsVi.push(
-      `Equity ước lượng qua Monte Carlo (${equitySamples} mẫu, seed "${equityRng.seed}") theo range đối thủ tại thời điểm quyết định.`,
+      `Equity ước lượng qua Monte Carlo (${equitySamples} mẫu, seed "${coachReport?.equity.overall.seedLabel ?? equityRng.seed}") theo range đối thủ tại thời điểm quyết định.`,
     );
   } else {
     assumptionsVi.push('Không đủ range đối thủ hợp lệ sau blockers; dùng equity tham chiếu 50%.');
   }
 
   // Always compute Fold EV = 0 (exact by definition, independent of equity/range simulation)
-  const foldEv = calculateFoldEv(assumptionsContext);
+  const foldEv = coachReport?.ev.fold ?? calculateFoldEv(assumptionsContext);
   candidates.push({ label: 'Fold', ev: foldEv.ev, precision: 'exact' });
 
   // Call EV if facing bet: formula is applied exactly to inputs, but output is estimated because input equity comes from range/Monte Carlo simulation
   let callEvVal: number | null = null;
   if (snapshot.toCall > 0 && snapshot.callAmount > 0) {
     const callRes = calculateCallEv({
-      potBeforeCall: snapshot.potBeforeCall,
+      potBeforeCall: potOdds.potBeforeCall,
       callAmount: snapshot.callAmount,
       equity: effectiveEquity,
       heroStack: snapshot.heroStack,
@@ -297,10 +325,10 @@ function evaluateHeroDecision(
       streetCap: snapshot.streetCap,
       assumptionsContext,
     });
-    callEvVal = callRes.ev;
+    callEvVal = coachReport?.ev.call?.ev ?? callRes.ev;
     candidates.push({
       label: `Call ${snapshot.callAmount}`,
-      ev: callRes.ev,
+      ev: callEvVal,
       precision: 'estimated',
     });
   }
@@ -315,10 +343,10 @@ function evaluateHeroDecision(
       heroStreetContribution: snapshot.heroStreetContribution,
       assumptionsContext,
     });
-    checkEvVal = checkRes.ev;
+    checkEvVal = coachReport?.ev.check?.ev ?? checkRes.ev;
     candidates.push({
       label: 'Check',
-      ev: checkRes.ev,
+      ev: checkEvVal,
       precision: 'estimated',
     });
   }
@@ -445,7 +473,7 @@ function evaluateHeroDecision(
     record,
     estimatedEquity,
     equitySamples,
-    equitySeed: equityRng.seed,
+    equitySeed: coachReport?.equity.overall.seedLabel ?? equityRng.seed,
     chosenActionLabel,
     turnLabelVi,
     chosenEv,
@@ -461,10 +489,7 @@ function evaluateHeroDecision(
   });
 }
 
-/**
- * Builds the end-of-hand review from the exact timeline and hero decision-time snapshots (Spec §7, H1 #19, X3).
- */
-export function buildHandReview(params: {
+export interface HandReviewParams {
   readonly handNumber: number;
   readonly hand: HandState;
   readonly heroId: string;
@@ -473,7 +498,25 @@ export function buildHandReview(params: {
   readonly nongTiltStateDuringHand: NongTiltState;
   readonly reviewRng: Rng;
   readonly lang: TerminologyLanguage;
-}): HandReviewSummary {
+}
+
+export interface HandReviewJob {
+  /** Runs one bounded slice of work. Returns true when the review is ready. */
+  step(): boolean;
+  result(): HandReviewSummary;
+}
+
+/**
+ * Builds the end-of-hand review from the exact timeline and hero decision-time snapshots (Spec §7, H1 #19, X3).
+ */
+export function buildHandReview(params: HandReviewParams): HandReviewSummary {
+  const job = createHandReviewJob(params);
+  while (!job.step()) { /* run to completion */ }
+  return job.result();
+}
+
+/** Same result as `buildHandReview`, but split into steps of at most `REVIEW_STEP_SAMPLES` equity samples. */
+export function createHandReviewJob(params: HandReviewParams): HandReviewJob {
   const { hand, heroId, seatProfiles, lang } = params;
   const heroSeat = hand.seats.find((s) => s.playerId === heroId);
   const heroInvested = heroSeat?.totalContribution ?? 0;
@@ -508,15 +551,23 @@ export function buildHandReview(params: {
   const foldWinnerId = hand.outcome?.kind === 'fold-win' ? hand.outcome.winnerId : null;
   const foldWinPotAmount = hand.outcome?.kind === 'fold-win' ? hand.outcome.potAmount : 0;
 
-  const reviewedDecisions = params.decisions.map((rec, idx) =>
-    evaluateHeroDecision(
-      rec,
-      seatProfiles,
-      params.nongTiltStateDuringHand,
-      params.reviewRng.fork(`decision-${idx}`),
-      lang,
-    ),
-  );
+  const reviewedDecisions: HeroDecisionReview[] = [];
+  const work = (function* () {
+    for (const rec of params.decisions) {
+      reviewedDecisions.push(yield* evaluateHeroDecisionSteps(
+        rec,
+        seatProfiles,
+        params.nongTiltStateDuringHand,
+        params.reviewRng.fork(`coach-${rec.decisionIndex}`),
+        lang,
+      ));
+      yield;
+    }
+  })();
+  let finished = false;
+  let summary: HandReviewSummary | null = null;
+
+  const assemble = (): HandReviewSummary => {
 
   let outcomeBannerVi: string;
   if (heroSeat === undefined) {
@@ -547,4 +598,20 @@ export function buildHandReview(params: {
     foldWinnerId,
     foldWinPotAmount,
   });
+  };
+
+  return {
+    step() {
+      if (finished) return true;
+      if (work.next().done) {
+        finished = true;
+        summary = assemble();
+      }
+      return finished;
+    },
+    result() {
+      if (summary === null) throw new Error('hand review is not finished');
+      return summary;
+    },
+  };
 }

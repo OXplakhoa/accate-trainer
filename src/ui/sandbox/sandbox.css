@@ -2050,3 +2050,14 @@
     gap: 4px;
   }
 }
+.accate-sandbox .sb-coach { background: #173b31; color: #f5eee2; border: 1px solid #b79b6e; border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
+.accate-sandbox .sb-coach__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.accate-sandbox .sb-coach h2 { margin: 0; font-size: 1rem; }
+.accate-sandbox .sb-coach p { margin: 6px 0; }
+.accate-sandbox .sb-coach .sb-coach__prev { margin: 2px 0; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.accate-sandbox .sb-coach select, .accate-sandbox .sb-coach input { color: #172820; background: #fff; border: 1px solid #999; border-radius: 4px; padding: 5px; }
+.accate-sandbox .sb-coach__inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.accate-sandbox .sb-coach__inputs label { display: grid; gap: 3px; }
+.accate-sandbox .sb-coach__summary p { margin: 2px 0; }
+.accate-sandbox .sb-coach__summary details { margin-top: 2px; }
+.accate-sandbox .sb-coach__inputs input { width: 100%; min-width: 0; box-sizing: border-box; }

@@ -3,7 +3,6 @@ import {
   applyAction,
   BET_STEP,
   buildRivalDecisionInput,
-  calculatePotOddsFromSnapshot,
   checkHandInvariants,
   checkInv1,
   checkReadyForNextHand,
@@ -60,6 +59,7 @@ import {
   translateBoundaryError,
   translateHandError,
 } from './format';
+import { calculateCallablePotOdds, callablePotBeforeCall } from './callablePot';
 import { buildHandReview } from './review';
 import {
   DEFAULT_SANDBOX_SETTINGS,
@@ -197,16 +197,17 @@ function finalizeCompletedHand(
   const sessionRng = createRng(session.sessionSeed);
   const handRng = sessionRng.fork(`hand-${session.handNumber}`);
 
-  const review = buildHandReview({
+  const reviewParams = {
     handNumber: session.handNumber,
     hand: completedHand,
     heroId: HERO_PLAYER_ID,
     decisions,
     seatProfiles: session.seatProfiles,
     nongTiltStateDuringHand: session.nongTiltStateAtHandStart,
-    reviewRng: handRng.fork('review'),
+    reviewRng: handRng,
     lang: session.appliedSettings.terminology,
-  });
+  };
+  const review = session.deferReview ? null : buildHandReview(reviewParams);
 
   const publicSummary = summarizeCompletedHandForRivals(completedHand);
   const nextTiltState = updateNongTiltStateAtBoundary(
@@ -223,6 +224,11 @@ function finalizeCompletedHand(
     pendingHeroOutOfTurnDecision: null,
     heroDecisionsCurrentHand: decisions,
     lastHandReview: review,
+    pendingReview: session.deferReview ? {
+      handNumber: session.handNumber, hand: completedHand, decisions,
+      seatProfiles: session.seatProfiles, nongTiltStateDuringHand: session.nongTiltStateAtHandStart,
+      sessionSeed: session.sessionSeed, lang: session.appliedSettings.terminology,
+    } : null,
     stagedChips: emptyChips(),
     stagedHistory: [],
   };
@@ -572,6 +578,9 @@ export function getHeroActionValidation(session: SandboxSessionState): HeroActio
     canConfirmRaise,
     raiseToAmount: canConfirmRaise ? candidateRaiseTo : null,
     raiseAddedAmount: canConfirmRaise ? stagedValue : null,
+    callablePot: legalActions.callAmount !== null && legalActions.callAmount > 0
+      ? callablePotBeforeCall(hand.seats, HERO_PLAYER_ID, legalActions.callAmount)
+      : null,
     validationHintVi,
   };
 }
@@ -635,7 +644,7 @@ function captureHeroDecisionRecord(
   fromOutOfTurn: boolean,
 ): HeroDecisionRecord {
   const snapshot = buildDecisionSnapshot(hand, fromOutOfTurn);
-  const potOdds = calculatePotOddsFromSnapshot(snapshot);
+  const potOdds = calculateCallablePotOdds(hand.seats, HERO_PLAYER_ID, snapshot.potBeforeCall, snapshot.callAmount);
   const activeOpponentIds = hand.seats
     .filter((s) => s.playerId !== HERO_PLAYER_ID && s.status !== 'folded')
     .map((s) => s.playerId);
@@ -661,7 +670,7 @@ function capturePendingHeroOutOfTurnDecision(
   declaration: OutOfTurnDeclaration,
 ): PendingHeroOutOfTurnDecision {
   const snapshot = buildDecisionSnapshot(preDeclareHand, true);
-  const potOdds = calculatePotOddsFromSnapshot(snapshot);
+  const potOdds = calculateCallablePotOdds(preDeclareHand.seats, HERO_PLAYER_ID, snapshot.potBeforeCall, snapshot.callAmount);
   const activeOpponentIds = preDeclareHand.seats
     .filter((s) => s.playerId !== HERO_PLAYER_ID && s.status !== 'folded')
     .map((s) => s.playerId);
@@ -1802,10 +1811,10 @@ export function applySettingsUpdate(
   const { settings } = sanitizeSettings(draftSettings);
 
   if (mode === 'new-session') {
-    return createSandboxSession({
-      seed: generateUiSeed(),
-      settings,
-    });
+    return {
+      ...createSandboxSession({ seed: generateUiSeed(), settings }),
+      deferReview: session.deferReview,
+    };
   }
 
   const withLiveUiPrefs: SandboxSettings = Object.freeze({
