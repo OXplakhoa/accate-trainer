@@ -1024,6 +1024,30 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
 
         const heroRect = projectSpriteBillboard(heroBubble, camera, vp.canvasWidth, vp.canvasHeight);
 
+        const heroAnchors = ['HeroArmLeft', 'HeroArmRight'].map((arm) =>
+          projectToScreen(
+            characters.root.getObjectByName(arm)!.getObjectByName('HeroPalm')!
+              .getWorldPosition(new three.Vector3()),
+            camera,
+            vp.canvasWidth,
+            vp.canvasHeight,
+          ),
+        );
+        const heroCenter = rectCenter(heroRect);
+        const distanceToBadge = (point: typeof heroCenter) =>
+          Math.hypot(point.x - heroCenter.x, point.y - heroCenter.y);
+        const rivalDistances = characters.root.children
+          .filter((figure) => figure.visible && figure.name !== 'HeroPresence')
+          .flatMap((figure) => [
+            rectCenter(projectObjectGeometry(figure.getObjectByName('RivalHeadPivot')!, camera, vp.canvasWidth, vp.canvasHeight)),
+            projectToScreen(figure.getObjectByName('RivalChest')!.getWorldPosition(new three.Vector3()), camera, vp.canvasWidth, vp.canvasHeight),
+          ])
+          .map(distanceToBadge);
+        expect(
+          Math.min(...heroAnchors.map(distanceToBadge)),
+          `${seatCount} seats ${vp.windowLabel}: Hero badge must stay nearer to Hero's hands`,
+        ).toBeLessThan(Math.min(...rivalDistances));
+
         // Edge margins >= 4px
         expect(heroRect.minX, `${seatCount} seats ${vp.windowLabel} left`).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
         expect(vp.canvasWidth - heroRect.maxX, `${seatCount} seats ${vp.windowLabel} right`).toBeGreaterThanOrEqual(MIN_CLEARANCE_PX);
@@ -1100,6 +1124,35 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
               vp.canvasHeight,
             ),
           })),
+          ...rivals.flatMap((id) => [
+            {
+              label: `RivalCards-${id}`,
+              rect: projectObjectGeometry(
+                rig.root.getObjectByName(`RivalCards-${id}`)!,
+                camera,
+                vp.canvasWidth,
+                vp.canvasHeight,
+              ),
+            },
+            {
+              label: `SeatBet-${id}`,
+              rect: projectObjectGeometry(
+                rig.root.getObjectByName(`SeatBet-${id}`)!,
+                camera,
+                vp.canvasWidth,
+                vp.canvasHeight,
+              ),
+            },
+            {
+              label: `SeatStack-${id}`,
+              rect: projectObjectGeometry(
+                rig.root.getObjectByName(`SeatStack-${id}`)!,
+                camera,
+                vp.canvasWidth,
+                vp.canvasHeight,
+              ),
+            },
+          ]),
         ];
 
         for (const obstacle of obstacles) {

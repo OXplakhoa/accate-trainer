@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyChips, initialDistribution, RIVAL_IDS, type ChipCounts, type RivalId } from '../../../src/engine';
+import { createRng, emptyChips, initialDistribution, RIVAL_IDS, type ChipCounts, type RivalId } from '../../../src/engine';
 import type { SceneTableSnapshot } from '../../../src/ui/drill3d/contract';
 import { CHIP_RADIUS } from '../../../src/ui/drill3d/scene/outs';
 import {
@@ -939,25 +939,20 @@ describe('multi-seat screen-space projection tests (4–10 seats × 320×700, 39
     }
   });
 
-  it('keeps posed rival heads, hole cards (face-down & revealed), bet stacks, and personal stacks clear of badges and keeps every badge nearest to its own rival across 5–10 seats, 3 viewports, Flop/Turn/River, and longest labels', async () => {
+  it.each([5, 6, 7, 8, 9, 10])('keeps badges clear of rivals and attached to their owners at %i seats', async (seatCount) => {
     const three = await import('three');
     const { buildCharacters, getLiveCharacterPose } = await import(
       '../../../src/ui/drill3d/scene/buildCharacters'
     );
     const { buildTabletop } = await import('../../../src/ui/drill3d/scene/buildTabletop');
+    const { disposeObject3DResources } = await import('../../../src/ui/drill3d/scene/palette');
     const { computeAdaptiveFov, computeCameraPreset } = await import(
       '../../../src/ui/drill3d/scene/sceneController'
     );
 
     const chars = buildCharacters(RIVAL_IDS);
-    const streets: readonly ('flop' | 'turn' | 'river')[] = ['flop', 'turn', 'river'];
-    const labelVariants: readonly {
-      readonly name: string;
-      readonly action: { readonly type: 'raise'; readonly amount: number };
-    }[] = [
-      { name: 'Raise 50', action: { type: 'raise', amount: 50 } },
-      { name: 'All-in 495 / Raise 500 (max-width)', action: { type: 'raise', amount: 500 } },
-    ];
+    const streets = ['flop', 'turn', 'river', 'showdown'] as const;
+    const longestAction = { type: 'raise', amount: 500 } as const;
     const threeDenomBet: ChipCounts = { 5: 6, 10: 5, 50: 2, 100: 0 };
 
     const projectSprite = (
@@ -1053,231 +1048,134 @@ describe('multi-seat screen-space projection tests (4–10 seats × 320×700, 39
       ],
     };
 
-    for (let seatCount = 5; seatCount <= 10; seatCount += 1) {
-      const orders = headOrdersBySeatCount[seatCount]!;
-      const preset = computeCameraPreset('decision', seatCount);
+    const rng = createRng('p3-badge-attachment').fork(String(seatCount));
+    const orders = [
+      ...headOrdersBySeatCount[seatCount]!,
+      ...Array.from({ length: 24 }, () => rng.shuffle(RIVAL_IDS).slice(0, seatCount - 1)),
+    ];
+    const preset = computeCameraPreset('decision', seatCount);
 
-      for (const rivals of orders) {
-        const layouts = computeSeatLayouts(rivals);
-        chars.setSeatLayouts(rivals, layouts);
+    for (const rivals of orders) {
+      const layouts = computeSeatLayouts(rivals);
+      chars.setSeatLayouts(rivals, layouts);
+      const baseSpot = makeMultiSeatSpot(rivals, longestAction);
+      const potChips = makeChips({
+        5: seatCount * threeDenomBet[5],
+        10: seatCount * threeDenomBet[10],
+        50: seatCount * threeDenomBet[50],
+      });
 
-        for (const variant of labelVariants) {
-          const baseSpot = makeMultiSeatSpot(rivals, variant.action);
-          const matchingPotChips = makeChips({
-            5: seatCount * threeDenomBet[5],
-            10: seatCount * threeDenomBet[10],
-            50: seatCount * threeDenomBet[50],
-            100: 0,
+      for (const street of streets) {
+        const showdown = street === 'showdown';
+        const liveStreet = showdown ? 'river' : street;
+        const boardSize = street === 'flop' ? 3 : street === 'turn' ? 4 : 5;
+        const rig = buildTabletop({
+          ...baseSpot,
+          board: baseSpot.board.slice(0, boardSize),
+          live: {
+            ...baseSpot.live!,
+            street: liveStreet,
+            activePlayerName: showdown ? null : 'Hero',
+            potChips,
+            seats: baseSpot.live!.seats.map((seat, i) => ({
+              ...seat,
+              isActor: !showdown && i === 0,
+              streetChips: threeDenomBet,
+              lastAction: longestAction,
+              revealedCards: showdown && i !== 0
+                ? baseSpot.heroCards
+                : seat.revealedCards,
+            })),
+          },
+        });
+        rig.root.updateMatrixWorld(true);
+        chars.applyPose(getLiveCharacterPose(null, !showdown, showdown ? null : liveStreet, layouts));
+        chars.root.updateMatrixWorld(true);
+
+        for (const vp of PROJECTION_VIEWPORTS) {
+          const { canvasWidth: width, canvasHeight: height } = vp;
+          const aspect = width / height;
+          const fov = computeAdaptiveFov(preset.baseFov, preset.minHFov, aspect);
+          const camera = new three.PerspectiveCamera(fov, aspect, 0.1, 32);
+          camera.position.set(...preset.position);
+          camera.lookAt(...preset.target);
+          camera.updateMatrixWorld(true);
+          camera.updateProjectionMatrix();
+
+          const project = (point: THREE.Vector3) => projectToScreen(point, camera, width, height);
+          const vertices = (obj: THREE.Object3D) => projectMeshVertices(obj, camera, width, height);
+          const center = (rect: ScreenRect) => ({
+            x: (rect.minX + rect.maxX) / 2,
+            y: (rect.minY + rect.maxY) / 2,
           });
-          const rig = buildTabletop({
-            ...baseSpot,
-            live: {
-              ...baseSpot.live!,
-              potChips: matchingPotChips,
-              seats: baseSpot.live!.seats.map((s) => ({
-                ...s,
-                streetChips: threeDenomBet,
-                lastAction: variant.action,
-              })),
-            },
+          const distance = (a: ReturnType<typeof center>, b: ReturnType<typeof center>) =>
+            Math.hypot(a.x - b.x, a.y - b.y);
+          const allBadges = (['hero', ...rivals] satisfies TableSeatId[]).map((id) => {
+            const sprite = rig.root.getObjectByName(`SeatBubble-${id}`);
+            expect(sprite).toBeInstanceOf(three.Sprite);
+            const rect = projectSprite(sprite as THREE.Sprite, camera, width, height);
+            return { id, rect, center: center(rect) };
           });
-          rig.root.updateMatrixWorld(true);
+          const allBadgeRects = allBadges.map(({ rect }) => rect);
+          const context = `${seatCount} seats ${vp.label} ${street} [${rivals.join(', ')}]`;
+          const anchors = rivals.map((id) => {
+            const pascal = id.split('-').map((part) => part[0]!.toUpperCase() + part.slice(1)).join('');
+            const figure = chars.root.getObjectByName(`Character${pascal}`)!;
+            const headVerts = vertices(figure.getObjectByName('RivalHeadPivot')!);
+            expect(headVerts.length).toBeGreaterThan(0);
+            const head = rectFromPoints(headVerts);
+            const chest = project(figure.getObjectByName('RivalChest')!.getWorldPosition(new three.Vector3()));
 
-          // Showdown tabletop with every rival's hole cards revealed and 3-denom bets present
-          const showdownRig = buildTabletop({
-            ...baseSpot,
-            live: {
-              ...baseSpot.live!,
-              potChips: matchingPotChips,
-              seats: baseSpot.live!.seats.map((s) => ({
-                ...s,
-                streetChips: threeDenomBet,
-                lastAction: variant.action,
-                revealedCards: s.id === 'hero' ? baseSpot.heroCards : ['A♠', 'K♠'],
-              })),
-            },
-          });
-          showdownRig.root.updateMatrixWorld(true);
-
-          for (const street of streets) {
-            chars.applyPose(getLiveCharacterPose(null, true, street, layouts));
-            chars.root.updateMatrixWorld(true);
-
-            for (const vp of PROJECTION_VIEWPORTS) {
-              const aspect = vp.canvasWidth / vp.canvasHeight;
-              const fov = computeAdaptiveFov(preset.baseFov, preset.minHFov, aspect);
-              const camera = new three.PerspectiveCamera(fov, aspect, 0.1, 32);
-              camera.position.set(...preset.position);
-              camera.lookAt(...preset.target);
-              camera.updateMatrixWorld(true);
-              camera.updateProjectionMatrix();
-
-              const rivalBadges = rivals.map((id) => ({
-                seatId: id as TableSeatId,
-                rect: projectSprite(
-                  rig.root.getObjectByName(`SeatBubble-${id}`) as THREE.Sprite,
-                  camera,
-                  vp.canvasWidth,
-                  vp.canvasHeight,
-                ),
-              }));
-              const allBadges: { readonly seatId: TableSeatId; readonly rect: ScreenRect }[] = [
-                {
-                  seatId: 'hero',
-                  rect: projectSprite(
-                    rig.root.getObjectByName('SeatBubble-hero') as THREE.Sprite,
-                    camera,
-                    vp.canvasWidth,
-                    vp.canvasHeight,
-                  ),
-                },
-                ...rivalBadges,
-              ];
-              const rivalBadgeRects = rivalBadges.map((b) => b.rect);
-              const allBadgeRects = allBadges.map((b) => b.rect);
-
-              // Collect head & torso screen centers for every rival to verify strict visual attachment
-              const rivalAnchors: {
-                readonly rivalId: RivalId;
-                readonly headCenter: { readonly x: number; readonly y: number };
-                readonly torsoCenter: { readonly x: number; readonly y: number };
-              }[] = [];
-
-              for (const rivalId of rivals) {
-                const pascal = rivalId
-                  .split('-')
-                  .map((p) => p[0]!.toUpperCase() + p.slice(1))
-                  .join('');
-                const charObj = chars.root.getObjectByName(`Character${pascal}`)!;
-                const headPivot = charObj.getObjectByName('RivalHeadPivot')!;
-                const chestObj = charObj.getObjectByName('RivalChest')!;
-                const projectedVerts = projectMeshVertices(
-                  headPivot,
-                  camera,
-                  vp.canvasWidth,
-                  vp.canvasHeight,
-                );
-                expect(projectedVerts.length).toBeGreaterThan(0);
-                const headBox = rectFromPoints(projectedVerts);
-                const chestWorld = chestObj.getWorldPosition(new three.Vector3());
-                rivalAnchors.push({
-                  rivalId,
-                  headCenter: {
-                    x: (headBox.minX + headBox.maxX) / 2,
-                    y: (headBox.minY + headBox.maxY) / 2,
-                  },
-                  torsoCenter: projectToScreen(chestWorld, camera, vp.canvasWidth, vp.canvasHeight),
-                });
-
-                // 1. Posed head vertices covered by any visible badge <= 35% (and <= 10% by neighbour badge)
-                const unionVertShare = unionCoveredShare(projectedVerts, allBadgeRects);
-                expect(
-                  unionVertShare,
-                  `${seatCount} seats ${vp.label} ${street} (${variant.name}) ${rivalId}: ${(unionVertShare * 100).toFixed(1)}% of posed head vertices covered by badges (limit <= 35%)`,
-                ).toBeLessThanOrEqual(0.35);
-
-                for (const badge of allBadges) {
-                  const boxShare = rectOverlapShare(headBox, badge.rect);
-                  expect(
-                    boxShare,
-                    `${seatCount} seats ${vp.label} ${street} (${variant.name}) ${rivalId} head box vs badge ${badge.seatId}: ${(boxShare * 100).toFixed(1)}% (limit <= 35%)`,
-                  ).toBeLessThanOrEqual(0.35);
-
-                  if (badge.seatId !== rivalId) {
-                    const otherVertShare = unionCoveredShare(projectedVerts, [badge.rect]);
-                    expect(
-                      otherVertShare,
-                      `${seatCount} seats ${vp.label} ${street} (${variant.name}) ${rivalId} head vs neighbour badge ${badge.seatId}: ${(otherVertShare * 100).toFixed(1)}% (limit <= 10%)`,
-                    ).toBeLessThanOrEqual(0.1);
-                  }
-                }
-
-                // 2. Hole cards (face-down & revealed) and bet stack <= 10% covered by any rival badge; personal stack <= 25%
-                if (street === 'flop') {
-                  const downCardVerts = projectMeshVertices(
-                    rig.root.getObjectByName(`RivalCards-${rivalId}`)!,
-                    camera,
-                    vp.canvasWidth,
-                    vp.canvasHeight,
-                  );
-                  expect(downCardVerts.length).toBeGreaterThan(0);
-                  const downCardShare = unionCoveredShare(downCardVerts, rivalBadgeRects);
-                  expect(
-                    downCardShare,
-                    `${seatCount} seats ${vp.label} (${variant.name}) ${rivalId} face-down cards covered ${(downCardShare * 100).toFixed(1)}% (limit <= 10%)`,
-                  ).toBeLessThanOrEqual(0.1);
-
-                  const revCardVerts = projectMeshVertices(
-                    showdownRig.root.getObjectByName(`RivalCards-${rivalId}`)!,
-                    camera,
-                    vp.canvasWidth,
-                    vp.canvasHeight,
-                  );
-                  expect(revCardVerts.length).toBeGreaterThan(0);
-                  const revCardShare = unionCoveredShare(revCardVerts, rivalBadgeRects);
-                  expect(
-                    revCardShare,
-                    `${seatCount} seats ${vp.label} (${variant.name}) ${rivalId} revealed cards covered ${(revCardShare * 100).toFixed(1)}% (limit <= 10%)`,
-                  ).toBeLessThanOrEqual(0.1);
-
-                  const betVerts = projectMeshVertices(
-                    rig.root.getObjectByName(`SeatBet-${rivalId}`)!,
-                    camera,
-                    vp.canvasWidth,
-                    vp.canvasHeight,
-                  );
-                  expect(betVerts.length).toBeGreaterThan(0);
-                  const betShare = unionCoveredShare(betVerts, rivalBadgeRects);
-                  expect(
-                    betShare,
-                    `${seatCount} seats ${vp.label} (${variant.name}) ${rivalId} bet stack covered ${(betShare * 100).toFixed(1)}% (limit <= 10%)`,
-                  ).toBeLessThanOrEqual(0.1);
-
-                  const stackVerts = projectMeshVertices(
-                    rig.root.getObjectByName(`SeatStack-${rivalId}`)!,
-                    camera,
-                    vp.canvasWidth,
-                    vp.canvasHeight,
-                  );
-                  expect(stackVerts.length).toBeGreaterThan(0);
-                  const stackShare = unionCoveredShare(stackVerts, rivalBadgeRects);
-                  expect(
-                    stackShare,
-                    `${seatCount} seats ${vp.label} (${variant.name}) ${rivalId} personal stack covered ${(stackShare * 100).toFixed(1)}% (limit <= 25%)`,
-                  ).toBeLessThanOrEqual(0.25);
-                }
+            expect(unionCoveredShare(headVerts, allBadgeRects), `${context} ${id} head coverage`)
+              .toBeLessThanOrEqual(0.35);
+            for (const badge of allBadges) {
+              expect(rectOverlapShare(head, badge.rect), `${context} ${id} head box vs ${badge.id}`)
+                .toBeLessThanOrEqual(0.35);
+              if (badge.id !== id) {
+                expect(unionCoveredShare(headVerts, [badge.rect]), `${context} ${id} head vs ${badge.id}`)
+                  .toBeLessThanOrEqual(0.1);
               }
+            }
 
-              // 3. Every rival badge stays visually attached: strictly nearest to its own rival's head or torso
-              for (const badge of rivalBadges) {
-                const bcx = (badge.rect.minX + badge.rect.maxX) / 2;
-                const bcy = (badge.rect.minY + badge.rect.maxY) / 2;
-                let ownDist = Infinity;
-                let nearestOtherDist = Infinity;
-                let nearestOtherId = '';
-                for (const anchor of rivalAnchors) {
-                  const d = Math.min(
-                    Math.hypot(bcx - anchor.headCenter.x, bcy - anchor.headCenter.y),
-                    Math.hypot(bcx - anchor.torsoCenter.x, bcy - anchor.torsoCenter.y),
-                  );
-                  if (anchor.rivalId === badge.seatId) {
-                    ownDist = d;
-                  } else if (d < nearestOtherDist) {
-                    nearestOtherDist = d;
-                    nearestOtherId = anchor.rivalId;
-                  }
-                }
-                expect(
-                  ownDist,
-                  `${seatCount} seats ${vp.label} ${street} (${variant.name}) badge ${badge.seatId} dist to own rival (${ownDist.toFixed(1)}px) must be < nearest other rival ${nearestOtherId} (${nearestOtherDist.toFixed(1)}px)`,
-                ).toBeLessThan(nearestOtherDist);
-              }
+            for (const [name, limit] of [['RivalCards', 0.1], ['SeatBet', 0.1], ['SeatStack', 0.25]] as const) {
+              const points = vertices(rig.root.getObjectByName(`${name}-${id}`)!);
+              const message = `${context} ${name}-${id} coverage`;
+              expect(points.length, message).toBeGreaterThan(0);
+              expect(unionCoveredShare(points, allBadgeRects), message).toBeLessThanOrEqual(limit);
+            }
+
+            return { id, head, headCenter: center(head), chest };
+          });
+          const anchorDistance = (point: ReturnType<typeof center>, anchor: (typeof anchors)[number]) =>
+            Math.min(distance(point, anchor.headCenter), distance(point, anchor.chest));
+
+          for (const badge of allBadges) {
+            const nearestOther = Math.min(...anchors.filter(({ id }) => id !== badge.id)
+              .map((anchor) => anchorDistance(badge.center, anchor)));
+            if (badge.id === 'hero') {
+              const heroCards = center(rectFromPoints(vertices(rig.root.getObjectByName('HeroCards')!)));
+              const palms = ['HeroArmLeft', 'HeroArmRight'].map((arm) =>
+                project(chars.root.getObjectByName(arm)!.getObjectByName('HeroPalm')!
+                  .getWorldPosition(new three.Vector3())),
+              );
+              const ownDistance = Math.min(...[heroCards, ...palms].map((point) => distance(badge.center, point)));
+              expect(ownDistance, `${context} Hero badge attachment`).toBeLessThan(nearestOther);
+              continue;
+            }
+
+            const own = anchors.find(({ id }) => id === badge.id)!;
+            expect(anchorDistance(badge.center, own) / nearestOther, `${context} ${badge.id} badge attachment ratio`)
+              .toBeLessThanOrEqual(0.8);
+            if (badge.center.y < own.headCenter.y) {
+              expect(badge.center.x, `${context} ${badge.id} badge within head column`).toBeGreaterThanOrEqual(own.head.minX);
+              expect(badge.center.x, `${context} ${badge.id} badge within head column`).toBeLessThanOrEqual(own.head.maxX);
             }
           }
         }
+        disposeObject3DResources(rig.root);
       }
     }
-  });
+  }, 30000);
 
   it('uses instanced rival chairs, 2-group chip cylinders, and 1-material shadowless face-down rival cards', async () => {
     const three = await import('three');
