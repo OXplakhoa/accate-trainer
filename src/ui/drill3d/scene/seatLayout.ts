@@ -3,14 +3,14 @@ import type { TableSeatId } from '../../sandbox/types';
 import type { SceneTableSnapshot } from '../contract';
 import { computeCameraPreset } from './cameraPresets';
 
-// Kept in sync with HERO_ACTION_BUBBLE_CANVAS (300x92) and RIVAL_COMPACT_BUBBLE_CANVAS (264x64)
+// Kept in sync with HERO_ACTION_BUBBLE_CANVAS (300x92) and RIVAL_COMPACT_BUBBLE_CANVAS (272x74)
 // so seatLayout.ts stays pure and Three.js-free.
 const HERO_BUBBLE_CANVAS_HEIGHT = 92;
 const HERO_BUBBLE_FLAT_CAP_PX = 46;
 const HERO_BUBBLE_MAX_ASPECT = 300 / HERO_BUBBLE_CANVAS_HEIGHT;
-const RIVAL_COMPACT_BUBBLE_HEIGHT = 64;
+const RIVAL_COMPACT_BUBBLE_HEIGHT = 74;
 const RIVAL_COMPACT_BUBBLE_FLAT_CAP_PX = 46;
-const RIVAL_COMPACT_BUBBLE_MAX_ASPECT = 264 / RIVAL_COMPACT_BUBBLE_HEIGHT;
+const RIVAL_COMPACT_BUBBLE_MAX_ASPECT = 272 / RIVAL_COMPACT_BUBBLE_HEIGHT;
 const TARGET_HERO_FLAT_CAP_AT_320 = 9.08;
 const TARGET_RIVAL_FLAT_CAP_AT_320 = 9.22;
 const MOBILE_SQUARE_CANVAS_PX = 306;
@@ -261,13 +261,15 @@ interface BubbleTier {
 interface MultiSeatArcParams {
   readonly maxAngle: number;
   readonly arcBlend: number;
+  /** Optional symmetric explicit angles for crowded tables to counter oval shoulder foreshortening. */
+  readonly explicitAngles?: readonly number[];
 }
 
 /**
  * Oval arc span and arc-length blend for 5–10 seat tables (4–9 rivals).
- * At 9–10 seats, widening the flank span and arc-length blend gives inner-flank and back-arc
- * seats extra separation so every rival badge stays attached to its own rival (ratio <= 0.8)
- * and within its own head column without crowding either flank.
+ * At 9–10 seats, widening the flank span and shoulder spacing gives inner-flank and back-arc
+ * seats extra separation so every rival badge (including 10-seat idx = 7) stays cleanly attached
+ * above its own head (ratio <= 0.8) without overlapping any neighbour torso or head.
  */
 const MULTI_SEAT_ARC_PARAMS: Readonly<Record<MultiSeatRivalCount, MultiSeatArcParams>> = {
   4: { maxAngle: 0.92 + (0.92 * 1) / 6, arcBlend: 0.34 },
@@ -275,7 +277,11 @@ const MULTI_SEAT_ARC_PARAMS: Readonly<Record<MultiSeatRivalCount, MultiSeatArcPa
   6: { maxAngle: 0.92 + (0.92 * 3) / 6, arcBlend: 0.34 },
   7: { maxAngle: 0.92 + (0.92 * 4) / 6, arcBlend: 0.34 },
   8: { maxAngle: 1.85, arcBlend: 0.5 },
-  9: { maxAngle: 2.22, arcBlend: 0.85 },
+  9: {
+    maxAngle: 2.32,
+    arcBlend: 0.85,
+    explicitAngles: [-2.32, -1.74, -0.96, -0.5, 0.0, 0.5, 0.96, 1.74, 2.32],
+  },
 };
 
 /**
@@ -293,7 +299,7 @@ const HERO_MULTI_SEAT_BUBBLE_ANCHORS: Readonly<
   Record<MultiSeatRivalCount, readonly [number, number, number]>
 > = {
   4: [1.02, 0.2, 0.84],
-  5: [1.04, 0.18, 0.8],
+  5: [1.14, 0.1, 0.8],
   6: [-1.36, -0.22, 0.94],
   7: [0.34, -0.45, 1.98],
   8: [0.38, -0.45, 2.04],
@@ -335,9 +341,9 @@ function computeDistanceNormalizedBubbleScaleY(
  * - Back-arc rivals sit in two compact staggered rows directly within their own head columns
  *   (y = 1.04..1.66), keeping 0% overlap with hole cards, bet stacks, personal stacks, and faces
  *   while maintaining strict ownership ratio <= 0.8 across all seat permutations and >= 2 px gaps.
- * - Near flank rivals (left idx=0; right idx=last at 7–10 seats; and right inner flank idx=7 at
- *   10 seats) sit outside the wooden rail over their own torso/chair back, completely off the felt
- *   so hole cards, bet piles, and personal stacks remain unobstructed.
+ * - Near flank rivals (left idx=0; right idx=last at 7–10 seats) sit outside the wooden rail
+ *   over their own torso/chair back, completely off the felt so hole cards, bet piles, and
+ *   personal stacks remain unobstructed and neighbour torsos stay completely clear.
  */
 const RIVAL_BUBBLE_TIERS_BY_COUNT: Readonly<Record<MultiSeatRivalCount, readonly BubbleTier[]>> = {
   // 5 seats (4 rivals)
@@ -371,31 +377,31 @@ const RIVAL_BUBBLE_TIERS_BY_COUNT: Readonly<Record<MultiSeatRivalCount, readonly
     { y: 1.62, rx: 2.38, rz: 1.76 },
     { y: 1.08, rx: 2.52, rz: 1.76, dPhi: 0.06 },
     { y: 1.56, rx: 2.38, rz: 1.92, dPhi: 0.06 },
-    { y: 1.2, rx: 2.42, rz: 1.92, dPhi: -0.03 },
+    { y: 1.2, rx: 2.5, rz: 1.92, dPhi: 0.03 },
     { y: 0.04, rx: 2.72, rz: 1.8, dPhi: -0.08 },
   ],
   // 9 seats (8 rivals)
   8: [
-    { y: 0.02, rx: 2.62, rz: 1.78, dPhi: 0.06 },
-    { y: 1.18, rx: 2.54, rz: 1.78, dPhi: 0.08 },
-    { y: 1.36, rx: 2.54, rz: 1.78, dPhi: 0.04 },
-    { y: 1.66, rx: 2.68, rz: 1.92, dPhi: 0.04 },
-    { y: 1.06, rx: 2.68, rz: 1.78, dPhi: 0.04 },
-    { y: 1.6, rx: 2.42, rz: 1.78, dPhi: 0.04 },
-    { y: 1.36, rx: 2.42, rz: 1.92, dPhi: 0.08 },
-    { y: 0.02, rx: 2.74, rz: 1.92, dPhi: -0.06 },
+    { y: -0.06, rx: 2.62, rz: 1.92, dPhi: -0.06 },
+    { y: 1.08, rx: 2.68, rz: 1.94, dPhi: 0.1 },
+    { y: 1.32, rx: 2.42, rz: 1.76, dPhi: 0.02 },
+    { y: 1.68, rx: 2.54, rz: 1.76, dPhi: 0.02 },
+    { y: 1.08, rx: 2.68, rz: 1.88, dPhi: 0.06 },
+    { y: 1.62, rx: 2.68, rz: 1.88, dPhi: -0.02 },
+    { y: 1.2, rx: 2.68, rz: 1.94, dPhi: -0.06 },
+    { y: -0.06, rx: 2.62, rz: 1.78, dPhi: 0.06 },
   ],
-  // 10 seats (9 rivals)
+  // 10 seats (9 rivals): idx=0 & idx=8 on outer flanks; idx=1..7 symmetrically above their own heads
   9: [
-    { y: -0.1, rx: 2.62, rz: 1.78, dPhi: 0.08 },
-    { y: 1.22, rx: 2.52, rz: 1.78 },
-    { y: 1.34, rx: 2.66, rz: 1.92, dPhi: 0.08 },
-    { y: 1.64, rx: 2.52, rz: 1.92, dPhi: 0.04 },
-    { y: 1.04, rx: 2.38, rz: 1.92, dPhi: 0.08 },
-    { y: 1.64, rx: 2.38, rz: 1.92, dPhi: 0.08 },
-    { y: 1.28, rx: 2.52, rz: 1.92, dPhi: 0.04 },
-    { y: -0.24, rx: 2.54, rz: 1.75, dPhi: 0.22 },
-    { y: -0.18, rx: 2.62, rz: 1.94 },
+    { y: -0.12, rx: 2.62, rz: 1.78, dPhi: -0.08 },
+    { y: 1.22, rx: 2.5, rz: 1.78, dPhi: -0.06 },
+    { y: 1.22, rx: 2.36, rz: 1.66, dPhi: -0.1 },
+    { y: 1.7, rx: 2.78, rz: 1.66, dPhi: 0.1 },
+    { y: 1.1, rx: 2.64, rz: 1.78, dPhi: 0.06 },
+    { y: 1.64, rx: 2.64, rz: 1.78, dPhi: -0.03 },
+    { y: 1.22, rx: 2.5, rz: 1.92, dPhi: 0.06 },
+    { y: 1.16, rx: 2.5, rz: 1.66, dPhi: 0.1 },
+    { y: -0.12, rx: 2.62, rz: 1.78, dPhi: 0.08 },
   ],
 };
 
@@ -483,13 +489,15 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
   const multiRivalCount = assertMultiSeatRivalCount(rivalCount);
   const seatCount = multiRivalCount + 1;
   const arcParams = MULTI_SEAT_ARC_PARAMS[multiRivalCount];
-  const angles = sampleOvalAngles(
-    multiRivalCount,
-    arcParams.maxAngle,
-    CHAR_RX,
-    CHAR_RZ,
-    arcParams.arcBlend,
-  );
+  const angles =
+    arcParams.explicitAngles ??
+    sampleOvalAngles(
+      multiRivalCount,
+      arcParams.maxAngle,
+      CHAR_RX,
+      CHAR_RZ,
+      arcParams.arcBlend,
+    );
 
   // Anchor Hero's multi-seat badge close to Hero's hands/chair and distance-normalize its scale
   // so flat-cap stays >= 9 CSS px at 320x700 while clearing every rival's cards/bets/stacks,

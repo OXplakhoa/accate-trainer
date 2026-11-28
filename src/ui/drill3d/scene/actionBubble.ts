@@ -117,17 +117,18 @@ export const HERO_ACTION_BUBBLE_CANVAS = {
 /**
  * Tighter variable-width compact pill canvas for 5–10 seat rival badges:
  * keeps the exact same 700 65px typography (46 texture px flat-cap ascent in Brave)
- * inside a 64px-tall canvas with trimmed outer padding so rival badges stay ~9.2 CSS px
- * flat-cap readable at 320x700 while stacking cleanly in two low rows above back-arc heads.
+ * inside a 74px-tall canvas with >= 2px transparent outer border margin and >= 4px
+ * inner vertical padding around ascenders and baseline so rival badges stay ~9.2 CSS px
+ * flat-cap readable at 320x700 without clipping borders or text.
  */
 export const RIVAL_COMPACT_BUBBLE_CANVAS = {
-  minWidth: 128,
-  maxWidth: 264,
-  height: 64,
+  minWidth: 132,
+  maxWidth: 272,
+  height: 74,
   fontSize: 65,
   fontWeight: 700,
-  desiredHorizontalPadding: 24,
-  minHorizontalPadding: 18,
+  desiredHorizontalPadding: 30,
+  minHorizontalPadding: 22,
 } as const;
 
 export interface HeroActionBubbleLayout {
@@ -201,7 +202,7 @@ interface CompactDrawSpec {
   readonly textY: number;
 }
 
-const COMPACT_DRAW_SPECS: Readonly<Record<'hero' | 'rival', CompactDrawSpec>> = {
+export const COMPACT_DRAW_SPECS: Readonly<Record<'hero' | 'rival', CompactDrawSpec>> = {
   // Exact Hero badge2 pill geometry (unchanged)
   hero: {
     shadowX: 6,
@@ -215,18 +216,18 @@ const COMPACT_DRAW_SPECS: Readonly<Record<'hero' | 'rival', CompactDrawSpec>> = 
     lineWidth: 5,
     textY: 43,
   },
-  // Tighter 5–10 seat rival compact pill geometry
+  // Tighter 5–10 seat rival compact pill geometry (2px transparent outer margin, >= 4px inner vertical padding)
   rival: {
-    shadowX: 4,
-    shadowY: 4,
-    shadowInsetW: 8,
-    bodyX: 2,
-    bodyY: 2,
-    bodyInsetW: 4,
-    pillHeight: 56,
-    pillRadius: 28,
+    shadowX: 6,
+    shadowY: 6,
+    shadowInsetW: 12,
+    bodyX: 4,
+    bodyY: 4,
+    bodyInsetW: 8,
+    pillHeight: 62,
+    pillRadius: 31,
     lineWidth: 4,
-    textY: 31,
+    textY: 41,
   },
 };
 

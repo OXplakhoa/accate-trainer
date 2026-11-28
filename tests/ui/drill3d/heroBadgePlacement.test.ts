@@ -851,6 +851,52 @@ describe('Hero and rival action badge screen-space placement (decision camera)',
     }
   });
 
+  it('keeps RIVAL_COMPACT_BUBBLE_CANVAS border, shadow, and text geometry cleanly padded inside the canvas', async () => {
+    const {
+      COMPACT_DRAW_SPECS,
+      computeRivalCompactBubbleLayout,
+      RIVAL_COMPACT_BUBBLE_CANVAS,
+    } = await import('../../../src/ui/drill3d/scene/actionBubble');
+
+    const draw = COMPACT_DRAW_SPECS.rival;
+    const halfStroke = draw.lineWidth / 2;
+
+    // Outer border stroke stays strictly inside canvas bounds (>= 1px transparent edge margin on all 4 sides)
+    expect(draw.bodyX - halfStroke).toBeGreaterThanOrEqual(1);
+    expect(draw.bodyY - halfStroke).toBeGreaterThanOrEqual(1);
+    expect(draw.bodyInsetW - draw.bodyX - halfStroke).toBeGreaterThanOrEqual(1);
+    expect(draw.bodyY + draw.pillHeight + halfStroke).toBeLessThanOrEqual(
+      RIVAL_COMPACT_BUBBLE_CANVAS.height - 1,
+    );
+
+    // Grounded drop shadow stays strictly inside canvas bounds
+    expect(draw.shadowX).toBeGreaterThanOrEqual(1);
+    expect(draw.shadowY).toBeGreaterThanOrEqual(1);
+    expect(draw.shadowInsetW - draw.shadowX).toBeGreaterThanOrEqual(1);
+    expect(draw.shadowY + draw.pillHeight).toBeLessThanOrEqual(
+      RIVAL_COMPACT_BUBBLE_CANVAS.height - 1,
+    );
+
+    // Brave-measured 700 65px middle-baseline ink bounds (ascent = 30.08px, descent = 18.92px)
+    // keep >= 3px visible inner background padding from both inner top and bottom pill borders
+    const innerTop = draw.bodyY + halfStroke;
+    const innerBottom = draw.bodyY + draw.pillHeight - halfStroke;
+    const inkTop = draw.textY - 30.08;
+    const inkBottom = draw.textY + 18.92;
+    expect(inkTop - innerTop).toBeGreaterThanOrEqual(3);
+    expect(innerBottom - inkBottom).toBeGreaterThanOrEqual(3);
+
+    // Horizontal text box stays cleanly inside inner pill borders across short..longest labels
+    const innerLeft = draw.bodyX + halfStroke;
+    for (const measuredWidth of [132.25, 166.72, 182.4, 205.19, 289.74]) {
+      const layout = computeRivalCompactBubbleLayout(measuredWidth);
+      expect(layout.canvasHeight).toBe(RIVAL_COMPACT_BUBBLE_CANVAS.height);
+      const innerRight = layout.canvasWidth - (draw.bodyInsetW - draw.bodyX) - halfStroke;
+      const innerSpan = innerRight - innerLeft;
+      expect(innerSpan - layout.textMaxWidth).toBeGreaterThanOrEqual(6);
+    }
+  });
+
   it.each([7, 10] as const)(
     'scales Hero badge at %i seats to stay >= 9 CSS px flat-cap at 320×700 while clearing all obstacles across viewports',
     async (seatCount) => {

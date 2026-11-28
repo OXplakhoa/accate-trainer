@@ -976,6 +976,20 @@ describe('multi-seat screen-space projection tests (4–10 seats × 320×700, 39
       );
     };
 
+    const projectToScreenFast = (
+      worldPoint: THREE.Vector3,
+      camera: THREE.PerspectiveCamera,
+      width: number,
+      height: number,
+      scratch: THREE.Vector3,
+    ): { readonly x: number; readonly y: number } => {
+      scratch.copy(worldPoint).project(camera);
+      return {
+        x: (scratch.x * 0.5 + 0.5) * width,
+        y: (-scratch.y * 0.5 + 0.5) * height,
+      };
+    };
+
     const projectMeshVertices = (
       obj: THREE.Object3D,
       camera: THREE.PerspectiveCamera,
@@ -984,6 +998,7 @@ describe('multi-seat screen-space projection tests (4–10 seats × 320×700, 39
     ): { readonly x: number; readonly y: number }[] => {
       const pts: { readonly x: number; readonly y: number }[] = [];
       const v = new three.Vector3();
+      const scratch = new three.Vector3();
       const instMat = new three.Matrix4();
       obj.traverseVisible((child) => {
         const inst = child as THREE.InstancedMesh;
@@ -993,7 +1008,7 @@ describe('multi-seat screen-space projection tests (4–10 seats × 320×700, 39
             inst.getMatrixAt(m, instMat);
             for (let i = 0; i < pos.count; i += 1) {
               v.fromBufferAttribute(pos, i).applyMatrix4(instMat).applyMatrix4(inst.matrixWorld);
-              pts.push(projectToScreen(v, camera, width, height));
+              pts.push(projectToScreenFast(v, camera, width, height, scratch));
             }
           }
           return;
@@ -1003,7 +1018,7 @@ describe('multi-seat screen-space projection tests (4–10 seats × 320×700, 39
         if (!mesh.isMesh || !pos) return;
         for (let i = 0; i < pos.count; i += 1) {
           v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-          pts.push(projectToScreen(v, camera, width, height));
+          pts.push(projectToScreenFast(v, camera, width, height, scratch));
         }
       });
       return pts;
@@ -1054,125 +1069,258 @@ describe('multi-seat screen-space projection tests (4–10 seats × 320×700, 39
       ...Array.from({ length: 24 }, () => rng.shuffle(RIVAL_IDS).slice(0, seatCount - 1)),
     ];
     const preset = computeCameraPreset('decision', seatCount);
+    const center = (rect: ScreenRect) => ({
+      x: (rect.minX + rect.maxX) / 2,
+      y: (rect.minY + rect.maxY) / 2,
+    });
+    const distance = (a: ReturnType<typeof center>, b: ReturnType<typeof center>) =>
+      Math.hypot(a.x - b.x, a.y - b.y);
+
+    // Precompute decision cameras once per viewport for this seatCount
+    const vpCameras = PROJECTION_VIEWPORTS.map((vp) => {
+      const { canvasWidth: width, canvasHeight: height } = vp;
+      const aspect = width / height;
+      const fov = computeAdaptiveFov(preset.baseFov, preset.minHFov, aspect);
+      const camera = new three.PerspectiveCamera(fov, aspect, 0.1, 32);
+      camera.position.set(...preset.position);
+      camera.lookAt(...preset.target);
+      camera.updateMatrixWorld(true);
+      camera.updateProjectionMatrix();
+      return { vp, width, height, camera };
+    });
+
+    // Hoist seat-order-independent tabletop geometry per street: card/bet/stack/bubble world
+    // transforms depend only on (seatCount, street, slotIndex), not on which RivalId occupies a slot.
+    const canonicalRivals = orders[0]!;
+    const canonicalBaseSpot = makeMultiSeatSpot(canonicalRivals, longestAction);
+    const potChips = makeChips({
+      5: seatCount * threeDenomBet[5],
+      10: seatCount * threeDenomBet[10],
+      50: seatCount * threeDenomBet[50],
+    });
+    const scratchVec = new three.Vector3();
+    const worldVec = new three.Vector3();
+
+    const tabletopByStreet = streets.map((street) => {
+      const showdown = street === 'showdown';
+      const liveStreet = showdown ? 'river' : street;
+      const boardSize = street === 'flop' ? 3 : street === 'turn' ? 4 : 5;
+      const rig = buildTabletop({
+        ...canonicalBaseSpot,
+        board: canonicalBaseSpot.board.slice(0, boardSize),
+        live: {
+          ...canonicalBaseSpot.live!,
+          street: liveStreet,
+          activePlayerName: showdown ? null : 'Hero',
+          potChips,
+          seats: canonicalBaseSpot.live!.seats.map((seat, i) => ({
+            ...seat,
+            isActor: !showdown && i === 0,
+            streetChips: threeDenomBet,
+            lastAction: longestAction,
+            revealedCards: showdown && i !== 0 ? canonicalBaseSpot.heroCards : seat.revealedCards,
+          })),
+        },
+      });
+      rig.root.updateMatrixWorld(true);
+
+      const perViewport = vpCameras.map(({ vp, width, height, camera }) => {
+        const heroSprite = rig.root.getObjectByName('SeatBubble-hero');
+        expect(heroSprite).toBeInstanceOf(three.Sprite);
+        const heroBadgeRect = projectSprite(heroSprite as THREE.Sprite, camera, width, height);
+        const slotBadges = canonicalRivals.map((id) => {
+          const sprite = rig.root.getObjectByName(`SeatBubble-${id}`);
+          expect(sprite).toBeInstanceOf(three.Sprite);
+          const rect = projectSprite(sprite as THREE.Sprite, camera, width, height);
+          return { rect, center: center(rect) };
+        });
+        const allBadgeRects = [heroBadgeRect, ...slotBadges.map((b) => b.rect)];
+
+        // Verify card/bet/stack coverage against all badges (including Hero) once per (street, vp)
+        for (let slotIdx = 0; slotIdx < canonicalRivals.length; slotIdx += 1) {
+          const id = canonicalRivals[slotIdx]!;
+          for (const [name, limit] of [
+            ['RivalCards', 0.1],
+            ['SeatBet', 0.1],
+            ['SeatStack', 0.25],
+          ] as const) {
+            const points = projectMeshVertices(
+              rig.root.getObjectByName(`${name}-${id}`)!,
+              camera,
+              width,
+              height,
+            );
+            const message = `${seatCount} seats ${vp.label} ${street} slot ${slotIdx} ${name} coverage`;
+            expect(points.length, message).toBeGreaterThan(0);
+            expect(unionCoveredShare(points, allBadgeRects), message).toBeLessThanOrEqual(limit);
+          }
+        }
+
+        const heroCardsCenter = center(
+          rectFromPoints(
+            projectMeshVertices(rig.root.getObjectByName('HeroCards')!, camera, width, height),
+          ),
+        );
+        const heroPalms = ['HeroArmLeft', 'HeroArmRight'].map((arm) => {
+          chars.root.updateMatrixWorld(true);
+          return projectToScreenFast(
+            chars.root
+              .getObjectByName(arm)!
+              .getObjectByName('HeroPalm')!
+              .getWorldPosition(worldVec),
+            camera,
+            width,
+            height,
+            scratchVec,
+          );
+        });
+        const heroBadgeCenter = center(heroBadgeRect);
+        const heroOwnDistance = Math.min(
+          ...[heroCardsCenter, ...heroPalms].map((pt) => distance(heroBadgeCenter, pt)),
+        );
+
+        return {
+          vp,
+          width,
+          height,
+          camera,
+          heroBadge: { rect: heroBadgeRect, center: heroBadgeCenter },
+          slotBadges,
+          allBadgeRects,
+          heroOwnDistance,
+        };
+      });
+
+      disposeObject3DResources(rig.root);
+      return { street, showdown, liveStreet, perViewport };
+    });
+
+    // Cache projected per-(rivalId, slotIdx, street, vp) character meshes: when activeRival is null,
+    // getLiveCharacterPose depends only on the rival's own slot angle/position and street.
+    const charProjectionCache = new Map<
+      string,
+      {
+        readonly headVerts: readonly { readonly x: number; readonly y: number }[];
+        readonly head: ScreenRect;
+        readonly headCenter: { readonly x: number; readonly y: number };
+        readonly chestVerts: readonly { readonly x: number; readonly y: number }[];
+        readonly chestBox: ScreenRect;
+        readonly chest: { readonly x: number; readonly y: number };
+      }
+    >();
 
     for (const rivals of orders) {
       const layouts = computeSeatLayouts(rivals);
-      chars.setSeatLayouts(rivals, layouts);
-      const baseSpot = makeMultiSeatSpot(rivals, longestAction);
-      const potChips = makeChips({
-        5: seatCount * threeDenomBet[5],
-        10: seatCount * threeDenomBet[10],
-        50: seatCount * threeDenomBet[50],
-      });
+      const missingSlotKeys = new Set<string>();
+      for (const { street } of tabletopByStreet) {
+        for (let slotIdx = 0; slotIdx < rivals.length; slotIdx += 1) {
+          const id = rivals[slotIdx]!;
+          if (!charProjectionCache.has(`${id}:${slotIdx}:${street}:${PROJECTION_VIEWPORTS[0]!.label}`)) {
+            missingSlotKeys.add(street);
+          }
+        }
+      }
+      if (missingSlotKeys.size > 0) {
+        chars.setSeatLayouts(rivals, layouts);
+      }
 
-      for (const street of streets) {
-        const showdown = street === 'showdown';
-        const liveStreet = showdown ? 'river' : street;
-        const boardSize = street === 'flop' ? 3 : street === 'turn' ? 4 : 5;
-        const rig = buildTabletop({
-          ...baseSpot,
-          board: baseSpot.board.slice(0, boardSize),
-          live: {
-            ...baseSpot.live!,
-            street: liveStreet,
-            activePlayerName: showdown ? null : 'Hero',
-            potChips,
-            seats: baseSpot.live!.seats.map((seat, i) => ({
-              ...seat,
-              isActor: !showdown && i === 0,
-              streetChips: threeDenomBet,
-              lastAction: longestAction,
-              revealedCards: showdown && i !== 0
-                ? baseSpot.heroCards
-                : seat.revealedCards,
+      for (const { street, showdown, liveStreet, perViewport } of tabletopByStreet) {
+        if (missingSlotKeys.has(street)) {
+          chars.applyPose(getLiveCharacterPose(null, !showdown, showdown ? null : liveStreet, layouts));
+          chars.root.updateMatrixWorld(true);
+        }
+
+        for (const { vp, width, height, camera, heroBadge, slotBadges, allBadgeRects, heroOwnDistance } of perViewport) {
+          const allBadges: {
+            readonly id: TableSeatId;
+            readonly rect: ScreenRect;
+            readonly center: { readonly x: number; readonly y: number };
+          }[] = [
+            { id: 'hero', rect: heroBadge.rect, center: heroBadge.center },
+            ...rivals.map((id, slotIdx) => ({
+              id,
+              rect: slotBadges[slotIdx]!.rect,
+              center: slotBadges[slotIdx]!.center,
             })),
-          },
-        });
-        rig.root.updateMatrixWorld(true);
-        chars.applyPose(getLiveCharacterPose(null, !showdown, showdown ? null : liveStreet, layouts));
-        chars.root.updateMatrixWorld(true);
-
-        for (const vp of PROJECTION_VIEWPORTS) {
-          const { canvasWidth: width, canvasHeight: height } = vp;
-          const aspect = width / height;
-          const fov = computeAdaptiveFov(preset.baseFov, preset.minHFov, aspect);
-          const camera = new three.PerspectiveCamera(fov, aspect, 0.1, 32);
-          camera.position.set(...preset.position);
-          camera.lookAt(...preset.target);
-          camera.updateMatrixWorld(true);
-          camera.updateProjectionMatrix();
-
-          const project = (point: THREE.Vector3) => projectToScreen(point, camera, width, height);
-          const vertices = (obj: THREE.Object3D) => projectMeshVertices(obj, camera, width, height);
-          const center = (rect: ScreenRect) => ({
-            x: (rect.minX + rect.maxX) / 2,
-            y: (rect.minY + rect.maxY) / 2,
-          });
-          const distance = (a: ReturnType<typeof center>, b: ReturnType<typeof center>) =>
-            Math.hypot(a.x - b.x, a.y - b.y);
-          const allBadges = (['hero', ...rivals] satisfies TableSeatId[]).map((id) => {
-            const sprite = rig.root.getObjectByName(`SeatBubble-${id}`);
-            expect(sprite).toBeInstanceOf(three.Sprite);
-            const rect = projectSprite(sprite as THREE.Sprite, camera, width, height);
-            return { id, rect, center: center(rect) };
-          });
-          const allBadgeRects = allBadges.map(({ rect }) => rect);
+          ];
           const context = `${seatCount} seats ${vp.label} ${street} [${rivals.join(', ')}]`;
-          const anchors = rivals.map((id) => {
-            const pascal = id.split('-').map((part) => part[0]!.toUpperCase() + part.slice(1)).join('');
-            const figure = chars.root.getObjectByName(`Character${pascal}`)!;
-            const headVerts = vertices(figure.getObjectByName('RivalHeadPivot')!);
-            expect(headVerts.length).toBeGreaterThan(0);
-            const head = rectFromPoints(headVerts);
-            const chest = project(figure.getObjectByName('RivalChest')!.getWorldPosition(new three.Vector3()));
+          const anchors = rivals.map((id, slotIdx) => {
+            const cacheKey = `${id}:${slotIdx}:${street}:${vp.label}`;
+            let cached = charProjectionCache.get(cacheKey);
+            if (!cached) {
+              const pascal = id.split('-').map((part) => part[0]!.toUpperCase() + part.slice(1)).join('');
+              const figure = chars.root.getObjectByName(`Character${pascal}`)!;
+              const headVerts = projectMeshVertices(figure.getObjectByName('RivalHeadPivot')!, camera, width, height);
+              expect(headVerts.length).toBeGreaterThan(0);
+              const head = rectFromPoints(headVerts);
+              const chestObj = figure.getObjectByName('RivalChest')!;
+              const chestVerts = projectMeshVertices(chestObj, camera, width, height);
+              expect(chestVerts.length).toBeGreaterThan(0);
+              const chestBox = rectFromPoints(chestVerts);
+              const chest = projectToScreenFast(
+                chestObj.getWorldPosition(worldVec),
+                camera,
+                width,
+                height,
+                scratchVec,
+              );
+              cached = { headVerts, head, headCenter: center(head), chestVerts, chestBox, chest };
+              charProjectionCache.set(cacheKey, cached);
+            }
+            const { headVerts, head, headCenter, chestVerts, chestBox, chest } = cached;
 
-            expect(unionCoveredShare(headVerts, allBadgeRects), `${context} ${id} head coverage`)
-              .toBeLessThanOrEqual(0.35);
+            const overlappingHeadBadges = allBadgeRects.filter((r) => rectGapPx(head, r) <= 0);
+            const headUnionShare =
+              overlappingHeadBadges.length > 0 ? unionCoveredShare(headVerts, overlappingHeadBadges) : 0;
+            expect(headUnionShare, `${context} ${id} head coverage`).toBeLessThanOrEqual(0.35);
             for (const badge of allBadges) {
-              expect(rectOverlapShare(head, badge.rect), `${context} ${id} head box vs ${badge.id}`)
-                .toBeLessThanOrEqual(0.35);
-              if (badge.id !== id) {
-                expect(unionCoveredShare(headVerts, [badge.rect]), `${context} ${id} head vs ${badge.id}`)
-                  .toBeLessThanOrEqual(0.1);
+              const headIntersects = rectGapPx(head, badge.rect) <= 0;
+              if (badge.id === id) {
+                if (headIntersects) {
+                  expect(rectOverlapShare(head, badge.rect), `${context} ${id} own head box vs ${badge.id}`)
+                    .toBeLessThanOrEqual(0.35);
+                }
+              } else {
+                if (headIntersects) {
+                  expect(unionCoveredShare(headVerts, [badge.rect]), `${context} ${id} head vs ${badge.id}`)
+                    .toBeLessThanOrEqual(0.1);
+                  expect(rectOverlapShare(head, badge.rect), `${context} ${id} head box vs ${badge.id}`)
+                    .toBeLessThanOrEqual(0.1);
+                }
+                if (rectGapPx(chestBox, badge.rect) <= 0) {
+                  expect(unionCoveredShare(chestVerts, [badge.rect]), `${context} ${id} RivalChest vs ${badge.id}`)
+                    .toBeLessThanOrEqual(0.15);
+                }
               }
             }
 
-            for (const [name, limit] of [['RivalCards', 0.1], ['SeatBet', 0.1], ['SeatStack', 0.25]] as const) {
-              const points = vertices(rig.root.getObjectByName(`${name}-${id}`)!);
-              const message = `${context} ${name}-${id} coverage`;
-              expect(points.length, message).toBeGreaterThan(0);
-              expect(unionCoveredShare(points, allBadgeRects), message).toBeLessThanOrEqual(limit);
-            }
-
-            return { id, head, headCenter: center(head), chest };
+            return { id, head, headCenter, chest };
           });
           const anchorDistance = (point: ReturnType<typeof center>, anchor: (typeof anchors)[number]) =>
             Math.min(distance(point, anchor.headCenter), distance(point, anchor.chest));
 
           for (const badge of allBadges) {
-            const nearestOther = Math.min(...anchors.filter(({ id }) => id !== badge.id)
-              .map((anchor) => anchorDistance(badge.center, anchor)));
+            const nearestOther = Math.min(
+              ...anchors
+                .filter(({ id }) => id !== badge.id)
+                .map((anchor) => anchorDistance(badge.center, anchor)),
+            );
             if (badge.id === 'hero') {
-              const heroCards = center(rectFromPoints(vertices(rig.root.getObjectByName('HeroCards')!)));
-              const palms = ['HeroArmLeft', 'HeroArmRight'].map((arm) =>
-                project(chars.root.getObjectByName(arm)!.getObjectByName('HeroPalm')!
-                  .getWorldPosition(new three.Vector3())),
-              );
-              const ownDistance = Math.min(...[heroCards, ...palms].map((point) => distance(badge.center, point)));
-              expect(ownDistance, `${context} Hero badge attachment`).toBeLessThan(nearestOther);
+              expect(heroOwnDistance, `${context} Hero badge attachment`).toBeLessThan(nearestOther);
               continue;
             }
 
             const own = anchors.find(({ id }) => id === badge.id)!;
-            expect(anchorDistance(badge.center, own) / nearestOther, `${context} ${badge.id} badge attachment ratio`)
-              .toBeLessThanOrEqual(0.8);
+            expect(
+              anchorDistance(badge.center, own) / nearestOther,
+              `${context} ${badge.id} badge attachment ratio`,
+            ).toBeLessThanOrEqual(0.8);
             if (badge.center.y < own.headCenter.y) {
               expect(badge.center.x, `${context} ${badge.id} badge within head column`).toBeGreaterThanOrEqual(own.head.minX);
               expect(badge.center.x, `${context} ${badge.id} badge within head column`).toBeLessThanOrEqual(own.head.maxX);
             }
           }
         }
-        disposeObject3DResources(rig.root);
       }
     }
   }, 30000);
