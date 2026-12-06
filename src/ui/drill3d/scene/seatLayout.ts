@@ -374,8 +374,8 @@ const RIVAL_BUBBLE_TIERS_BY_COUNT: Readonly<Record<MultiSeatRivalCount, readonly
   7: [
     { y: 0.04, rx: 2.62, rz: 1.8, dPhi: 0.08 },
     { y: 1.32, rx: 2.58, rz: 1.92, dPhi: 0.06 },
-    { y: 1.62, rx: 2.38, rz: 1.76 },
-    { y: 1.08, rx: 2.52, rz: 1.76, dPhi: 0.06 },
+    { y: 1.63, rx: 2.38, rz: 1.76 },
+    { y: 1.1, rx: 2.52, rz: 1.75, dPhi: 0.06 },
     { y: 1.56, rx: 2.38, rz: 1.92, dPhi: 0.06 },
     { y: 1.2, rx: 2.5, rz: 1.92, dPhi: 0.03 },
     { y: 0.04, rx: 2.72, rz: 1.8, dPhi: -0.08 },

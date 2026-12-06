@@ -1064,8 +1064,15 @@ describe('multi-seat screen-space projection tests (4–10 seats × 320×700, 39
     };
 
     const rng = createRng('p3-badge-attachment').fork(String(seatCount));
+    const cyclicRotations = RIVAL_IDS.map((_, offset) =>
+      Array.from(
+        { length: seatCount - 1 },
+        (__, slotIdx) => RIVAL_IDS[(offset + slotIdx) % RIVAL_IDS.length]!,
+      ),
+    );
     const orders = [
       ...headOrdersBySeatCount[seatCount]!,
+      ...cyclicRotations,
       ...Array.from({ length: 24 }, () => rng.shuffle(RIVAL_IDS).slice(0, seatCount - 1)),
     ];
     const preset = computeCameraPreset('decision', seatCount);
