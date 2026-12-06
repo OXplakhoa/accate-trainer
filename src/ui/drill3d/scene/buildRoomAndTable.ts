@@ -46,6 +46,185 @@ interface SharedChairGeometries {
   readonly seatGeo: THREE.CylinderGeometry;
   readonly apronGeo: THREE.CylinderGeometry;
   readonly legGeo: THREE.CylinderGeometry;
+  readonly postGeoHigh: THREE.CylinderGeometry;
+  readonly postGeoLow: THREE.CylinderGeometry;
+  readonly topRailGeoHigh: THREE.TubeGeometry;
+  readonly topRailGeoLow: THREE.TubeGeometry;
+  readonly midRailGeoHigh: THREE.TubeGeometry;
+}
+
+function createSharedChairGeometries(): SharedChairGeometries {
+  const seatY = -0.34;
+  const makeTopRail = (backHeight: number) => {
+    const railCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.27, seatY + backHeight, -0.27),
+      new THREE.Vector3(-0.15, seatY + backHeight + 0.06, -0.33),
+      new THREE.Vector3(0, seatY + backHeight + 0.08, -0.35),
+      new THREE.Vector3(0.15, seatY + backHeight + 0.06, -0.33),
+      new THREE.Vector3(0.27, seatY + backHeight, -0.27),
+    ]);
+    return new THREE.TubeGeometry(railCurve, 20, 0.032, 10, false);
+  };
+  const midRailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.25, seatY + 0.68 * 0.52, -0.26),
+    new THREE.Vector3(0, seatY + 0.68 * 0.55, -0.32),
+    new THREE.Vector3(0.25, seatY + 0.68 * 0.52, -0.26),
+  ]);
+  return {
+    seatGeo: new THREE.CylinderGeometry(0.32, 0.34, 0.08, 20),
+    apronGeo: new THREE.CylinderGeometry(0.35, 0.33, 0.05, 20),
+    legGeo: new THREE.CylinderGeometry(0.024, 0.018, 0.44, 10),
+    postGeoHigh: new THREE.CylinderGeometry(0.022, 0.024, 0.68, 10),
+    postGeoLow: new THREE.CylinderGeometry(0.022, 0.024, 0.34, 10),
+    topRailGeoHigh: makeTopRail(0.68),
+    topRailGeoLow: makeTopRail(0.34),
+    midRailGeoHigh: new THREE.TubeGeometry(midRailCurve, 14, 0.022, 8, false),
+  };
+}
+
+const MAX_RIVAL_CHAIRS = 9;
+
+interface MergedGeometryPart {
+  readonly geometry: THREE.BufferGeometry;
+  readonly matrix: THREE.Matrix4;
+}
+
+/**
+ * Merges indexed static BufferGeometries sharing one material into a single BufferGeometry
+ * so all rival parlor chairs render via InstancedMesh with minimal draw calls.
+ */
+function mergeStaticGeometries(parts: readonly MergedGeometryPart[]): THREE.BufferGeometry {
+  let totalVerts = 0;
+  let totalIndices = 0;
+  for (const part of parts) {
+    const pos = part.geometry.attributes.position!;
+    const idx = part.geometry.index;
+    totalVerts += pos.count;
+    totalIndices += idx ? idx.count : pos.count;
+  }
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+  const indices = new Uint32Array(totalIndices);
+
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const normalMat = new THREE.Matrix3();
+  let vOffset = 0;
+  let iOffset = 0;
+
+  for (const part of parts) {
+    const pos = part.geometry.attributes.position!;
+    const norm = part.geometry.attributes.normal;
+    const uv = part.geometry.attributes.uv;
+    normalMat.getNormalMatrix(part.matrix);
+
+    for (let i = 0; i < pos.count; i += 1) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(part.matrix);
+      const dst3 = (vOffset + i) * 3;
+      positions[dst3] = v.x;
+      positions[dst3 + 1] = v.y;
+      positions[dst3 + 2] = v.z;
+
+      if (norm) {
+        n.fromBufferAttribute(norm, i).applyMatrix3(normalMat).normalize();
+        normals[dst3] = n.x;
+        normals[dst3 + 1] = n.y;
+        normals[dst3 + 2] = n.z;
+      }
+
+      if (uv) {
+        const dst2 = (vOffset + i) * 2;
+        uvs[dst2] = uv.getX(i);
+        uvs[dst2 + 1] = uv.getY(i);
+      }
+    }
+
+    const idx = part.geometry.index;
+    if (idx) {
+      for (let i = 0; i < idx.count; i += 1) {
+        indices[iOffset + i] = idx.getX(i) + vOffset;
+      }
+      iOffset += idx.count;
+    } else {
+      for (let i = 0; i < pos.count; i += 1) {
+        indices[iOffset + i] = vOffset + i;
+      }
+      iOffset += pos.count;
+    }
+    vOffset += pos.count;
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  return merged;
+}
+
+function createInstancedRivalChairMeshes(
+  woodMat: THREE.MeshStandardMaterial,
+  cushionMat: THREE.MeshStandardMaterial,
+  sharedGeos: SharedChairGeometries,
+): {
+  readonly seatMesh: THREE.InstancedMesh;
+  readonly woodShadowMesh: THREE.InstancedMesh;
+  readonly woodDetailMesh: THREE.InstancedMesh;
+} {
+  const seatY = -0.34;
+  const backHeight = 0.68;
+  const makeMat = (x: number, y: number, z: number, rotX = 0): THREE.Matrix4 => {
+    const obj = new THREE.Object3D();
+    obj.position.set(x, y, z);
+    obj.rotation.x = rotX;
+    obj.updateMatrix();
+    return obj.matrix.clone();
+  };
+
+  const seatMergedGeo = mergeStaticGeometries([
+    { geometry: sharedGeos.seatGeo, matrix: makeMat(0, seatY, 0) },
+  ]);
+
+  const woodShadowGeo = mergeStaticGeometries([
+    { geometry: sharedGeos.postGeoHigh, matrix: makeMat(-0.25, seatY + backHeight * 0.5, -0.26, -0.09) },
+    { geometry: sharedGeos.postGeoHigh, matrix: makeMat(0.25, seatY + backHeight * 0.5, -0.26, -0.09) },
+    { geometry: sharedGeos.topRailGeoHigh, matrix: new THREE.Matrix4() },
+  ]);
+
+  const legOffsets: readonly [number, number][] = [
+    [-0.22, -0.22],
+    [0.22, -0.22],
+    [-0.22, 0.22],
+    [0.22, 0.22],
+  ];
+  const woodDetailGeo = mergeStaticGeometries([
+    { geometry: sharedGeos.apronGeo, matrix: makeMat(0, seatY - 0.055, 0) },
+    ...legOffsets.map(([lx, lz]) => ({
+      geometry: sharedGeos.legGeo,
+      matrix: makeMat(lx, seatY - 0.26, lz),
+    })),
+    { geometry: sharedGeos.midRailGeoHigh, matrix: new THREE.Matrix4() },
+  ]);
+
+  const seatMesh = new THREE.InstancedMesh(seatMergedGeo, cushionMat, MAX_RIVAL_CHAIRS);
+  seatMesh.name = 'RivalChairsSeat';
+  seatMesh.castShadow = true;
+  seatMesh.receiveShadow = true;
+  seatMesh.frustumCulled = false;
+
+  const woodShadowMesh = new THREE.InstancedMesh(woodShadowGeo, woodMat, MAX_RIVAL_CHAIRS);
+  woodShadowMesh.name = 'RivalChairsWoodShadow';
+  woodShadowMesh.castShadow = true;
+  woodShadowMesh.frustumCulled = false;
+
+  const woodDetailMesh = new THREE.InstancedMesh(woodDetailGeo, woodMat, MAX_RIVAL_CHAIRS);
+  woodDetailMesh.name = 'RivalChairsWoodDetail';
+  woodDetailMesh.castShadow = false;
+  woodDetailMesh.frustumCulled = false;
+
+  return { seatMesh, woodShadowMesh, woodDetailMesh };
 }
 
 function buildChair(
@@ -84,7 +263,7 @@ function buildChair(
 
   // Curved bentwood backrest behind seat (-Z in chair local space)
   const backHeight = options.lowBack ? 0.34 : 0.68;
-  const postGeo = new THREE.CylinderGeometry(0.022, 0.024, backHeight, 10);
+  const postGeo = options.lowBack ? sharedGeos.postGeoLow : sharedGeos.postGeoHigh;
   for (const sx of [-0.25, 0.25]) {
     const post = new THREE.Mesh(postGeo, woodMat);
     post.position.set(sx, seatY + backHeight * 0.5, -0.26);
@@ -93,26 +272,15 @@ function buildChair(
     chair.add(post);
   }
 
-  const railCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.27, seatY + backHeight, -0.27),
-    new THREE.Vector3(-0.15, seatY + backHeight + 0.06, -0.33),
-    new THREE.Vector3(0, seatY + backHeight + 0.08, -0.35),
-    new THREE.Vector3(0.15, seatY + backHeight + 0.06, -0.33),
-    new THREE.Vector3(0.27, seatY + backHeight, -0.27),
-  ]);
-  const topRailGeo = new THREE.TubeGeometry(railCurve, 20, 0.032, 10, false);
-  const topRail = new THREE.Mesh(topRailGeo, woodMat);
+  const topRail = new THREE.Mesh(
+    options.lowBack ? sharedGeos.topRailGeoLow : sharedGeos.topRailGeoHigh,
+    woodMat,
+  );
   topRail.castShadow = true;
   chair.add(topRail);
 
   if (!options.lowBack) {
-    const midRailCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.25, seatY + backHeight * 0.52, -0.26),
-      new THREE.Vector3(0, seatY + backHeight * 0.55, -0.32),
-      new THREE.Vector3(0.25, seatY + backHeight * 0.52, -0.26),
-    ]);
-    const midRailGeo = new THREE.TubeGeometry(midRailCurve, 14, 0.022, 8, false);
-    const midRail = new THREE.Mesh(midRailGeo, woodMat);
+    const midRail = new THREE.Mesh(sharedGeos.midRailGeoHigh, woodMat);
     chair.add(midRail);
   }
 
@@ -786,34 +954,70 @@ export function buildRoomAndTable(): THREE.Group {
 
   root.add(tableGroup);
 
-  // --- 3. FOUR PARLOR CHAIRS ---
+  // --- 3. PARLOR CHAIRS (4 by default; dynamically expandable up to 10 seats) ---
   const chairWoodMat = createMatteMaterial(SCENE_COLORS.chairWood, { roughness: 0.8 });
   const chairCushionMat = createMatteMaterial(SCENE_COLORS.chairCushion, { roughness: 0.9 });
-  const sharedChairGeos: SharedChairGeometries = {
-    seatGeo: new THREE.CylinderGeometry(0.32, 0.34, 0.08, 20),
-    apronGeo: new THREE.CylinderGeometry(0.35, 0.33, 0.05, 20),
-    legGeo: new THREE.CylinderGeometry(0.024, 0.018, 0.44, 10),
-  };
+  const sharedChairGeos = createSharedChairGeometries();
 
-  const chairPlacements: readonly { x: number; z: number; rotY: number; lowBack?: boolean }[] = [
+  const rivalChairsGroup = new THREE.Group();
+  rivalChairsGroup.name = 'RivalChairs';
+  const { seatMesh, woodShadowMesh, woodDetailMesh } = createInstancedRivalChairMeshes(
+    chairWoodMat,
+    chairCushionMat,
+    sharedChairGeos,
+  );
+  rivalChairsGroup.add(seatMesh, woodShadowMesh, woodDetailMesh);
+  root.add(rivalChairsGroup);
+
+  const defaultRivalChairs: readonly { readonly x: number; readonly z: number; readonly rotY: number }[] = [
     // Cá (left-far)
     { x: -1.84, z: -1.16, rotY: 0.92 },
     // Cáo (center-far)
     { x: 0.0, z: -1.76, rotY: 0.0 },
     // Nóng (right-far)
     { x: 1.84, z: -1.16, rotY: -0.92 },
-    // Hero (near edge — low backrest so it frames arrival without ever blocking decision view)
-    { x: 0.0, z: 1.84, rotY: Math.PI, lowBack: true },
   ];
 
-  for (const p of chairPlacements) {
-    const chair = buildChair(chairWoodMat, chairCushionMat, sharedChairGeos, {
-      lowBack: p.lowBack,
-    });
-    chair.position.set(p.x, 0, p.z);
-    chair.rotation.y = p.rotY;
-    root.add(chair);
-  }
+  const chairDummy = new THREE.Object3D();
+  const syncRivalChairs = (
+    placements: readonly { readonly x: number; readonly z: number; readonly rotY: number }[],
+  ) => {
+    const count = Math.min(placements.length, MAX_RIVAL_CHAIRS);
+    seatMesh.count = count;
+    woodShadowMesh.count = count;
+    woodDetailMesh.count = count;
+    seatMesh.visible = count > 0;
+    woodShadowMesh.visible = count > 0;
+    woodDetailMesh.visible = count > 0;
+
+    for (let i = 0; i < count; i += 1) {
+      const p = placements[i]!;
+      chairDummy.position.set(p.x, 0, p.z);
+      chairDummy.rotation.set(0, p.rotY, 0);
+      chairDummy.updateMatrix();
+      seatMesh.setMatrixAt(i, chairDummy.matrix);
+      woodShadowMesh.setMatrixAt(i, chairDummy.matrix);
+      woodDetailMesh.setMatrixAt(i, chairDummy.matrix);
+    }
+    seatMesh.instanceMatrix.needsUpdate = true;
+    woodShadowMesh.instanceMatrix.needsUpdate = true;
+    woodDetailMesh.instanceMatrix.needsUpdate = true;
+  };
+
+  syncRivalChairs(defaultRivalChairs);
+  root.userData.syncRivalChairs = syncRivalChairs;
+
+  // Dispose unused shared rival-only templates since rival chairs are merged & Hero uses lowBack
+  sharedChairGeos.postGeoHigh.dispose();
+  sharedChairGeos.topRailGeoHigh.dispose();
+  sharedChairGeos.midRailGeoHigh.dispose();
+
+  // Hero (near edge — low backrest so it frames arrival without ever blocking decision view)
+  const heroChair = buildChair(chairWoodMat, chairCushionMat, sharedChairGeos, { lowBack: true });
+  heroChair.name = 'HeroChair';
+  heroChair.position.set(0.0, 0, 1.84);
+  heroChair.rotation.y = Math.PI;
+  root.add(heroChair);
 
   return root;
 }

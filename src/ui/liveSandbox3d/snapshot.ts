@@ -1,9 +1,5 @@
-import type { SceneRival, SceneTableSnapshot } from '../drill3d/contract';
+import type { SceneTableSnapshot } from '../drill3d/contract';
 import type { SandboxTableView } from '../sandbox/types';
-
-function isSceneRival(id: string): id is SceneRival {
-  return id === 'ca' || id === 'cao' || id === 'nong';
-}
 
 export function toLiveSceneSnapshot(view: SandboxTableView): SceneTableSnapshot {
   return {
@@ -19,8 +15,8 @@ export function toLiveSceneSnapshot(view: SandboxTableView): SceneTableSnapshot 
       seats: view.seats,
       payoutTransfers: view.payoutTransfers,
       street: view.street,
-      occupiedRivals: view.occupiedRivals.filter(isSceneRival),
-      activeRival: view.activeRival && isSceneRival(view.activeRival) ? view.activeRival : null,
+      occupiedRivals: view.occupiedRivals,
+      activeRival: view.activeRival,
       activePlayerName: view.activePlayerName,
     },
   };

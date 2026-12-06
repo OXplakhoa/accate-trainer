@@ -125,9 +125,9 @@ export interface ChipStackItem {
 export const CHIP_RADIUS = 0.072;
 
 /** Centre all columns, including an incomplete final row, on the anchor. */
-export function layoutChipColumns(count: number): readonly { x: number; z: number }[] {
+export function layoutChipColumns(count: number, maxCols = 5): readonly { x: number; z: number }[] {
   if (count <= 0) return [];
-  const cols = Math.min(5, count);
+  const cols = Math.min(Math.max(1, Math.floor(maxCols)), count);
   const spacing = 0.16;
   const offsets = Array.from({ length: count }, (_, i) => ({
     x: (i % cols - (cols - 1) / 2) * spacing,

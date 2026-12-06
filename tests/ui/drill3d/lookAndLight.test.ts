@@ -387,7 +387,59 @@ describe('L2 3D look and lighting polish', () => {
     });
     expect(rugOuterMesh).toBeDefined();
 
-    const chairLegMeshes: import('three').Mesh[] = [];
+    const footRaycaster = new THREE.Raycaster();
+    const downDir = new THREE.Vector3(0, -1, 0);
+    const localPoint = new THREE.Vector3();
+    const worldPoint = new THREE.Vector3();
+    const instanceMat = new THREE.Matrix4();
+    const instanceWorldMat = new THREE.Matrix4();
+
+    let checkedChairLegs = 0;
+
+    // 1. Rival chairs: inspect real merged & instanced foot vertices directly from RivalChairsWoodDetail
+    const rivalWoodDetail = room.getObjectByName('RivalChairsWoodDetail') as
+      | import('three').InstancedMesh
+      | undefined;
+    expect(rivalWoodDetail).toBeDefined();
+    expect(rivalWoodDetail!.isInstancedMesh).toBe(true);
+    expect(rivalWoodDetail!.count).toBe(3);
+
+    const detailPos = rivalWoodDetail!.geometry.attributes.position!;
+    let localMinY = Infinity;
+    for (let i = 0; i < detailPos.count; i += 1) {
+      const y = detailPos.getY(i);
+      if (y < localMinY) localMinY = y;
+    }
+    expect(localMinY).toBeCloseTo(TABLE_METRICS.floorY, 3);
+
+    const localFootVerts: import('three').Vector3[] = [];
+    const localFootQuadrants = new Set<string>();
+    for (let i = 0; i < detailPos.count; i += 1) {
+      const y = detailPos.getY(i);
+      if (y <= localMinY + 1e-3) {
+        const x = detailPos.getX(i);
+        const z = detailPos.getZ(i);
+        localFootVerts.push(new THREE.Vector3(x, y, z));
+        localFootQuadrants.add(`${x >= 0 ? '+' : '-'}${z >= 0 ? '+' : '-'}`);
+      }
+    }
+    // Merged rival chair geometry must contain all 4 distinct tapered legs touching floorY
+    expect(localFootQuadrants.size).toBe(4);
+    expect(localFootVerts.length).toBeGreaterThanOrEqual(40);
+
+    for (let idx = 0; idx < rivalWoodDetail!.count; idx += 1) {
+      rivalWoodDetail!.getMatrixAt(idx, instanceMat);
+      instanceWorldMat.multiplyMatrices(rivalWoodDetail!.matrixWorld, instanceMat);
+      for (const footVert of localFootVerts) {
+        worldPoint.copy(footVert).applyMatrix4(instanceWorldMat);
+        expect(worldPoint.y).toBeCloseTo(TABLE_METRICS.floorY, 3);
+        footRaycaster.set(new THREE.Vector3(worldPoint.x, TABLE_METRICS.floorY + 0.5, worldPoint.z), downDir);
+        expect(footRaycaster.intersectObject(rugOuterMesh!, false).length).toBeGreaterThan(0);
+      }
+      checkedChairLegs += localFootQuadrants.size;
+    }
+
+    // 2. Hero chair: inspect real foot vertices of its 4 tapered CylinderGeometry legs
     room.traverse((obj) => {
       const mesh = obj as import('three').Mesh;
       if (!mesh.isMesh || !(mesh.geometry instanceof THREE.CylinderGeometry)) {
@@ -399,35 +451,24 @@ describe('L2 3D look and lighting polish', () => {
         Math.abs(radiusBottom - 0.018) < 1e-6 &&
         Math.abs(height - 0.44) < 1e-6
       ) {
-        chairLegMeshes.push(mesh);
+        const pos = mesh.geometry.attributes.position!;
+        const footLocalY = -height * 0.5;
+        let legFootVerts = 0;
+        for (let i = 0; i < pos.count; i += 1) {
+          if (pos.getY(i) <= footLocalY + 1e-3) {
+            localPoint.fromBufferAttribute(pos, i);
+            worldPoint.copy(localPoint).applyMatrix4(mesh.matrixWorld);
+            expect(worldPoint.y).toBeCloseTo(TABLE_METRICS.floorY, 3);
+            footRaycaster.set(new THREE.Vector3(worldPoint.x, TABLE_METRICS.floorY + 0.5, worldPoint.z), downDir);
+            expect(footRaycaster.intersectObject(rugOuterMesh!, false).length).toBeGreaterThan(0);
+            legFootVerts += 1;
+          }
+        }
+        expect(legFootVerts).toBeGreaterThanOrEqual(10);
+        checkedChairLegs += 1;
       }
     });
-    expect(chairLegMeshes).toHaveLength(16);
-
-    const footRaycaster = new THREE.Raycaster();
-    const downDir = new THREE.Vector3(0, -1, 0);
-    const footRingSamples = 32;
-    const localPoint = new THREE.Vector3();
-    const worldPoint = new THREE.Vector3();
-    for (const leg of chairLegMeshes) {
-      const { radiusBottom, height } = (leg.geometry as import('three').CylinderGeometry).parameters;
-      const footLocalY = -height * 0.5;
-
-      // Center of the foot bottom must sit on the floor and hit the outer rug oval
-      worldPoint.set(0, footLocalY, 0).applyMatrix4(leg.matrixWorld);
-      expect(worldPoint.y).toBeCloseTo(TABLE_METRICS.floorY, 3);
-      footRaycaster.set(new THREE.Vector3(worldPoint.x, TABLE_METRICS.floorY + 0.5, worldPoint.z), downDir);
-      expect(footRaycaster.intersectObject(rugOuterMesh!, false).length).toBeGreaterThan(0);
-
-      // Every point around the foot perimeter at leg radius must also lie on the outer rug oval
-      for (let i = 0; i < footRingSamples; i += 1) {
-        const theta = (i / footRingSamples) * Math.PI * 2;
-        localPoint.set(Math.cos(theta) * radiusBottom, footLocalY, Math.sin(theta) * radiusBottom);
-        worldPoint.copy(localPoint).applyMatrix4(leg.matrixWorld);
-        footRaycaster.set(new THREE.Vector3(worldPoint.x, TABLE_METRICS.floorY + 0.5, worldPoint.z), downDir);
-        expect(footRaycaster.intersectObject(rugOuterMesh!, false).length).toBeGreaterThan(0);
-      }
-    }
+    expect(checkedChairLegs).toBe(16);
 
     // Above-floor props must remain behind or outside the table & rival chairs so they never enter table sightlines
     for (const propName of ['PropTeaCabinet', 'PropPottedPlant', 'PropWallClock', 'PropSideStool']) {

@@ -1,12 +1,8 @@
 import * as THREE from 'three';
-import { DENOMINATIONS, type ChipCounts } from '../../../engine';
+import { DENOMINATIONS, RIVAL_IDS, type ChipCounts, type RivalId } from '../../../engine';
 import type { PublicTableSeat, TableSeatId } from '../../sandbox/types';
 import type { LessonHighlight, SceneRival, SceneTableSnapshot } from '../contract';
-import {
-  createActionBubbleTexture,
-  formatSeatActionBubble,
-  HERO_ACTION_BUBBLE_CANVAS,
-} from './actionBubble';
+import { createActionBubbleTexture, formatSeatActionBubble } from './actionBubble';
 import {
   buildChipStacks,
   CHIP_DENOMS,
@@ -19,6 +15,19 @@ import {
 } from './outs';
 import { createMatteMaterial, disposeObject3DResources, SCENE_COLORS } from './palette';
 import {
+  ACTION_BUBBLE_SCALE,
+  computeCompactBubbleScale,
+  computeHeroBubbleScale,
+  computeSeatLayouts,
+  DEFAULT_SEAT_LAYOUTS,
+  getTableRivalOrder,
+  HERO_ACTION_BUBBLE_SCALE,
+  HERO_CARD_Y,
+  HERO_FOLD_OFFSET,
+  type SeatLayout,
+  type SeatLayoutMap,
+} from './seatLayout';
+import {
   ALL_SCENE_RIVALS,
   getEffectiveHighlight,
   getOccupiedRivals,
@@ -28,6 +37,7 @@ import {
   shouldShowRiverPlaceholder,
 } from './snapshot';
 import {
+  ALL_SEAT_IDS,
   computeRestingChipAllocation,
   computeTableChipAllocation,
   getLiveEventKey,
@@ -44,6 +54,9 @@ import {
   createRiverSlotTexture,
 } from './textures';
 
+export { ACTION_BUBBLE_SCALE, computeHeroBubbleScale, HERO_ACTION_BUBBLE_SCALE };
+export type { SeatLayout };
+
 export interface TabletopRig {
   readonly root: THREE.Group;
   readonly updateSpot: (spot: SceneTableSnapshot) => void;
@@ -57,6 +70,8 @@ export interface TabletopRig {
 export interface ChipPileOptions {
   readonly maxPerColumn?: number;
   readonly scale?: number;
+  /** Uses a compact near-square column grid (<=3 cols) to keep crowded multi-seat stacks inside the felt. */
+  readonly compactGrid?: boolean;
 }
 
 const CARD_W = 0.31;
@@ -71,118 +86,38 @@ const BOARD_Z = -0.26;
 const BOARD_Y = 0.044;
 const BOARD_TILT_X = 0.14;
 
+// Slightly trimmed community-card footprint for 5–10 seat tables only (4-seat Drill & Live stay unchanged)
+const CROWDED_BOARD_CARD_SCALE = 1.04;
+const CROWDED_BOARD_XS: readonly number[] = [-0.68, -0.34, 0.0, 0.34, 0.68];
+const CROWDED_BOARD_Z = -0.21;
+
 // Pot placed left-center clear of board and Hero cards across Arrival, Decision, and Review cameras
 const POT_POS = { x: -0.58, z: 0.26 } as const;
 const CALL_POS = { x: 0.6, z: 0.56 } as const;
 const FALLBACK_DEAL_ORIGIN: readonly [number, number, number] = [0.0, 0.06, -0.72];
 
-export const ACTION_BUBBLE_SCALE = { x: 1.28, y: 0.37 } as const;
-const HERO_ACTION_BUBBLE_SCALE_Y = 0.246;
-export const HERO_ACTION_BUBBLE_SCALE = {
-  x:
-    HERO_ACTION_BUBBLE_SCALE_Y *
-    (HERO_ACTION_BUBBLE_CANVAS.maxWidth / HERO_ACTION_BUBBLE_CANVAS.height),
-  y: HERO_ACTION_BUBBLE_SCALE_Y,
-} as const;
-
-export function computeHeroBubbleScale(
-  canvasWidth: number,
-  canvasHeight: number,
-): { readonly x: number; readonly y: number } {
-  if (canvasWidth > 0 && canvasHeight > 0) {
-    return {
-      x: HERO_ACTION_BUBBLE_SCALE_Y * (canvasWidth / canvasHeight),
-      y: HERO_ACTION_BUBBLE_SCALE_Y,
-    };
-  }
-  return HERO_ACTION_BUBBLE_SCALE;
-}
-
 const HERO_CARD_OFFSETS: readonly { readonly x: number; readonly z: number; readonly rotY: number }[] = [
   { x: -0.175, z: 0.96, rotY: 0.065 },
   { x: 0.175, z: 0.96, rotY: -0.065 },
 ];
-const HERO_CARD_Y = 0.085;
-const HERO_CARD_TILT_X = 0.36;
-const HERO_FOLD_OFFSET = { x: 0, y: -0.062, z: -0.22 } as const;
 
 const FOLDED_CARD_OPACITY = 0.42;
-const ALL_TABLE_SEATS: readonly TableSeatId[] = ['hero', 'ca', 'cao', 'nong'];
+const ALL_TABLE_SEATS: readonly TableSeatId[] = ALL_SEAT_IDS;
 
-interface SeatLayout {
-  readonly id: TableSeatId;
-  readonly cardPos: readonly [number, number, number];
-  readonly cardRotY: number;
-  readonly muckPos: readonly [number, number, number];
-  readonly dealOrigin: readonly [number, number, number];
-  readonly stackPos: readonly [number, number];
-  readonly betPos: readonly [number, number];
-  readonly actorRingPos: readonly [number, number];
-  readonly actorRingScale: readonly [number, number];
-  readonly bubblePos: readonly [number, number, number];
-  readonly bubbleScale: { readonly x: number; readonly y: number };
-}
-
-export const SEAT_LAYOUTS: Readonly<Record<TableSeatId, SeatLayout>> = {
-  ca: {
-    id: 'ca',
-    cardPos: [-1.28, 0.005, -0.68],
-    cardRotY: 0.92,
-    muckPos: [-1.14, 0.005, -0.52],
-    dealOrigin: [-1.02, 0.06, -0.44],
-    stackPos: [-1.54, -0.22],
-    betPos: [-1.14, 0.08],
-    actorRingPos: [-1.28, -0.68],
-    actorRingScale: [1.18, 0.88],
-    bubblePos: [-1.24, 0.48, -0.62],
-    bubbleScale: ACTION_BUBBLE_SCALE,
-  },
-  cao: {
-    id: 'cao',
-    cardPos: [0.0, 0.005, -0.96],
-    cardRotY: 0.0,
-    muckPos: [0.0, 0.005, -0.76],
-    dealOrigin: [0.0, 0.06, -0.72],
-    stackPos: [0.58, -0.94],
-    betPos: [-0.46, -0.78],
-    actorRingPos: [0.0, -0.96],
-    actorRingScale: [1.18, 0.88],
-    bubblePos: [0.0, 0.5, -0.9],
-    bubbleScale: ACTION_BUBBLE_SCALE,
-  },
-  nong: {
-    id: 'nong',
-    cardPos: [1.28, 0.005, -0.68],
-    cardRotY: -0.92,
-    muckPos: [1.14, 0.005, -0.52],
-    dealOrigin: [1.02, 0.06, -0.44],
-    stackPos: [1.54, -0.22],
-    betPos: [1.14, 0.08],
-    actorRingPos: [1.28, -0.68],
-    actorRingScale: [1.18, 0.88],
-    bubblePos: [1.24, 0.48, -0.62],
-    bubbleScale: ACTION_BUBBLE_SCALE,
-  },
-  hero: {
-    id: 'hero',
-    cardPos: [0.0, HERO_CARD_Y, 0.96],
-    cardRotY: 0.0,
-    muckPos: [0.0, HERO_CARD_Y + HERO_FOLD_OFFSET.y, 0.96 + HERO_FOLD_OFFSET.z],
-    dealOrigin: [0.0, 0.06, 0.62],
-    stackPos: [-0.94, 0.76],
-    betPos: [0.38, 0.56],
-    actorRingPos: [0.0, 0.92],
-    actorRingScale: [1.62, 0.92],
-    bubblePos: [1.32, 0.04, 0.78],
-    bubbleScale: HERO_ACTION_BUBBLE_SCALE,
-  },
-};
+export const SEAT_LAYOUTS: Readonly<Record<TableSeatId, SeatLayout>> = DEFAULT_SEAT_LAYOUTS;
 
 export function getDealOrigin(
   dealerSeatId: TableSeatId | null | undefined,
+  layouts?: SeatLayoutMap,
 ): readonly [number, number, number] {
-  return dealerSeatId ? SEAT_LAYOUTS[dealerSeatId].dealOrigin : FALLBACK_DEAL_ORIGIN;
+  if (!dealerSeatId) {
+    return FALLBACK_DEAL_ORIGIN;
+  }
+  const layout = layouts?.[dealerSeatId] ?? SEAT_LAYOUTS[dealerSeatId];
+  return layout ? layout.dealOrigin : FALLBACK_DEAL_ORIGIN;
 }
+
+const HERO_CARD_TILT_X = 0.36;
 
 export const TABLETOP_METRICS = {
   boardCardScale: BOARD_CARD_SCALE,
@@ -248,6 +183,29 @@ function createCardMesh(
   ]);
   mesh.castShadow = !ghost && opacity >= 0.85;
   mesh.receiveShadow = !ghost;
+  return mesh;
+}
+
+/**
+ * Single-material face-down card mesh (1 draw call instead of 6, no shadow cast).
+ * Used strictly for face-down/folded rival hole cards and flying deal backs;
+ * face-up board, Hero, and showdown cards continue to use `createCardMesh`.
+ */
+function createFaceDownCardMesh(
+  backTex: THREE.Texture,
+  options: { readonly transparent?: boolean; readonly opacity?: number } = {},
+): THREE.Mesh {
+  const opacity = options.opacity ?? 1;
+  const transparent = options.transparent ?? opacity < 1;
+  const backMat = createMatteMaterial(0xffffff, {
+    map: backTex,
+    roughness: 0.82,
+    transparent,
+    opacity,
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, CARD_THICK, CARD_H), backMat);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -338,6 +296,25 @@ function createHighlightRing(
   return mesh;
 }
 
+/**
+ * Chip cylinder with top and bottom caps merged into a single geometry group
+ * so each chip mesh renders in 2 draw calls (side + caps) instead of 3.
+ */
+function createChipCylinderGeometry(): THREE.CylinderGeometry {
+  const geometry = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT, 24);
+  if (geometry.groups.length === 3) {
+    const side = geometry.groups[0]!;
+    const top = geometry.groups[1]!;
+    const bottom = geometry.groups[2]!;
+    if (top.start + top.count === bottom.start) {
+      geometry.clearGroups();
+      geometry.addGroup(side.start, side.count, 0);
+      geometry.addGroup(top.start, top.count + bottom.count, 1);
+    }
+  }
+  return geometry;
+}
+
 function buildChipStackMesh(
   count: number,
   edgeTex: THREE.Texture,
@@ -362,10 +339,10 @@ function buildChipStackMesh(
     transparent,
     opacity,
   });
-  const chipGeo = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT, 24);
+  const chipGeo = createChipCylinderGeometry();
 
   for (let i = 0; i < count; i += 1) {
-    const chip = new THREE.Mesh(chipGeo, [edgeMat, topMat, topMat]);
+    const chip = new THREE.Mesh(chipGeo, [edgeMat, topMat]);
     const jitterX = Math.sin(i * 2.3 + x * 5) * 0.003;
     const jitterZ = Math.cos(i * 1.9 + z * 5) * 0.003;
     chip.position.set(jitterX, CHIP_HEIGHT * 0.5 + i * CHIP_HEIGHT, jitterZ);
@@ -382,7 +359,10 @@ function buildChipStackMesh(
 export function createChipPile(chips: ChipCounts, options: ChipPileOptions = {}): THREE.Group {
   const group = new THREE.Group();
   const stacks = buildChipStacks(chips, options.maxPerColumn ?? 10);
-  const offsets = layoutChipColumns(stacks.length);
+  const maxCols = options.compactGrid
+    ? Math.min(3, Math.max(1, Math.ceil(Math.sqrt(stacks.length))))
+    : 5;
+  const offsets = layoutChipColumns(stacks.length, maxCols);
   const denominations = [...new Set(stacks.map((s) => s.denom.value))];
   for (const denomination of denominations) {
     const selected = stacks.filter((s) => s.denom.value === denomination);
@@ -390,10 +370,10 @@ export function createChipPile(chips: ChipCounts, options: ChipPileOptions = {})
     const edge = createChipEdgeTexture(spec.bodyHex, spec.stripeHex);
     const top = createChipTopTexture(spec.bodyHex, spec.stripeHex, spec.accentHex, String(spec.value));
     const mats = [createMatteMaterial(0xffffff, { map: edge }), createMatteMaterial(0xffffff, { map: top })];
-    const geometry = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT, 24);
+    const geometry = createChipCylinderGeometry();
     const mesh = new THREE.InstancedMesh(
       geometry,
-      [mats[0]!, mats[1]!, mats[1]!],
+      [mats[0]!, mats[1]!],
       selected.reduce((n, s) => n + s.count, 0),
     );
     const dummy = new THREE.Object3D();
@@ -480,21 +460,38 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     }
   };
 
-  // --- Rival hole card groups (face down by default; in live showdown flipped strictly from seat.revealedCards) ---
-  const rivalCardGroups: Record<SceneRival, THREE.Group> = {
-    ca: new THREE.Group(),
-    cao: new THREE.Group(),
-    nong: new THREE.Group(),
-  };
-  const rivalCardKeys: Record<SceneRival, string> = { ca: '', cao: '', nong: '' };
+  let activeRivalOrder: readonly RivalId[] = getTableRivalOrder(initialSpot);
+  let activeSeatLayouts: SeatLayoutMap = computeSeatLayouts(activeRivalOrder);
+  let activeLayoutKey = activeRivalOrder.join(',');
 
-  for (const rival of ALL_SCENE_RIVALS) {
-    const pair = rivalCardGroups[rival];
+  const getActiveLayout = (seatId: TableSeatId): SeatLayout =>
+    activeSeatLayouts[seatId] ?? SEAT_LAYOUTS[seatId];
+
+  const isMultiSeatTable = (): boolean => activeRivalOrder.length >= 4;
+
+  const getActiveBoardLayout = (): {
+    readonly scale: number;
+    readonly xs: readonly number[];
+    readonly z: number;
+  } =>
+    isMultiSeatTable()
+      ? { scale: CROWDED_BOARD_CARD_SCALE, xs: CROWDED_BOARD_XS, z: CROWDED_BOARD_Z }
+      : { scale: BOARD_CARD_SCALE, xs: BOARD_XS, z: BOARD_Z };
+
+  // --- Rival hole card groups (all 9 rivals supported; hidden when unoccupied) ---
+  const rivalCardGroups = {} as Record<SceneRival, THREE.Group>;
+  const rivalCardKeys = {} as Record<SceneRival, string>;
+
+  for (const rival of RIVAL_IDS) {
+    const pair = new THREE.Group();
     pair.name = `RivalCards-${rival}`;
-    const layout = SEAT_LAYOUTS[rival];
+    const layout = getActiveLayout(rival);
     pair.position.set(layout.cardPos[0], layout.cardPos[1], layout.cardPos[2]);
     pair.rotation.y = layout.cardRotY;
+    pair.visible = false;
     root.add(pair);
+    rivalCardGroups[rival] = pair;
+    rivalCardKeys[rival] = '';
   }
 
   // --- Live-only per-seat visuals (stacks, bets, actor glow, winner highlight, action bubbles) ---
@@ -506,22 +503,22 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
   const seatBetGroups = {} as Record<TableSeatId, THREE.Group>;
   const seatActorRings = {} as Record<TableSeatId, THREE.Mesh>;
   const seatWinnerRings = {} as Record<TableSeatId, THREE.Mesh>;
-  const seatBubbles: Record<TableSeatId, THREE.Sprite | null> = {
-    hero: null,
-    ca: null,
-    cao: null,
-    nong: null,
-  };
-  const seatStackKeys: Record<TableSeatId, string> = { hero: '', ca: '', cao: '', nong: '' };
-  const seatBetKeys: Record<TableSeatId, string> = { hero: '', ca: '', cao: '', nong: '' };
-  const seatBubbleKeys: Record<TableSeatId, string> = { hero: '', ca: '', cao: '', nong: '' };
+  const seatBubbles = {} as Record<TableSeatId, THREE.Sprite | null>;
+  const seatStackKeys = {} as Record<TableSeatId, string>;
+  const seatBetKeys = {} as Record<TableSeatId, string>;
+  const seatBubbleKeys = {} as Record<TableSeatId, string>;
 
   for (const seatId of ALL_TABLE_SEATS) {
-    const layout = SEAT_LAYOUTS[seatId];
+    const layout = getActiveLayout(seatId);
+    seatBubbles[seatId] = null;
+    seatStackKeys[seatId] = '';
+    seatBetKeys[seatId] = '';
+    seatBubbleKeys[seatId] = '';
 
     const stackGroup = new THREE.Group();
     stackGroup.name = `SeatStack-${seatId}`;
     stackGroup.position.set(layout.stackPos[0], 0, layout.stackPos[1]);
+    stackGroup.rotation.y = seatId === 'hero' || !isMultiSeatTable() ? 0 : layout.cardRotY;
     liveSeatsRoot.add(stackGroup);
     seatStackGroups[seatId] = stackGroup;
 
@@ -701,25 +698,39 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
     for (let i = 0; i < ALL_TABLE_SEATS.length; i += 1) {
       const seatId = ALL_TABLE_SEATS[i]!;
+      const layout = getActiveLayout(seatId);
 
       const stackChips = allocation.seatStacks[seatId];
-      const nextStackKey = countTotalChips(stackChips) > 0 ? serializeChipCounts(stackChips) : 'empty';
+      const useCompactStackGrid = seatId !== 'hero' && isMultiSeatTable();
+      const nextStackKey =
+        countTotalChips(stackChips) > 0
+          ? `${layout.stackScale}:${useCompactStackGrid ? 'C' : 'N'}:${serializeChipCounts(stackChips)}`
+          : 'empty';
       if (seatStackKeys[seatId] !== nextStackKey) {
         const stackGroup = seatStackGroups[seatId];
         clearGroup(stackGroup);
         if (nextStackKey !== 'empty') {
-          stackGroup.add(createChipPile(stackChips, { maxPerColumn: 16, scale: 0.76 }));
+          stackGroup.add(
+            createChipPile(stackChips, {
+              maxPerColumn: 16,
+              scale: layout.stackScale,
+              compactGrid: useCompactStackGrid,
+            }),
+          );
         }
         seatStackKeys[seatId] = nextStackKey;
       }
 
       const betChips = allocation.seatBets[seatId];
-      const nextBetKey = countTotalChips(betChips) > 0 ? serializeChipCounts(betChips) : 'empty';
+      const nextBetKey =
+        countTotalChips(betChips) > 0
+          ? `${layout.betScale}:${serializeChipCounts(betChips)}`
+          : 'empty';
       const betGroup = seatBetGroups[seatId];
       if (seatBetKeys[seatId] !== nextBetKey) {
         clearGroup(betGroup);
         if (nextBetKey !== 'empty') {
-          betGroup.add(createChipPile(betChips, { scale: 0.88 }));
+          betGroup.add(createChipPile(betChips, { scale: layout.betScale }));
         }
         seatBetKeys[seatId] = nextBetKey;
       }
@@ -744,17 +755,25 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
   const resolveBubbleScale = (
     seatId: TableSeatId,
+    layout: SeatLayout,
     texture: THREE.Texture,
-    fallback: { readonly x: number; readonly y: number },
   ): { readonly x: number; readonly y: number } => {
-    if (seatId !== 'hero') {
-      return fallback;
+    if (!layout.compactBubble) {
+      return layout.bubbleScale;
     }
     const image = texture.image as { readonly width?: number; readonly height?: number } | undefined;
     if (image && typeof image.width === 'number' && typeof image.height === 'number') {
-      return computeHeroBubbleScale(image.width, image.height);
+      if (seatId === 'hero' && layout.bubbleScale.y === HERO_ACTION_BUBBLE_SCALE.y) {
+        return computeHeroBubbleScale(image.width, image.height);
+      }
+      return computeCompactBubbleScale(
+        layout.bubbleScale.y,
+        image.width,
+        image.height,
+        layout.bubbleScale,
+      );
     }
-    return fallback;
+    return layout.bubbleScale;
   };
 
   const updateSeatBubble = (seatId: TableSeatId, seat: PublicTableSeat | undefined, showLive: boolean) => {
@@ -764,13 +783,16 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
       return;
     }
 
-    const nextKey = `${spec.tone}:${spec.label}`;
-    const textureOptions = seatId === 'hero' ? { compact: true } : undefined;
-    const layout = SEAT_LAYOUTS[seatId];
+    const layout = getActiveLayout(seatId);
+    const compactVariant: 'hero' | 'rival' = seatId === 'hero' ? 'hero' : 'rival';
+    const nextKey = `${layout.compactBubble ? `C:${compactVariant}` : 'N'}:${layout.bubbleScale.y}:${spec.tone}:${spec.label}`;
+    const textureOptions = layout.compactBubble
+      ? { compact: true, compactVariant }
+      : undefined;
     let sprite = seatBubbles[seatId];
     if (!sprite) {
       const texture = createActionBubbleTexture(spec, textureOptions);
-      const scale = resolveBubbleScale(seatId, texture, layout.bubbleScale);
+      const scale = resolveBubbleScale(seatId, layout, texture);
       const bubbleMat = new THREE.SpriteMaterial({
         map: texture,
         transparent: true,
@@ -787,11 +809,12 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
       return;
     }
 
+    sprite.position.set(layout.bubblePos[0], layout.bubblePos[1], layout.bubblePos[2]);
     if (seatBubbleKeys[seatId] !== nextKey) {
       const mat = sprite.material;
       const prevMap = mat.map;
       const nextTexture = createActionBubbleTexture(spec, textureOptions);
-      const scale = resolveBubbleScale(seatId, nextTexture, layout.bubbleScale);
+      const scale = resolveBubbleScale(seatId, layout, nextTexture);
       mat.map = nextTexture;
       mat.needsUpdate = true;
       sprite.scale.set(scale.x, scale.y, 1);
@@ -801,6 +824,70 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     sprite.visible = true;
   };
 
+  const syncDynamicSeatLayouts = (spot: SceneTableSnapshot) => {
+    const nextOrder = getTableRivalOrder(spot);
+    const nextKey = nextOrder.join(',');
+    if (nextKey === activeLayoutKey) {
+      return;
+    }
+    activeRivalOrder = nextOrder;
+    activeSeatLayouts = computeSeatLayouts(nextOrder);
+    activeLayoutKey = nextKey;
+
+    for (const seatId of ALL_TABLE_SEATS) {
+      const layout = getActiveLayout(seatId);
+      seatStackGroups[seatId].position.set(layout.stackPos[0], 0, layout.stackPos[1]);
+      seatStackGroups[seatId].rotation.y =
+        seatId === 'hero' || !isMultiSeatTable() ? 0 : layout.cardRotY;
+      seatBetGroups[seatId].position.set(layout.betPos[0], 0, layout.betPos[1]);
+
+      const actorRing = seatActorRings[seatId];
+      actorRing.position.set(layout.actorRingPos[0], 0.0055, layout.actorRingPos[1]);
+      actorRing.rotation.y = layout.cardRotY;
+      actorRing.scale.set(layout.actorRingScale[0], 1, layout.actorRingScale[1]);
+
+      const winnerRing = seatWinnerRings[seatId];
+      winnerRing.position.set(layout.actorRingPos[0], 0.0062, layout.actorRingPos[1]);
+      winnerRing.rotation.y = layout.cardRotY;
+      winnerRing.scale.set(layout.actorRingScale[0] * 1.08, 1, layout.actorRingScale[1] * 1.08);
+
+      const sprite = seatBubbles[seatId];
+      if (sprite) {
+        sprite.position.set(layout.bubblePos[0], layout.bubblePos[1], layout.bubblePos[2]);
+      }
+    }
+    for (const rival of RIVAL_IDS) {
+      const pair = rivalCardGroups[rival];
+      const layout = getActiveLayout(rival);
+      pair.position.set(layout.cardPos[0], layout.cardPos[1], layout.cardPos[2]);
+      pair.rotation.y = layout.cardRotY;
+      // Force card rebuild if scale changed across seat counts
+      if (rivalCardKeys[rival] !== '') {
+        clearGroup(pair);
+        rivalCardKeys[rival] = '';
+      }
+    }
+  };
+
+  const getRivalCardScale = (revealed: boolean): number => {
+    const rivalCount = activeRivalOrder.length;
+    if (rivalCount <= 3) {
+      return revealed ? 0.92 : 0.78;
+    }
+    if (rivalCount <= 5) {
+      return revealed ? 0.66 : 0.56;
+    }
+    return revealed ? 0.62 : 0.52;
+  };
+
+  const getRivalCardOffsetX = (revealed: boolean): number => {
+    if (!isMultiSeatTable()) {
+      return revealed ? 0.145 : 0.075;
+    }
+    const scale = getRivalCardScale(revealed);
+    return revealed ? 0.158 * scale : 0.095 * scale;
+  };
+
   const rebuildRivalCards = (
     rival: SceneRival,
     mode: 'face-down' | 'folded' | 'revealed',
@@ -808,17 +895,19 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
   ) => {
     const pair = rivalCardGroups[rival];
     clearGroup(pair);
-    const layout = SEAT_LAYOUTS[rival];
+    const layout = getActiveLayout(rival);
 
     if (mode === 'revealed' && revealedCards && revealedCards.length > 0) {
+      const scale = getRivalCardScale(true);
+      const offsetX = getRivalCardOffsetX(true);
       pair.position.set(layout.cardPos[0], layout.cardPos[1], layout.cardPos[2]);
       pair.rotation.y = layout.cardRotY;
       revealedCards.slice(0, 2).forEach((cardStr, i) => {
         // Strictly use revealedCards for face textures
         const faceTex = createCardFaceTexture(cardStr);
         const card = createCardMesh(faceTex, cardBackTex);
-        card.scale.set(0.92, 1, 0.92);
-        card.position.set(i === 0 ? -0.145 : 0.145, 0.025 + i * 0.003, 0);
+        card.scale.set(scale, 1, scale);
+        card.position.set(i === 0 ? -offsetX : offsetX, 0.025 + i * 0.003, 0);
         card.rotation.x = 0.16;
         card.rotation.y = i === 0 ? 0.08 : -0.08;
         card.userData.cardKind = 'revealed';
@@ -829,17 +918,19 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
     const folded = mode === 'folded';
     const pos = folded ? layout.muckPos : layout.cardPos;
+    const scale = getRivalCardScale(false);
+    const offsetX = getRivalCardOffsetX(false);
     pair.position.set(pos[0], pos[1], pos[2]);
     pair.rotation.y = layout.cardRotY;
 
     for (let i = 0; i < 2; i += 1) {
-      // Face-down cards use cardBackTex on BOTH faces — never a hidden hole card
-      const card = createCardMesh(cardBackTex, cardBackTex, {
+      // Face-down cards use a single back material (1 draw call, no shadow cast) — never a hidden hole card
+      const card = createFaceDownCardMesh(cardBackTex, {
         transparent: folded,
         opacity: folded ? FOLDED_CARD_OPACITY : 1,
       });
-      card.scale.set(0.78, 1, 0.78);
-      card.position.set(i === 0 ? -0.075 : 0.075, i * 0.003, i === 0 ? 0.01 : -0.01);
+      card.scale.set(scale, 1, scale);
+      card.position.set(i === 0 ? -offsetX : offsetX, i * 0.003, i === 0 ? 0.01 : -0.01);
       card.rotation.y = i === 0 ? 0.14 : -0.14;
       card.userData.cardKind = folded ? 'folded' : 'face-down';
       pair.add(card);
@@ -848,13 +939,16 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
   const restoreRestingTransforms = () => {
     const isLive = isLiveSnapshot(currentSpot);
+    const boardLayout = getActiveBoardLayout();
+    const revealedOffsetX = getRivalCardOffsetX(true);
+    const downOffsetX = getRivalCardOffsetX(false);
 
     // Restore board cards to resting grid positions
     for (let idx = 0; idx < boardCardHolders.length; idx += 1) {
       const holder = boardCardHolders[idx]!;
-      const bx = BOARD_XS[idx] ?? riverSlotX;
+      const bx = boardLayout.xs[idx] ?? riverSlotX;
       holder.visible = true;
-      holder.position.set(bx, BOARD_Y, BOARD_Z);
+      holder.position.set(bx, BOARD_Y, boardLayout.z);
       holder.rotation.set(BOARD_TILT_X, 0, 0);
     }
 
@@ -873,13 +967,14 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     setObjectOpacity(heroCardsGroup, heroFolded ? FOLDED_CARD_OPACITY : 1);
 
     // Restore rival card groups resting transform, per-card visibility, flip & opacity
-    for (let rIdx = 0; rIdx < ALL_SCENE_RIVALS.length; rIdx += 1) {
-      const rival = ALL_SCENE_RIVALS[rIdx]!;
+    const drillRivalSet = new Set<SceneRival>(ALL_SCENE_RIVALS);
+    for (let rIdx = 0; rIdx < RIVAL_IDS.length; rIdx += 1) {
+      const rival = RIVAL_IDS[rIdx]!;
       const pair = rivalCardGroups[rival];
-      const layout = SEAT_LAYOUTS[rival];
+      const layout = getActiveLayout(rival);
       const seat = findLiveSeat(currentSpot, rival);
       const isVisible = !isLive
-        ? true
+        ? drillRivalSet.has(rival)
         : currentSpot.live?.street !== null &&
           (seat ? seat.status !== 'out' : isRivalCardsVisible(currentSpot, rival));
       pair.visible = isVisible;
@@ -894,10 +989,10 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         const child = pair.children[i]!;
         child.visible = true;
         if (child.userData.cardKind === 'revealed') {
-          child.position.set(i === 0 ? -0.145 : 0.145, 0.025 + i * 0.003, 0);
+          child.position.set(i === 0 ? -revealedOffsetX : revealedOffsetX, 0.025 + i * 0.003, 0);
           child.rotation.set(0.16, i === 0 ? 0.08 : -0.08, 0);
         } else {
-          child.position.set(i === 0 ? -0.075 : 0.075, i * 0.003, i === 0 ? 0.01 : -0.01);
+          child.position.set(i === 0 ? -downOffsetX : downOffsetX, i * 0.003, i === 0 ? 0.01 : -0.01);
           child.rotation.set(0, i === 0 ? 0.14 : -0.14, 0);
         }
       }
@@ -911,7 +1006,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     for (let i = 0; i < ALL_TABLE_SEATS.length; i += 1) {
       const seatId = ALL_TABLE_SEATS[i]!;
       seatBetGroups[seatId].visible = isLive;
-      const layout = SEAT_LAYOUTS[seatId];
+      const layout = getActiveLayout(seatId);
       const winnerRing = seatWinnerRings[seatId];
       winnerRing.scale.set(layout.actorRingScale[0] * 1.08, 1, layout.actorRingScale[1] * 1.08);
       const mat = winnerRing.material as THREE.MeshStandardMaterial;
@@ -967,12 +1062,21 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         seatActorRings[seatId].visible = false;
         seatWinnerRings[seatId].visible = false;
       }
-      for (const rival of ALL_SCENE_RIVALS) {
-        if (rivalCardKeys[rival] !== 'drill:face-down') {
-          rebuildRivalCards(rival, 'face-down', null);
-          rivalCardKeys[rival] = 'drill:face-down';
+      const drillRivalSet = new Set<SceneRival>(ALL_SCENE_RIVALS);
+      for (const rival of RIVAL_IDS) {
+        if (drillRivalSet.has(rival)) {
+          if (rivalCardKeys[rival] !== 'drill:face-down') {
+            rebuildRivalCards(rival, 'face-down', null);
+            rivalCardKeys[rival] = 'drill:face-down';
+          }
+          rivalCardGroups[rival].visible = true;
+        } else {
+          if (rivalCardGroups[rival].children.length > 0 || rivalCardKeys[rival] !== '') {
+            clearGroup(rivalCardGroups[rival]);
+            rivalCardKeys[rival] = '';
+          }
+          rivalCardGroups[rival].visible = false;
         }
-        rivalCardGroups[rival].visible = true;
       }
       return;
     }
@@ -982,7 +1086,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     const inHand = live.street !== null;
 
     // Update rival cards (strictly face-down unless seat.revealedCards is non-null; dispose when hidden/out/idle)
-    for (const rival of ALL_SCENE_RIVALS) {
+    for (const rival of RIVAL_IDS) {
       const seat = findLiveSeat(spot, rival);
       if (!inHand || (seat ? seat.status === 'out' : !occupiedSet.has(rival))) {
         if (rivalCardGroups[rival].children.length > 0 || rivalCardKeys[rival] !== '') {
@@ -1040,6 +1144,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
   const updateSpot = (spot: SceneTableSnapshot) => {
     currentSpot = spot;
     const isLive = isLiveSnapshot(spot);
+    syncDynamicSeatLayouts(spot);
 
     // Same-key update during an active flight: keep mid-flight chip & card state intact
     let preserveFlightState = false;
@@ -1074,8 +1179,10 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
     const heroSeat = findLiveSeat(spot, 'hero');
     const heroStatus = isLive ? (heroSeat?.status ?? 'active') : 'active';
+    const boardLayout = getActiveBoardLayout();
     const cardsKey = [
       isLive ? 'L' : 'D',
+      isMultiSeatTable() ? 'M' : 'C',
       isLive ? '0' : String(spot.call),
       heroStatus,
       spot.heroCards.join(','),
@@ -1097,20 +1204,20 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
     // 1. Community Cards (0-5 enlarged, slightly tilted cards for crisp legibility)
     spot.board.slice(0, 5).forEach((cardStr, idx) => {
-      const bx = BOARD_XS[idx] ?? riverSlotX;
+      const bx = boardLayout.xs[idx] ?? riverSlotX;
       const faceTex = createCardFaceTexture(cardStr);
       const holder = new THREE.Group();
       holder.name = `BoardCard-${idx}`;
-      holder.position.set(bx, BOARD_Y, BOARD_Z);
+      holder.position.set(bx, BOARD_Y, boardLayout.z);
       holder.rotation.x = BOARD_TILT_X;
 
       const cardMesh = createCardMesh(faceTex, cardBackTex);
-      cardMesh.scale.set(BOARD_CARD_SCALE, 1, BOARD_CARD_SCALE);
+      cardMesh.scale.set(boardLayout.scale, 1, boardLayout.scale);
       holder.add(cardMesh);
 
       if (!isLive && parseCard(cardStr).isHeart) {
         const frame = createHeartOutlineFrame();
-        frame.scale.set(BOARD_CARD_SCALE, 1, BOARD_CARD_SCALE);
+        frame.scale.set(boardLayout.scale, 1, boardLayout.scale);
         frame.position.y = -0.004;
         holder.add(frame);
         seenHeartFrames.push(frame);
@@ -1209,13 +1316,16 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     for (const anim of animations) {
       switch (anim.type) {
         case 'deal-hand': {
-          const originPos = getDealOrigin(anim.dealerSeatId ?? currentSpot.live.dealerSeatId);
+          const originPos = getDealOrigin(
+            anim.dealerSeatId ?? currentSpot.live.dealerSeatId,
+            activeSeatLayouts,
+          );
           let orderIdx = 0;
           for (let cardSlotIdx = 0; cardSlotIdx < anim.cardsPerSeat; cardSlotIdx += 1) {
             for (const seatId of anim.seatIds) {
-              const layout = SEAT_LAYOUTS[seatId];
-              const flyingCard = createCardMesh(cardBackTex, cardBackTex);
-              const scale = seatId === 'hero' ? 0.92 : 0.78;
+              const layout = getActiveLayout(seatId);
+              const flyingCard = createFaceDownCardMesh(cardBackTex);
+              const scale = seatId === 'hero' ? 0.92 : getRivalCardScale(false);
               flyingCard.scale.set(scale, 1, scale);
               flyingCard.position.set(originPos[0], originPos[1], originPos[2]);
               flyingCard.visible = false;
@@ -1256,7 +1366,11 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         }
 
         case 'deal-board': {
-          const originPos = getDealOrigin(anim.dealerSeatId ?? currentSpot.live.dealerSeatId);
+          const originPos = getDealOrigin(
+            anim.dealerSeatId ?? currentSpot.live.dealerSeatId,
+            activeSeatLayouts,
+          );
+          const activeBoard = getActiveBoardLayout();
           for (let idx = anim.fromIndex; idx < anim.toIndex; idx += 1) {
             const holder = boardCardHolders[idx];
             if (!holder) {
@@ -1266,7 +1380,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
             boardCardFlights.push({
               holder,
               originPos,
-              targetX: BOARD_XS[idx] ?? riverSlotX,
+              targetX: activeBoard.xs[idx] ?? riverSlotX,
               startDelayMs,
               endMs: startDelayMs + anim.cardDurationMs,
               durationMs: anim.cardDurationMs,
@@ -1276,8 +1390,8 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         }
 
         case 'bet-chips': {
-          const layout = SEAT_LAYOUTS[anim.seatId];
-          const pile = createChipPile(anim.chips, { scale: 0.88 });
+          const layout = getActiveLayout(anim.seatId);
+          const pile = createChipPile(anim.chips, { scale: layout.betScale });
           pile.position.set(layout.stackPos[0], 0.01, layout.stackPos[1]);
           pile.visible = false;
           animFxGroup.add(pile);
@@ -1286,7 +1400,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
             : [layout.betPos[0], 0.01, layout.betPos[1]];
           chipFlights.push({
             group: pile,
-            baseScale: 0.88,
+            baseScale: layout.betScale,
             startDelayMs: anim.delayMs,
             endMs: anim.delayMs + anim.durationMs,
             durationMs: anim.durationMs,
@@ -1301,14 +1415,14 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
         case 'street-sweep': {
           for (const source of anim.fromSeats) {
-            const layout = SEAT_LAYOUTS[source.seatId];
-            const pile = createChipPile(source.chips, { scale: 0.88 });
+            const layout = getActiveLayout(source.seatId);
+            const pile = createChipPile(source.chips, { scale: layout.betScale });
             pile.position.set(layout.betPos[0], 0.01, layout.betPos[1]);
             pile.visible = false;
             animFxGroup.add(pile);
             chipFlights.push({
               group: pile,
-              baseScale: 0.88,
+              baseScale: layout.betScale,
               startDelayMs: anim.delayMs,
               endMs: anim.delayMs + anim.durationMs,
               durationMs: anim.durationMs,
@@ -1324,14 +1438,14 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
         case 'payout': {
           for (const transfer of anim.transfers) {
-            const layout = SEAT_LAYOUTS[transfer.seatId];
-            const pile = createChipPile(transfer.chips, { scale: 0.86 });
+            const layout = getActiveLayout(transfer.seatId);
+            const pile = createChipPile(transfer.chips, { scale: layout.betScale });
             pile.position.set(POT_POS.x, 0.01, POT_POS.z);
             pile.visible = false;
             animFxGroup.add(pile);
             chipFlights.push({
               group: pile,
-              baseScale: 0.86,
+              baseScale: layout.betScale,
               startDelayMs: anim.delayMs,
               endMs: anim.delayMs + anim.durationMs,
               durationMs: anim.durationMs,
@@ -1410,6 +1524,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     }
 
     // 2. Deal board cards from dealer origin
+    const activeBoardZ = getActiveBoardLayout().z;
     const boardFlights = run.boardCardFlights;
     for (let i = 0; i < boardFlights.length; i += 1) {
       const bf = boardFlights[i]!;
@@ -1422,12 +1537,12 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         bf.holder.position.set(
           bf.originPos[0] + (bf.targetX - bf.originPos[0]) * u,
           bf.originPos[1] + (BOARD_Y - bf.originPos[1]) * u + Math.sin(u * Math.PI) * 0.2,
-          bf.originPos[2] + (BOARD_Z - bf.originPos[2]) * u,
+          bf.originPos[2] + (activeBoardZ - bf.originPos[2]) * u,
         );
         bf.holder.rotation.set(BOARD_TILT_X * u, 0, (1 - u) * Math.PI);
       } else {
         bf.holder.visible = true;
-        bf.holder.position.set(bf.targetX, BOARD_Y, BOARD_Z);
+        bf.holder.position.set(bf.targetX, BOARD_Y, activeBoardZ);
         bf.holder.rotation.set(BOARD_TILT_X, 0, 0);
       }
     }
@@ -1490,7 +1605,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
           );
           setObjectOpacity(heroCardsGroup, opacity);
         } else {
-          const layout = SEAT_LAYOUTS[anim.seatId];
+          const layout = getActiveLayout(anim.seatId);
           const pair = rivalCardGroups[anim.seatId];
           pair.position.set(
             layout.cardPos[0] + (layout.muckPos[0] - layout.cardPos[0]) * u,
@@ -1504,11 +1619,12 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
           const pair = rivalCardGroups[anim.seatId];
           const local = elapsed - anim.delayMs;
           const u = local <= 0 ? 0 : easeOutCubic(local / anim.durationMs);
+          const revealOffX = getRivalCardOffsetX(true);
           const children = pair.children;
           for (let i = 0; i < children.length; i += 1) {
             const child = children[i]!;
             child.position.set(
-              i === 0 ? -0.145 : 0.145,
+              i === 0 ? -revealOffX : revealOffX,
               0.025 + i * 0.003 + Math.sin(u * Math.PI) * 0.16,
               0,
             );
@@ -1522,7 +1638,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         const winners = anim.winnerIds;
         for (let w = 0; w < winners.length; w += 1) {
           const winnerId = winners[w]!;
-          const layout = SEAT_LAYOUTS[winnerId];
+          const layout = getActiveLayout(winnerId);
           const ring = seatWinnerRings[winnerId];
           ring.visible = true;
           const scaleBoost = 1 + pulse * 0.14;

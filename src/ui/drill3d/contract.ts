@@ -1,10 +1,10 @@
-import type { ChipCounts } from '../../engine';
+import type { ChipCounts, RivalId } from '../../engine';
 import type { PublicTableSeat, TableSeatId } from '../sandbox/types';
 
 export type ScenePhase = 'arrival' | 'decision' | 'review';
 export type LessonHighlight = 'outs' | 'pot' | 'call' | 'total' | null;
 
-export type SceneRival = 'ca' | 'cao' | 'nong';
+export type SceneRival = RivalId;
 
 export interface LiveSceneDetails {
   readonly potChips: ChipCounts;

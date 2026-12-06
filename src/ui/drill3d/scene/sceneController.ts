@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { RivalId } from '../../../engine';
 import type { ScenePhase, SceneTableSnapshot } from '../contract';
 import {
   buildCharacters,
@@ -9,6 +10,7 @@ import {
 } from './buildCharacters';
 import { buildRoomAndTable } from './buildRoomAndTable';
 import { buildTabletop, type TabletopRig } from './buildTabletop';
+import { CAMERA_PRESETS, computeCameraPreset, type CameraPreset } from './cameraPresets';
 import {
   copyCharacterPose,
   createMutableCharacterPose,
@@ -19,6 +21,12 @@ import {
   type SceneMotionState,
 } from './motion';
 import { disposeObject3DResources, SCENE_COLORS } from './palette';
+import {
+  computeSeatLayouts,
+  getTableRivalOrder,
+  getTableSeatCount,
+  type SeatLayoutMap,
+} from './seatLayout';
 import { getEffectiveHighlight, getOccupiedRivals } from './snapshot';
 import {
   classifyLiveProgress,
@@ -27,39 +35,7 @@ import {
   type LiveProgressMark,
 } from './tableMotion';
 
-export interface CameraPreset {
-  readonly position: readonly [number, number, number];
-  readonly target: readonly [number, number, number];
-  readonly baseFov: number;
-  readonly minHFov: number;
-}
-
-/**
- * Three distinct camera angles per spec:
- * - arrival: horizontal / eye-level establishing shot across the cream room & oval table with unoccluded pot
- * - decision: fixed elevated diagonal angle with legible board, pot, call, Hero cards & all 3 rival faces
- * - review: shifted reaction diagonal focusing on the rivals' expressions & synced table highlights
- */
-export const CAMERA_PRESETS: Record<ScenePhase, CameraPreset> = {
-  arrival: {
-    position: [0.0, 1.44, 4.24],
-    target: [0.0, 0.3, -0.3],
-    baseFov: 38,
-    minHFov: 56,
-  },
-  decision: {
-    position: [-0.88, 2.22, 3.48],
-    target: [-0.14, 0.12, -0.18],
-    baseFov: 38,
-    minHFov: 58,
-  },
-  review: {
-    position: [0.96, 1.66, 3.38],
-    target: [0.18, 0.26, -0.34],
-    baseFov: 37,
-    minHFov: 58,
-  },
-};
+export { CAMERA_PRESETS, computeCameraPreset, type CameraPreset };
 
 export type SceneControllerState = SceneMotionState;
 
@@ -78,21 +54,32 @@ export function computeAdaptiveFov(baseFov: number, minHFov: number, aspect: num
   const minHRad = THREE.MathUtils.degToRad(minHFov);
   const vRadForMinH = 2 * Math.atan(Math.tan(minHRad / 2) / aspect);
   const vDeg = THREE.MathUtils.radToDeg(vRadForMinH);
-  return Math.min(60, Math.max(baseFov, vDeg));
+  const maxVFov = Math.max(60, minHFov);
+  return Math.min(maxVFov, Math.max(baseFov, vDeg));
 }
 
-function resolveTargetPose(state: SceneControllerState): CharacterPoseState {
+function resolveTargetPose(
+  state: SceneControllerState,
+  seatLayouts: SeatLayoutMap,
+): CharacterPoseState {
   if (state.spot.live) {
     if (state.reducedMotion) {
-      return getLiveCharacterPose(null, false, null);
+      return getLiveCharacterPose(null, false, null, seatLayouts);
     }
     return getLiveCharacterPose(
       state.spot.live.activeRival,
       isHeroDecisionTurn(state.spot),
       state.spot.live.street,
+      seatLayouts,
     );
   }
   return PHASE_CHARACTER_POSES[state.phase];
+}
+
+export interface SceneRenderStats {
+  readonly calls: number;
+  readonly triangles: number;
+  readonly seatCount: number;
 }
 
 export class DrillSceneController {
@@ -100,6 +87,7 @@ export class DrillSceneController {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
+  private readonly roomAndTable: THREE.Group;
   private readonly characters: CharactersRig;
   private readonly tabletop: TabletopRig;
   private readonly resizeObserver: ResizeObserver | null;
@@ -109,6 +97,9 @@ export class DrillSceneController {
   private lastState: SceneControllerState;
   private liveHighWater: LiveProgressMark | null = null;
   private lastAcceptedLiveSpot: SceneTableSnapshot | null = null;
+  private currentRivalOrder: readonly RivalId[] = [];
+  private currentSeatLayouts: SeatLayoutMap;
+  private currentSeatCount = 4;
 
   // Preallocated vectors & pose buffers so animation frames perform zero heap allocations
   private readonly currentPos = new THREE.Vector3();
@@ -143,7 +134,11 @@ export class DrillSceneController {
     this.onContextLostCallback = onContextLost;
     this.lastState = initialState;
 
-    const initialPose = resolveTargetPose(initialState);
+    this.currentRivalOrder = getTableRivalOrder(initialState.spot);
+    this.currentSeatLayouts = computeSeatLayouts(this.currentRivalOrder);
+    this.currentSeatCount = getTableSeatCount(initialState.spot);
+
+    const initialPose = resolveTargetPose(initialState, this.currentSeatLayouts);
     this.currentPose = createMutableCharacterPose(initialPose);
     this.transitionStartPose = createMutableCharacterPose(initialPose);
     this.transitionEndPose = createMutableCharacterPose(initialPose);
@@ -165,6 +160,9 @@ export class DrillSceneController {
     canvas.className = 'drill3d-canvas';
     canvas.setAttribute('aria-hidden', 'true');
     canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
+    (
+      canvas as HTMLCanvasElement & { __drill3dInfo?: () => SceneRenderStats }
+    ).__drill3dInfo = () => this.getRenderInfo();
     this.container.appendChild(canvas);
 
     // Scene & bright warm cream sunlit lighting
@@ -176,11 +174,12 @@ export class DrillSceneController {
 
     this.setupLights();
 
-    const roomAndTable = buildRoomAndTable();
-    this.scene.add(roomAndTable);
+    this.roomAndTable = buildRoomAndTable();
+    this.syncRoomChairs(this.currentRivalOrder, this.currentSeatLayouts);
+    this.scene.add(this.roomAndTable);
 
-    this.characters = buildCharacters();
-    this.characters.setOccupiedRivals(getOccupiedRivals(initialState.spot));
+    this.characters = buildCharacters(this.currentRivalOrder);
+    this.syncCharacters(initialState.spot, this.currentRivalOrder, this.currentSeatLayouts);
     this.scene.add(this.characters.root);
 
     this.tabletop = buildTabletop(initialState.spot);
@@ -188,7 +187,7 @@ export class DrillSceneController {
     this.tabletop.updateHighlight(getEffectiveHighlight(initialState.spot, initialState.highlight));
 
     // Snap immediately to initial phase & pose
-    this.snapCameraAndPose(initialState.phase, initialPose);
+    this.snapCameraAndPose(initialState.phase, this.currentSeatCount, initialPose);
 
     // Track monotonic live progress and play initial deal once if eligible
     let shouldStartInitialDealLoop = false;
@@ -224,6 +223,43 @@ export class DrillSceneController {
       this.resizeObserver.observe(this.container);
     } else {
       this.resizeObserver = null;
+    }
+  }
+
+  public getRenderInfo(): SceneRenderStats {
+    const info = this.renderer.info?.render;
+    return {
+      calls: info?.calls ?? 0,
+      triangles: info?.triangles ?? 0,
+      seatCount: this.currentSeatCount,
+    };
+  }
+
+  private syncRoomChairs(rivalOrder: readonly RivalId[], layouts: SeatLayoutMap): void {
+    const syncFn = this.roomAndTable.userData?.syncRivalChairs as
+      | ((placements: readonly { readonly x: number; readonly z: number; readonly rotY: number }[]) => void)
+      | undefined;
+    if (!syncFn) {
+      return;
+    }
+    const placements = rivalOrder.flatMap((id) => {
+      const layout = layouts[id];
+      return layout
+        ? [{ x: layout.chairPos[0], z: layout.chairPos[2], rotY: layout.chairRotY }]
+        : [];
+    });
+    syncFn(placements);
+  }
+
+  private syncCharacters(
+    spot: SceneTableSnapshot,
+    rivalOrder: readonly RivalId[],
+    layouts: SeatLayoutMap,
+  ): void {
+    if (typeof this.characters.setSeatLayouts === 'function') {
+      this.characters.setSeatLayouts(rivalOrder, layouts);
+    } else {
+      this.characters.setOccupiedRivals(getOccupiedRivals(spot));
     }
   }
 
@@ -280,6 +316,8 @@ export class DrillSceneController {
 
     const cameraOrPoseActive = this.stepCameraAndPoseTransition(now);
     const tabletopActive = this.tabletop.stepAnimations?.(now) ?? false;
+    const allowBreathing = Boolean(this.lastState.spot.live) && !this.lastState.reducedMotion;
+    this.characters.applyBreathing?.(allowBreathing ? now / 1000 : null);
     this.renderOnce();
 
     if (cameraOrPoseActive || tabletopActive) {
@@ -326,29 +364,43 @@ export class DrillSceneController {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private snapCameraAndPose(phase: ScenePhase, pose: CharacterPoseState): void {
+  private snapCameraAndPose(
+    phase: ScenePhase,
+    seatCount: number,
+    pose: CharacterPoseState,
+  ): void {
     this.activeTransitionKind = 'none';
-    const preset = CAMERA_PRESETS[phase];
+    const preset = computeCameraPreset(phase, seatCount);
     this.currentPos.set(preset.position[0], preset.position[1], preset.position[2]);
     this.currentTarget.set(preset.target[0], preset.target[1], preset.target[2]);
     this.currentBaseFov = preset.baseFov;
     this.currentMinHFov = preset.minHFov;
     copyCharacterPose(pose, this.currentPose);
     this.characters.applyPose(this.currentPose);
+    this.characters.applyBreathing?.(null);
     this.applyCameraState();
   }
 
-  private snapToState(phase: ScenePhase, pose: CharacterPoseState, render = true): void {
+  private snapToState(
+    phase: ScenePhase,
+    seatCount: number,
+    pose: CharacterPoseState,
+    render = true,
+  ): void {
     this.cancelTransition();
     this.tabletop.snapAnimations?.();
-    this.snapCameraAndPose(phase, pose);
+    this.snapCameraAndPose(phase, seatCount, pose);
     if (render) {
       this.renderOnce();
     }
   }
 
-  private startPhaseTransition(phase: ScenePhase, endPose: CharacterPoseState): void {
-    const preset = CAMERA_PRESETS[phase];
+  private startPhaseTransition(
+    phase: ScenePhase,
+    seatCount: number,
+    endPose: CharacterPoseState,
+  ): void {
+    const preset = computeCameraPreset(phase, seatCount);
     this.activeTransitionKind = 'phase';
     this.transitionStartTime = performance.now();
     this.phaseStartPos.copy(this.currentPos);
@@ -490,29 +542,41 @@ export class DrillSceneController {
       this.tabletop.snapAnimations?.();
     }
 
+    const nextRivalOrder = getTableRivalOrder(state.spot);
+    const nextSeatCount = getTableSeatCount(state.spot);
+    const orderChanged =
+      nextRivalOrder.length !== this.currentRivalOrder.length ||
+      nextRivalOrder.some((id, idx) => id !== this.currentRivalOrder[idx]);
+    if (orderChanged || nextSeatCount !== this.currentSeatCount) {
+      this.currentRivalOrder = nextRivalOrder;
+      this.currentSeatLayouts = computeSeatLayouts(nextRivalOrder);
+      this.currentSeatCount = nextSeatCount;
+      this.syncRoomChairs(nextRivalOrder, this.currentSeatLayouts);
+    }
+
     this.tabletop.updateSpot(state.spot);
     this.tabletop.updateHighlight(getEffectiveHighlight(state.spot, state.highlight));
-    this.characters.setOccupiedRivals(getOccupiedRivals(state.spot));
+    this.syncCharacters(state.spot, this.currentRivalOrder, this.currentSeatLayouts);
 
     if (shouldPlayTableAnims) {
       this.tabletop.playAnimations?.(tablePlan.animations, performance.now());
     }
 
-    const nextPose = resolveTargetPose(state);
+    const nextPose = resolveTargetPose(state, this.currentSeatLayouts);
     const tabletopActive = this.tabletop.hasActiveAnimations?.() ?? false;
 
     switch (plan.kind) {
       case 'snap':
         if (state.reducedMotion || !tabletopActive) {
-          this.snapToState(state.phase, nextPose);
+          this.snapToState(state.phase, this.currentSeatCount, nextPose);
         } else {
-          this.snapCameraAndPose(state.phase, nextPose);
+          this.snapCameraAndPose(state.phase, this.currentSeatCount, nextPose);
           this.renderOnce();
           this.ensureAnimationLoop();
         }
         return;
       case 'animate-phase':
-        this.startPhaseTransition(state.phase, nextPose);
+        this.startPhaseTransition(state.phase, this.currentSeatCount, nextPose);
         return;
       case 'animate-pose':
         this.startPoseTransition(nextPose);
@@ -547,6 +611,7 @@ export class DrillSceneController {
 
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('webglcontextlost', this.handleContextLost, false);
+    delete (canvas as HTMLCanvasElement & { __drill3dInfo?: () => SceneRenderStats }).__drill3dInfo;
 
     disposeObject3DResources(this.scene);
     this.renderer.dispose();

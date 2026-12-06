@@ -53,17 +53,17 @@ describe('live Sandbox table integration', () => {
     expect(html).toContain('Đổi chip');
   });
 
-  it('maps live values and only supported occupied rivals, including boundary state', () => {
+  it('maps live values and all 9 rivals, including boundary state', () => {
     const view: SandboxTableView = {
       potChips: { 5: 0, 10: 3, 50: 0, 100: 2 }, handNumber: 1, timelineLength: 2, dealerSeatId: 'hero', seats: [], payoutTransfers: [],
       pot: 230, call: 25, heroCards: ['A♥', '10♠'],
       board: ['2♣', '3♦', '4♥', '5♠', '6♣'], street: 'river',
-      occupiedRivals: ['ca', 'nong', 'da'], activeRival: 'nong',
-      activePlayerName: 'Nóng', reducedMotion: true,
+      occupiedRivals: ['ca', 'nong', 'da', 'soi', 'dien', 'dai-gia', 'tho', 'bay'], activeRival: 'da',
+      activePlayerName: 'Đá', reducedMotion: true,
     };
     expect(toLiveSceneSnapshot(view)).toEqual({
       pot: 230, call: 25, heroCards: view.heroCards, board: view.board,
-      live: { potChips: view.potChips, handNumber: 1, timelineLength: 2, dealerSeatId: 'hero', seats: [], payoutTransfers: [], street: 'river', occupiedRivals: ['ca', 'nong'], activeRival: 'nong', activePlayerName: 'Nóng' },
+      live: { potChips: view.potChips, handNumber: 1, timelineLength: 2, dealerSeatId: 'hero', seats: [], payoutTransfers: [], street: 'river', occupiedRivals: ['ca', 'nong', 'da', 'soi', 'dien', 'dai-gia', 'tho', 'bay'], activeRival: 'da', activePlayerName: 'Đá' },
     });
     const boundary = toLiveSceneSnapshot({
       ...view, pot: 0, potChips: { 5: 0, 10: 0, 50: 0, 100: 0 }, call: 0, heroCards: [], board: [], street: null, dealerSeatId: null,
@@ -73,13 +73,13 @@ describe('live Sandbox table integration', () => {
     expect(boundary.board).toEqual([]);
   });
 
-  it('keeps the original view by default and isolates the prototype settings entry', () => {
+  it('keeps the original view by default and exposes normal Sandbox table settings on LiveSandbox3d', () => {
     const original = renderToStaticMarkup(createElement(SandboxApp, { initialSeed: 'live-table-test', storage: null }));
     expect(original).toContain('class="sb-board"');
     expect(original).toContain('Cài đặt');
     const live = renderToStaticMarkup(createElement(LiveSandbox3d, { initialSeed: 'live-table-test' }));
     expect(live).toContain('drill3d-scene');
-    expect(live).not.toContain('Cài đặt</button>');
+    expect(live).toContain('Cài đặt</button>');
     expect(live).toContain('Sổ phiên');
     expect(live).toContain('Âm thanh: Bật');
   });

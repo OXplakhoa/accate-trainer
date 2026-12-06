@@ -220,12 +220,36 @@
   flex-shrink: 0;
 }
 
+.drill3d-rival-swatch--da {
+  background: #7c8a85;
+}
+
 .drill3d-rival-swatch--ca {
   background: #4f9dd3;
 }
 
 .drill3d-rival-swatch--cao {
   background: #e18a46;
+}
+
+.drill3d-rival-swatch--soi {
+  background: #9ea3bd;
+}
+
+.drill3d-rival-swatch--dien {
+  background: #f07167;
+}
+
+.drill3d-rival-swatch--dai-gia {
+  background: #f3cf7a;
+}
+
+.drill3d-rival-swatch--tho {
+  background: #c6d8b9;
+}
+
+.drill3d-rival-swatch--bay {
+  background: #cfa6e8;
 }
 
 .drill3d-rival-swatch--nong {

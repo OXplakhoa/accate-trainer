@@ -20,6 +20,18 @@ interface FallbackSceneProps {
 
 const SVG_BOARD_XS: readonly number[] = [0, 44, 88, 132, 182];
 
+const FALLBACK_RIVAL_COLORS: Readonly<Record<SceneRival, { readonly body: string; readonly ring: string }>> = {
+  da: { body: '#3e4a47', ring: '#9cb0aa' },
+  ca: { body: '#4f9dd3', ring: '#6dc4e0' },
+  cao: { body: '#e18a46', ring: '#f0a65d' },
+  soi: { body: '#3b3c4f', ring: '#b8b9d9' },
+  dien: { body: '#7c2432', ring: '#f07167' },
+  'dai-gia': { body: '#65501e', ring: '#f3cf7a' },
+  tho: { body: '#4e5c4c', ring: '#c6d8b9' },
+  bay: { body: '#472c54', ring: '#cfa6e8' },
+  nong: { body: '#c95849', ring: '#e8a87c' },
+};
+
 export function FallbackScene({
   phase,
   highlight,
@@ -37,6 +49,9 @@ export function FallbackScene({
 
   const occupiedList = getOccupiedRivals(spot);
   const occupied = new Set<SceneRival>(occupiedList);
+  const isClassicThreeOnly =
+    occupiedList.length <= 3 &&
+    occupiedList.every((r) => r === 'ca' || r === 'cao' || r === 'nong');
   const activeRival = spot.live?.activeRival ?? null;
   const allowLiveMotion = isLive && !reducedMotion;
 
@@ -166,9 +181,44 @@ export function FallbackScene({
         )}
 
         {/* --- OCCUPIED RIVAL CHARACTERS AROUND THE OVAL TABLE --- */}
+        {!isClassicThreeOnly &&
+          occupiedList.map((rival, idx) => {
+            const count = occupiedList.length;
+            const u = count > 1 ? idx / (count - 1) : 0.5;
+            const angle = -1.72 + u * 3.44;
+            const cx = 320 + Math.sin(angle) * 244;
+            const cy = 228 - Math.cos(angle) * 124;
+            const active = activeRival === rival;
+            const colors = FALLBACK_RIVAL_COLORS[rival];
+            return (
+              <g
+                key={rival}
+                transform={`translate(${cx.toFixed(1)}, ${(cy + (allowLiveMotion && active ? 6 : 0)).toFixed(1)})`}
+              >
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="22"
+                  fill={colors.body}
+                  stroke={active ? '#F0BE52' : colors.ring}
+                  strokeWidth={active ? '4' : '2.4'}
+                />
+                <text
+                  x="0"
+                  y="4"
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight="800"
+                  fill="#FAF5EB"
+                >
+                  {RIVAL_LABELS_VI[rival]}
+                </text>
+              </g>
+            );
+          })}
 
         {/* CÁ (Left-far — #4F9DD3 blue fish humanoid) */}
-        {occupied.has('ca') && (
+        {isClassicThreeOnly && occupied.has('ca') && (
           <g transform={`translate(${132 + caLeanX}, ${134 + caLeanY})`}>
             {/* Maritime vest torso */}
             <path d="M-34 54 C-34 22 34 22 34 54 L38 78 L-38 78 Z" fill="#2F5069" />
@@ -201,7 +251,7 @@ export function FallbackScene({
         )}
 
         {/* CÁO (Center-far — #E18A46 orange fox humanoid) */}
-        {occupied.has('cao') && (
+        {isClassicThreeOnly && occupied.has('cao') && (
           <g transform={`translate(320, ${108 + caoLeanY})`}>
             {/* Olive waistcoat torso + maroon tie */}
             <path d="M-36 52 C-36 20 36 20 36 52 L40 76 L-40 76 Z" fill="#495E4C" />
@@ -245,7 +295,7 @@ export function FallbackScene({
         )}
 
         {/* NÓNG (Right-far — #C95849 brick-red kettle-headed humanoid) */}
-        {occupied.has('nong') && (
+        {isClassicThreeOnly && occupied.has('nong') && (
           <g transform={`translate(${508 + nongLeanX}, ${134 + nongLeanY})`}>
             {/* Work vest over ochre sweater */}
             <path d="M-35 54 C-35 22 35 22 35 54 L39 78 L-39 78 Z" fill="#3F3938" />

@@ -698,22 +698,27 @@ describe('buildTabletop 3D live seats, hidden info, board legibility, and Drill 
 
     const rig = buildTabletop(live);
 
-    // Cá: active without revealedCards -> BOTH card textures must be card-back
+    // Cá: active without revealedCards -> single card-back material and no shadow cast
     const caCards = rig.root.getObjectByName('RivalCards-ca')!;
     expect(caCards.visible).toBe(true);
     expect(caCards.children).toHaveLength(2);
     for (const card of caCards.children) {
-      const mats = (card as THREE.Mesh).material as THREE.MeshStandardMaterial[];
-      expect(mats[2]!.map!.name).toBe('card-back');
-      expect(mats[3]!.map!.name).toBe('card-back');
+      const mesh = card as THREE.Mesh;
+      expect(Array.isArray(mesh.material)).toBe(false);
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      expect(mat.map!.name).toBe('card-back');
+      expect(mesh.castShadow).toBe(false);
     }
 
     // Cáo: folded -> cards slid toward muck and faded, still strictly card-back
     const caoCards = rig.root.getObjectByName('RivalCards-cao')!;
     expect(caoCards.visible).toBe(true);
-    const caoFirstMat = ((caoCards.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial[])[2]!;
+    const caoFirstMesh = caoCards.children[0] as THREE.Mesh;
+    expect(Array.isArray(caoFirstMesh.material)).toBe(false);
+    const caoFirstMat = caoFirstMesh.material as THREE.MeshStandardMaterial;
     expect(caoFirstMat.map!.name).toBe('card-back');
     expect(caoFirstMat.opacity).toBeLessThan(0.6);
+    expect(caoFirstMesh.castShadow).toBe(false);
 
     // Nóng: status 'out' -> no cards visible
     const nongCards = rig.root.getObjectByName('RivalCards-nong')!;

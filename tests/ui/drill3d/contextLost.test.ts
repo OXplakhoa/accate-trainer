@@ -26,7 +26,7 @@ interface StubContainer {
   getBoundingClientRect(): { width: number; height: number };
 }
 
-const { createStubCanvas, rendererSpies, tabletopSpies } = vi.hoisted(() => {
+const { createStubCanvas, rendererSpies, tabletopSpies, characterSpies } = vi.hoisted(() => {
   function makeStubCanvas(): StubCanvas {
     const listeners = new Map<string, Set<(event: Event) => void>>();
     return {
@@ -81,6 +81,12 @@ const { createStubCanvas, rendererSpies, tabletopSpies } = vi.hoisted(() => {
       playAnimations: vi.fn(),
       stepAnimations: vi.fn(),
       snapAnimations: vi.fn(),
+    },
+    characterSpies: {
+      applyPose: vi.fn(),
+      applyBreathing: vi.fn(),
+      setOccupiedRivals: vi.fn(),
+      setSeatLayouts: vi.fn(),
     },
   };
 });
@@ -254,8 +260,10 @@ vi.mock('../../../src/ui/drill3d/scene/buildCharacters', () => ({
   lerpCharacterPose: (_a: unknown, b: unknown) => b,
   buildCharacters: () => ({
     root: { traverse: vi.fn() },
-    applyPose: vi.fn(),
-    setOccupiedRivals: vi.fn(),
+    applyPose: (pose: unknown) => characterSpies.applyPose(pose),
+    applyBreathing: (t: number | null) => characterSpies.applyBreathing(t),
+    setOccupiedRivals: (rivals: unknown) => characterSpies.setOccupiedRivals(rivals),
+    setSeatLayouts: (order: unknown, layouts: unknown) => characterSpies.setSeatLayouts(order, layouts),
   }),
 }));
 
@@ -301,6 +309,10 @@ describe('DrillScene WebGL context loss disposal lifecycle', () => {
     tabletopSpies.playAnimations.mockReset();
     tabletopSpies.stepAnimations.mockReset();
     tabletopSpies.snapAnimations.mockReset();
+    characterSpies.applyPose.mockReset();
+    characterSpies.applyBreathing.mockReset();
+    characterSpies.setOccupiedRivals.mockReset();
+    characterSpies.setSeatLayouts.mockReset();
     vi.stubGlobal('window', { devicePixelRatio: 1 });
     vi.stubGlobal('requestAnimationFrame', () => 1);
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
@@ -512,6 +524,91 @@ describe('DrillScene WebGL context loss disposal lifecycle', () => {
     controller.update({ ...snap5, reducedMotion: true });
     expect(tabletopSpies.snapAnimations).toHaveBeenCalled();
     expect(cancelRaf).toHaveBeenCalled();
+
+    controller.dispose();
+  });
+
+  it('never applies breathing during a normal-motion Drill camera transition (decision -> review), while allowing breathing on the live table', async () => {
+    vi.spyOn(globalThis.performance, 'now').mockReturnValue(100);
+    const { DrillSceneController } = await import('../../../src/ui/drill3d/scene/sceneController');
+    const rafQueue: ((now: number) => void)[] = [];
+    let nextRafId = 1;
+    vi.stubGlobal('requestAnimationFrame', (cb: (now: number) => void) => {
+      rafQueue.push(cb);
+      return nextRafId++;
+    });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+
+    const container = createStubContainer();
+    const drillDecision: SceneControllerState = {
+      phase: 'decision',
+      highlight: null,
+      spot: DEMO_SPOT,
+      reducedMotion: false,
+    };
+    const controller = new DrillSceneController(
+      container as unknown as HTMLElement,
+      drillDecision,
+      vi.fn(),
+    );
+    characterSpies.applyBreathing.mockClear();
+
+    // Normal-motion Drill transition: decision -> review (e.g. clicking Call on Cấp 3)
+    controller.update({
+      ...drillDecision,
+      phase: 'review',
+      highlight: 'pot',
+    });
+    expect(rafQueue.length).toBeGreaterThan(0);
+
+    // Pump several transition frames through completion (100ms..600ms)
+    const timestamps = [180, 260, 340, 480];
+    for (const ts of timestamps) {
+      const cb = rafQueue.shift();
+      if (cb) {
+        cb(ts);
+      }
+    }
+
+    // Drill must NEVER receive a numeric breathing timestamp — only null (rest state)
+    expect(characterSpies.applyBreathing).toHaveBeenCalled();
+    for (const [arg] of characterSpies.applyBreathing.mock.calls) {
+      expect(arg).toBeNull();
+    }
+
+    // Live table with normal motion DOES pass numeric breathing timestamps during animations
+    characterSpies.applyBreathing.mockClear();
+    const liveSpot = {
+      ...DEMO_SPOT,
+      live: {
+        potChips: { 5: 4, 10: 0, 50: 0, 100: 0 },
+        handNumber: 1,
+        timelineLength: 4,
+        dealerSeatId: 'hero' as const,
+        street: 'flop' as const,
+        occupiedRivals: ['ca', 'cao', 'nong'] as const,
+        activeRival: 'ca' as const,
+        activePlayerName: 'Cá',
+        payoutTransfers: [],
+        seats: [],
+      },
+    };
+    controller.update({
+      phase: 'decision',
+      highlight: null,
+      spot: liveSpot,
+      reducedMotion: false,
+    });
+    controller.update({
+      phase: 'decision',
+      highlight: null,
+      spot: { ...liveSpot, live: { ...liveSpot.live, activeRival: 'cao', activePlayerName: 'Cáo' } },
+      reducedMotion: false,
+    });
+    const liveCb = rafQueue.shift();
+    expect(liveCb).toBeDefined();
+    liveCb!(1250);
+    expect(characterSpies.applyBreathing).toHaveBeenCalledWith(1.25);
 
     controller.dispose();
   });
