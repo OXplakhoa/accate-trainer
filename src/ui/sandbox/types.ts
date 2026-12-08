@@ -239,6 +239,10 @@ export interface SandboxTableView {
   readonly activeRival: RivalId | null;
   readonly activePlayerName: string | null;
   readonly reducedMotion: boolean;
+  /** Public tilt indicator for Nóng (identical to 2D avatar badge; zero hidden info). */
+  readonly nongTilted?: boolean;
+  /** Public seat that most recently declared an out-of-turn action in the current hand. */
+  readonly lastDeclaredSeatId?: TableSeatId | null;
 }
 
 export interface SandboxAppProps {

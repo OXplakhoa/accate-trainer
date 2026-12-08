@@ -1,4 +1,4 @@
-import { addChips, chipValue, DENOMINATIONS, emptyChips, isRivalId, subtractChips } from '../../engine';
+import { addChips, chipValue, DENOMINATIONS, emptyChips, getRivalSeatMetadata, isRivalId, subtractChips } from '../../engine';
 import { isSeatCardsRevealed } from './controller';
 import { formatCardShort, getPlayerName } from './format';
 import type { SandboxSessionState, SandboxTableView, TableSeatId } from './types';
@@ -15,6 +15,17 @@ export function buildSandboxTableView(session: SandboxSessionState, call: number
   const sortedSeats = [...seats].sort((a, b) => a.seatIndex - b.seatIndex);
   const dealerPlayerId = hand ? (hand.seats.find(s => s.seatIndex === hand.dealerSeatIndex)?.playerId ?? null) : null;
   const dealerSeatId: TableSeatId | null = dealerPlayerId && seatId(dealerPlayerId) ? dealerPlayerId : null;
+  const nongTiltState =
+    session.phase === 'in-hand' && session.hand?.phase === 'betting'
+      ? session.nongTiltStateAtHandStart
+      : session.nongTiltState;
+  const nongTilted = getRivalSeatMetadata('nong', nongTiltState).isTilted;
+  let lastDeclaredSeatId: TableSeatId | null = null;
+  for (const event of hand?.timeline ?? []) {
+    if (event.type === 'out-of-turn-declared' && seatId(event.playerId)) {
+      lastDeclaredSeatId = event.playerId;
+    }
+  }
   return {
     pot: chipValue(hand?.pot ?? emptyChips()),
     potChips: hand?.pot ?? emptyChips(),
@@ -23,6 +34,8 @@ export function buildSandboxTableView(session: SandboxSessionState, call: number
     dealerSeatId,
     call,
     reducedMotion,
+    nongTilted,
+    lastDeclaredSeatId,
     heroCards: hand?.seats.find(s => s.playerId === 'hero')?.holeCards.map(formatCardShort) ?? [],
     board: hand?.board.map(formatCardShort) ?? [],
     street: hand?.street ?? null,

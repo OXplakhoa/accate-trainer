@@ -12,6 +12,7 @@ import { buildRoomAndTable } from './buildRoomAndTable';
 import { buildTabletop, type TabletopRig } from './buildTabletop';
 import { CAMERA_PRESETS, computeCameraPreset, type CameraPreset } from './cameraPresets';
 import {
+  computeLiveFigureTargets,
   copyCharacterPose,
   createMutableCharacterPose,
   isHeroDecisionTurn,
@@ -20,6 +21,8 @@ import {
   type MutableCharacterPoseState,
   type SceneMotionState,
 } from './motion';
+import type { FigureFrameContext, FigureReactionKind } from './figures/rivalRig';
+import { isRivalId } from '../../../engine';
 import { disposeObject3DResources, SCENE_COLORS } from './palette';
 import {
   computeSeatLayouts,
@@ -79,6 +82,7 @@ function resolveTargetPose(
 export interface SceneRenderStats {
   readonly calls: number;
   readonly triangles: number;
+  readonly geometries: number;
   readonly seatCount: number;
 }
 
@@ -118,6 +122,13 @@ export class DrillSceneController {
   private resizeRafId: number | null = null;
   private activeTransitionKind: 'none' | 'phase' | 'pose' = 'none';
   private transitionStartTime = 0;
+  private lastAnimTimestampMs = 0;
+  private lastAggressorRival: RivalId | null = null;
+  private readonly heroHeadPos = new THREE.Vector3(0, 0.72, 1.8);
+  private readonly potCenterPos = new THREE.Vector3(0, 0.04, 0.12);
+  private readonly boardCenterPos = new THREE.Vector3(0, 0.02, -0.22);
+  private readonly activeHeadPos = new THREE.Vector3();
+  private readonly aggressorHeadPos = new THREE.Vector3();
   private phaseStartBaseFov = 38;
   private phaseStartMinHFov = 54;
   private phaseEndBaseFov = 38;
@@ -187,7 +198,15 @@ export class DrillSceneController {
     this.tabletop.updateHighlight(getEffectiveHighlight(initialState.spot, initialState.highlight));
 
     // Snap immediately to initial phase & pose
+    this.characters.setReducedMotion?.(initialState.reducedMotion);
+    if (initialState.spot.live) {
+      this.characters.setRivalMood?.('nong', { tilt: initialState.spot.live.nongTilted ? 1 : 0 });
+      this.applyLiveTargets(initialState);
+    }
     this.snapCameraAndPose(initialState.phase, this.currentSeatCount, initialPose);
+    if (initialState.spot.live) {
+      this.characters.update?.(0, this.buildLiveFrameContext(performance.now() / 1000, initialState));
+    }
 
     // Track monotonic live progress and play initial deal once if eligible
     let shouldStartInitialDealLoop = false;
@@ -228,11 +247,141 @@ export class DrillSceneController {
 
   public getRenderInfo(): SceneRenderStats {
     const info = this.renderer.info?.render;
+    const mem = this.renderer.info?.memory;
     return {
       calls: info?.calls ?? 0,
       triangles: info?.triangles ?? 0,
+      geometries: mem?.geometries ?? 0,
       seatCount: this.currentSeatCount,
     };
+  }
+
+  private buildLiveFrameContext(
+    timeSec: number,
+    state: SceneControllerState,
+  ): Omit<FigureFrameContext, 'ownSeat'> {
+    const live = state.spot.live;
+    const activeRival = live?.activeRival ?? null;
+    let activeSeatHead: THREE.Vector3 | null = null;
+    if (activeRival) {
+      const layout = this.currentSeatLayouts[activeRival];
+      if (layout) {
+        this.activeHeadPos.set(layout.characterPos[0], 0.72, layout.characterPos[2]);
+        activeSeatHead = this.activeHeadPos;
+      }
+    }
+
+    let lastAggressorHead: THREE.Vector3 | null = null;
+    if (this.lastAggressorRival) {
+      const layout = this.currentSeatLayouts[this.lastAggressorRival];
+      if (layout) {
+        this.aggressorHeadPos.set(layout.characterPos[0], 0.72, layout.characterPos[2]);
+        lastAggressorHead = this.aggressorHeadPos;
+      }
+    }
+
+    return {
+      timeSec,
+      activeSeatHead,
+      lastAggressorHead,
+      heroHead: this.heroHeadPos,
+      potCenter: this.potCenterPos,
+      boardCenter: this.boardCenterPos,
+      isHeroDecision: isHeroDecisionTurn(state.spot),
+      seatCount: this.currentSeatCount,
+      reducedMotion: state.reducedMotion,
+    };
+  }
+
+  private applyLiveTargets(state: SceneControllerState): void {
+    const live = state.spot.live;
+    if (!live) return;
+    const activeSeat = live.activeRival ?? (isHeroDecisionTurn(state.spot) ? 'hero' : null);
+    const targets = computeLiveFigureTargets(
+      live.seats,
+      activeSeat,
+      isHeroDecisionTurn(state.spot),
+      live.street,
+      this.currentSeatLayouts,
+    );
+    for (const [rivalId, target] of targets) {
+      const fig = this.characters.figures?.get(rivalId);
+      fig?.setPoseTarget({
+        lean: target.lean,
+        twist: target.twist,
+        lookAt: target.lookAtPos
+          ? new THREE.Vector3(target.lookAtPos[0], target.lookAtPos[1], target.lookAtPos[2])
+          : null,
+        cardHold: target.cardHold,
+      });
+    }
+  }
+
+  private dispatchPublicLiveReactions(
+    prevSpot: SceneTableSnapshot | null,
+    nextSpot: SceneTableSnapshot,
+  ): void {
+    const prevLive = prevSpot?.live;
+    const nextLive = nextSpot.live;
+    if (!nextLive) return;
+
+    if (!prevLive || prevLive.handNumber !== nextLive.handNumber || prevLive.street !== nextLive.street) {
+      this.lastAggressorRival = null;
+    }
+    if (!prevLive || prevLive.handNumber !== nextLive.handNumber) {
+      return;
+    }
+
+    const justSettled = prevLive.payoutTransfers.length === 0 && nextLive.payoutTransfers.length > 0;
+    const prevById = new Map(prevLive.seats.map((s) => [s.id, s]));
+
+    if (
+      nextLive.lastDeclaredSeatId &&
+      nextLive.lastDeclaredSeatId !== prevLive.lastDeclaredSeatId &&
+      isRivalId(nextLive.lastDeclaredSeatId)
+    ) {
+      this.characters.react?.(nextLive.lastDeclaredSeatId, 'declare');
+    }
+
+    for (const nextSeat of nextLive.seats) {
+      if (!isRivalId(nextSeat.id)) continue;
+      const prevSeat = prevById.get(nextSeat.id);
+
+      if (justSettled) {
+        if (nextSeat.isWinner) {
+          this.characters.react?.(nextSeat.id, 'win');
+        } else if (prevSeat && prevSeat.status !== 'folded' && nextSeat.status !== 'out') {
+          this.characters.react?.(nextSeat.id, 'lose');
+        }
+        continue;
+      }
+
+      if (!prevSeat) continue;
+
+      if (prevSeat.status !== 'folded' && nextSeat.status === 'folded') {
+        this.characters.react?.(nextSeat.id, 'fold');
+        continue;
+      }
+
+      const actionChanged =
+        nextSeat.lastAction !== null &&
+        (prevSeat.lastAction === null ||
+          prevSeat.lastAction.type !== nextSeat.lastAction.type ||
+          prevSeat.lastAction.amount !== nextSeat.lastAction.amount ||
+          nextLive.timelineLength > prevLive.timelineLength);
+
+      if (actionChanged && nextSeat.lastAction) {
+        const isAllIn = nextSeat.status === 'all-in' && prevSeat.status !== 'all-in';
+        const kind: FigureReactionKind = isAllIn ? 'all-in' : nextSeat.lastAction.type;
+        if (kind === 'bet' || kind === 'raise' || kind === 'all-in') {
+          this.lastAggressorRival = nextSeat.id;
+        }
+        this.characters.react?.(nextSeat.id, kind, {
+          amount: nextSeat.lastAction.amount,
+          isAllInSized: isAllIn,
+        });
+      }
+    }
   }
 
   private syncRoomChairs(rivalOrder: readonly RivalId[], layouts: SeatLayoutMap): void {
@@ -314,15 +463,28 @@ export class DrillSceneController {
       return;
     }
 
+    const dtSec =
+      this.lastAnimTimestampMs > 0 ? Math.min(0.1, Math.max(0, (now - this.lastAnimTimestampMs) / 1000)) : 1 / 60;
+    this.lastAnimTimestampMs = now;
+
     const cameraOrPoseActive = this.stepCameraAndPoseTransition(now);
     const tabletopActive = this.tabletop.stepAnimations?.(now) ?? false;
-    const allowBreathing = Boolean(this.lastState.spot.live) && !this.lastState.reducedMotion;
-    this.characters.applyBreathing?.(allowBreathing ? now / 1000 : null);
+
+    let figuresActive = false;
+    if (this.lastState.spot.live && typeof this.characters.update === 'function') {
+      this.characters.update(dtSec, this.buildLiveFrameContext(now / 1000, this.lastState));
+      figuresActive = !this.lastState.reducedMotion && (this.characters.hasActiveTransitions?.() ?? false);
+    } else {
+      const allowBreathing = Boolean(this.lastState.spot.live) && !this.lastState.reducedMotion;
+      this.characters.applyBreathing?.(allowBreathing ? now / 1000 : null);
+    }
+
     this.renderOnce();
 
-    if (cameraOrPoseActive || tabletopActive) {
+    if (cameraOrPoseActive || tabletopActive || figuresActive) {
       this.activeRafId = requestAnimationFrame(this.handleAnimationFrame);
     } else {
+      this.lastAnimTimestampMs = 0;
       this.activeRafId = null;
     }
   };
@@ -376,8 +538,10 @@ export class DrillSceneController {
     this.currentBaseFov = preset.baseFov;
     this.currentMinHFov = preset.minHFov;
     copyCharacterPose(pose, this.currentPose);
-    this.characters.applyPose(this.currentPose);
-    this.characters.applyBreathing?.(null);
+    if (!this.lastState.spot.live) {
+      this.characters.applyPose(this.currentPose);
+      this.characters.applyBreathing?.(null);
+    }
     this.applyCameraState();
   }
 
@@ -444,7 +608,9 @@ export class DrillSceneController {
         this.phaseStartMinHFov + (this.phaseEndMinHFov - this.phaseStartMinHFov) * eased;
       lerpCharacterPoseInto(this.transitionStartPose, this.transitionEndPose, eased, this.currentPose);
 
-      this.characters.applyPose(this.currentPose);
+      if (!this.lastState.spot.live) {
+        this.characters.applyPose(this.currentPose);
+      }
       this.applyCameraState();
 
       if (rawT >= 1) {
@@ -457,7 +623,9 @@ export class DrillSceneController {
     const rawT = Math.min(1, Math.max(0, (now - this.transitionStartTime) / POSE_SETTLE_DURATION_MS));
     const eased = easeOutCubic(rawT);
     lerpCharacterPoseInto(this.transitionStartPose, this.transitionEndPose, eased, this.currentPose);
-    this.characters.applyPose(this.currentPose);
+    if (!this.lastState.spot.live) {
+      this.characters.applyPose(this.currentPose);
+    }
 
     if (rawT >= 1) {
       this.activeTransitionKind = 'none';
@@ -508,7 +676,9 @@ export class DrillSceneController {
       this.activeRafId !== null || (this.tabletop.hasActiveAnimations?.() ?? false);
     const plan = planSceneMotion(prevState, state, isAnimating);
 
+    const prevAcceptedLive = this.lastAcceptedLiveSpot;
     let tablePlan;
+    let liveForward = false;
     if (state.spot.live) {
       const relation = classifyLiveProgress(this.liveHighWater, state.spot.live);
       tablePlan = planTableAnimations(
@@ -518,6 +688,7 @@ export class DrillSceneController {
         this.liveHighWater,
       );
       if (relation === 'forward') {
+        liveForward = true;
         this.liveHighWater = tablePlan.highWater ?? getLiveProgressMark(state.spot.live);
         this.lastAcceptedLiveSpot = state.spot;
       }
@@ -528,6 +699,7 @@ export class DrillSceneController {
     }
 
     this.lastState = state;
+    this.characters.setReducedMotion?.(state.reducedMotion);
 
     const shouldPlayTableAnims =
       !state.reducedMotion && tablePlan.mode === 'animate' && tablePlan.animations.length > 0;
@@ -558,16 +730,29 @@ export class DrillSceneController {
     this.tabletop.updateHighlight(getEffectiveHighlight(state.spot, state.highlight));
     this.syncCharacters(state.spot, this.currentRivalOrder, this.currentSeatLayouts);
 
+    if (state.spot.live) {
+      this.characters.setRivalMood?.('nong', { tilt: state.spot.live.nongTilted ? 1 : 0 });
+      this.applyLiveTargets(state);
+      if (liveForward) {
+        this.dispatchPublicLiveReactions(prevAcceptedLive, state.spot);
+      }
+      this.characters.update?.(0, this.buildLiveFrameContext(performance.now() / 1000, state));
+    }
+
     if (shouldPlayTableAnims) {
       this.tabletop.playAnimations?.(tablePlan.animations, performance.now());
     }
 
     const nextPose = resolveTargetPose(state, this.currentSeatLayouts);
     const tabletopActive = this.tabletop.hasActiveAnimations?.() ?? false;
+    const figuresActive =
+      Boolean(state.spot.live) &&
+      !state.reducedMotion &&
+      (this.characters.hasActiveTransitions?.() ?? false);
 
     switch (plan.kind) {
       case 'snap':
-        if (state.reducedMotion || !tabletopActive) {
+        if (state.reducedMotion || (!tabletopActive && !figuresActive)) {
           this.snapToState(state.phase, this.currentSeatCount, nextPose);
         } else {
           this.snapCameraAndPose(state.phase, this.currentSeatCount, nextPose);
@@ -582,7 +767,7 @@ export class DrillSceneController {
         this.startPoseTransition(nextPose);
         return;
       case 'none':
-        if (tabletopActive) {
+        if (tabletopActive || figuresActive) {
           this.renderOnce();
           this.ensureAnimationLoop();
         } else if (this.activeRafId === null) {
@@ -613,6 +798,7 @@ export class DrillSceneController {
     canvas.removeEventListener('webglcontextlost', this.handleContextLost, false);
     delete (canvas as HTMLCanvasElement & { __drill3dInfo?: () => SceneRenderStats }).__drill3dInfo;
 
+    this.characters.dispose?.();
     disposeObject3DResources(this.scene);
     this.renderer.dispose();
 

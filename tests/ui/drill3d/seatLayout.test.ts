@@ -505,7 +505,7 @@ describe('character registry, placeholders, breathing, looking, and active-ring 
       '../../../src/ui/drill3d/scene/rivalRegistry'
     );
 
-    expect(Object.keys(RIVAL_FIGURE_REGISTRY).sort()).toEqual(['ca', 'cao', 'nong']);
+    expect(Object.keys(RIVAL_FIGURE_REGISTRY).sort()).toEqual(['ca', 'cao', 'da', 'dien', 'nong', 'soi']);
 
     const tenSeatLayouts = computeSeatLayouts(RIVAL_IDS);
     for (const rivalId of RIVAL_IDS) {
@@ -515,8 +515,8 @@ describe('character registry, placeholders, breathing, looking, and active-ring 
       expect(fig.group.position.z).toBeCloseTo(tenSeatLayouts[rivalId]!.characterPos[2], 4);
       expect(fig.group.rotation.y).toBeCloseTo(tenSeatLayouts[rivalId]!.characterRotY, 4);
 
-      // Placeholder flag set only for the 6 non-custom rivals
-      const isCustom = rivalId === 'ca' || rivalId === 'cao' || rivalId === 'nong';
+      // Placeholder flag set only for the 3 remaining P4c rivals
+      const isCustom = rivalId in RIVAL_FIGURE_REGISTRY;
       expect(Boolean(fig.group.userData.isPlaceholder)).toBe(!isCustom);
 
       // Every rival's sleeves and hands stay strictly above rail top (0.117)
