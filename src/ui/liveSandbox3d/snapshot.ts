@@ -18,6 +18,8 @@ export function toLiveSceneSnapshot(view: SandboxTableView): SceneTableSnapshot 
       occupiedRivals: view.occupiedRivals,
       activeRival: view.activeRival,
       activePlayerName: view.activePlayerName,
+      nongTilted: view.nongTilted,
+      lastDeclaredSeatId: view.lastDeclaredSeatId,
     },
   };
 }

@@ -17,6 +17,8 @@ export interface LiveSceneDetails {
   readonly occupiedRivals: readonly SceneRival[];
   readonly activeRival: SceneRival | null;
   readonly activePlayerName: string | null;
+  readonly nongTilted?: boolean;
+  readonly lastDeclaredSeatId?: TableSeatId | null;
 }
 
 export interface SceneTableSnapshot {

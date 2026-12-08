@@ -1,4 +1,5 @@
 import { DENOMINATIONS, RIVAL_IDS, type ChipCounts, type RivalId } from '../../../engine';
+import type { PublicTableSeat, TableSeatId } from '../../sandbox/types';
 import type {
   LessonHighlight,
   LiveSceneDetails,
@@ -530,8 +531,82 @@ export function getSceneVisualKey(state: SceneMotionState): string {
     live.activePlayerName ?? 'none',
     serializeSeats(live.seats),
     serializePayoutTransfers(live.payoutTransfers),
+    live.nongTilted ? 'tilt' : 'calm',
     state.reducedMotion ? 'rm' : 'motion',
   ].join('|');
+}
+
+export interface LiveFigurePoseTarget {
+  readonly lean: number;
+  readonly twist: number;
+  readonly lookAtPos: readonly [number, number, number] | null;
+  readonly cardHold: 'none' | 'cover' | 'peek';
+}
+
+/**
+ * Generalized N-seat live posture target calculator for the P4b shared rig (§1.7 & §4.4).
+ * Uses strictly public turn order, street, and seat layouts — zero hidden card/range info,
+ * and stays pure/Three.js-free so deterministic unit tests never trigger Three UUID generation.
+ */
+export function computeLiveFigureTargets(
+  seats: readonly PublicTableSeat[],
+  activeSeat: TableSeatId | null,
+  heroActive: boolean,
+  street: LiveSceneDetails['street'],
+  seatLayouts?: SeatLayoutMap,
+): Map<RivalId, LiveFigurePoseTarget> {
+  const result = new Map<RivalId, LiveFigurePoseTarget>();
+  const getLayout = (id: TableSeatId) =>
+    id === 'hero'
+      ? (seatLayouts?.hero ?? DEFAULT_SEAT_LAYOUTS.hero)
+      : (seatLayouts?.[id] ?? DEFAULT_SEAT_LAYOUTS[id]);
+
+  const activeHead: readonly [number, number, number] | null =
+    activeSeat !== null
+      ? (() => {
+          const pos = getLayout(activeSeat).characterPos;
+          return [pos[0], 0.72, pos[2]] as const;
+        })()
+      : null;
+
+  const heroPos = getLayout('hero').characterPos;
+  const heroHead: readonly [number, number, number] = [heroPos[0], 0.72, heroPos[2]];
+  const boardCenter: readonly [number, number, number] = [0, 0.04, -0.22];
+
+  for (const seat of seats) {
+    if (seat.id === 'hero') continue;
+    const rivalId = seat.id;
+    if (activeSeat === rivalId) {
+      result.set(rivalId, {
+        lean: 0.085,
+        twist: 0,
+        lookAtPos: street ? boardCenter : null,
+        cardHold: seat.status === 'active' ? 'cover' : 'none',
+      });
+    } else if (activeHead !== null) {
+      result.set(rivalId, {
+        lean: 0,
+        twist: 0,
+        lookAtPos: activeHead,
+        cardHold: 'none',
+      });
+    } else if (heroActive) {
+      result.set(rivalId, {
+        lean: 0,
+        twist: 0,
+        lookAtPos: heroHead,
+        cardHold: 'none',
+      });
+    } else {
+      result.set(rivalId, {
+        lean: 0,
+        twist: 0,
+        lookAtPos: null,
+        cardHold: 'none',
+      });
+    }
+  }
+  return result;
 }
 
 /**

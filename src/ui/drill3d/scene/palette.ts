@@ -73,6 +73,22 @@ export const SCENE_COLORS = {
   highlightOuts: 0xe25c67,
 } as const;
 
+/** Standard figure skin/fur/stone palette tokens per docs/06-character-bible.md §1.5. */
+export const FIGURE_COLORS = {
+  skinFair: 0xf3d5b5,
+  skinPeach: 0xf6c7a8,
+  skinWarm: 0xf0cba4,
+  skinCream: 0xecd2b8,
+  stoneGrey: 0x7c8a85,
+  furFish: 0x62bcdc,
+  furFox: 0xe5883e,
+  furWolf: 0xa9aec8,
+  furRabbit: 0xf3f5ef,
+  outline: 0x2a211c,
+  nongNormal: 0xf0cba4,
+  nongTilt: 0xe26252,
+} as const;
+
 export const CSS_COLORS = {
   roomWall: '#F3E8D4',
   tableFelt: '#34786D',

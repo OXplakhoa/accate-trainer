@@ -620,19 +620,27 @@ describe('L2 3D look and lighting polish', () => {
     }
 
     const handGeometries = new Set<import('three').BufferGeometry>();
+    const handMaterials = new Set<import('three').Material>();
+    let totalHandMeshes = 0;
     for (const rivalName of ['CharacterCa', 'CharacterCao', 'CharacterNong']) {
       const rival = characters.root.getObjectByName(rivalName)!;
       for (const handName of ['RivalHandLeft', 'RivalHandRight']) {
         rival.getObjectByName(handName)!.traverse((obj) => {
           const mesh = obj as import('three').Mesh;
           if (mesh.isMesh) {
+            totalHandMeshes += 1;
             handGeometries.add(mesh.geometry);
+            if (!Array.isArray(mesh.material)) {
+              handMaterials.add(mesh.material);
+            }
           }
         });
       }
     }
-    // All 6 rival hands share one set of 4 geometries (cuff, palm, finger, thumb)
-    expect(handGeometries.size).toBe(4);
+    // P4b merged hands: 1 merged forearm+cuff+hand mesh per arm (6 total vs 36 legacy), sharing 1 matte material
+    expect(totalHandMeshes).toBe(6);
+    expect(handGeometries.size).toBeLessThanOrEqual(6);
+    expect(handMaterials.size).toBe(1);
   });
 
   it('configures at most one shadow-casting light with a 1024 shadow map and disposes lights in disposeObject3DResources', async () => {
