@@ -52,6 +52,8 @@ export interface SeatLayout {
   readonly bubbleScale: { readonly x: number; readonly y: number };
   /** True when the seat uses the compact variable-width pill canvas (Hero always; rivals at > 4 seats). */
   readonly compactBubble: boolean;
+  /** Personal chip stack layout style ('tower' for Đại gia per §6 Decision 3; omitted for legacy byte-identity). */
+  readonly stackStyle?: 'standard' | 'tower';
 }
 
 export type SeatLayoutMap = { readonly hero: SeatLayout } & Readonly<Partial<Record<RivalId, SeatLayout>>>;
@@ -456,6 +458,7 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
         ...slot,
         id: rivalId,
         seatOrderIndex: i + 1,
+        ...(rivalId === 'dai-gia' ? { stackStyle: 'tower' as const } : {}),
       };
     }
     return result;
@@ -468,6 +471,7 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
       ...FOUR_SEAT_RIVAL_SLOTS[1]!,
       id: rivalId,
       seatOrderIndex: 1,
+      ...(rivalId === 'dai-gia' ? { stackStyle: 'tower' as const } : {}),
     };
     return result;
   }
@@ -476,11 +480,13 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
       ...FOUR_SEAT_RIVAL_SLOTS[0]!,
       id: uniqueRivals[0]!,
       seatOrderIndex: 1,
+      ...(uniqueRivals[0]! === 'dai-gia' ? { stackStyle: 'tower' as const } : {}),
     };
     result[uniqueRivals[1]!] = {
       ...FOUR_SEAT_RIVAL_SLOTS[2]!,
       id: uniqueRivals[1]!,
       seatOrderIndex: 2,
+      ...(uniqueRivals[1]! === 'dai-gia' ? { stackStyle: 'tower' as const } : {}),
     };
     return result;
   }
@@ -591,6 +597,7 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
       bubblePos,
       bubbleScale: { x: defaultCompactWidth, y: bubbleY },
       compactBubble: true,
+      ...(rivalId === 'dai-gia' ? { stackStyle: 'tower' as const } : {}),
     };
   }
 

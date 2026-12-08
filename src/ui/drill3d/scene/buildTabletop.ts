@@ -72,6 +72,8 @@ export interface ChipPileOptions {
   readonly scale?: number;
   /** Uses a compact near-square column grid (<=3 cols) to keep crowded multi-seat stacks inside the felt. */
   readonly compactGrid?: boolean;
+  /** Arranges real physical chips into 1-2 tall towers (Đại gia §6 Decision 3) without adding fake chips. */
+  readonly stackStyle?: 'standard' | 'tower';
 }
 
 const CARD_W = 0.31;
@@ -358,40 +360,79 @@ function buildChipStackMesh(
 /** A compact pile with one instanced mesh per denomination; dispose with the scene helpers. */
 export function createChipPile(chips: ChipCounts, options: ChipPileOptions = {}): THREE.Group {
   const group = new THREE.Group();
-  const stacks = buildChipStacks(chips, options.maxPerColumn ?? 10);
-  const maxCols = options.compactGrid
-    ? Math.min(3, Math.max(1, Math.ceil(Math.sqrt(stacks.length))))
-    : 5;
-  const offsets = layoutChipColumns(stacks.length, maxCols);
-  const denominations = [...new Set(stacks.map((s) => s.denom.value))];
-  for (const denomination of denominations) {
-    const selected = stacks.filter((s) => s.denom.value === denomination);
-    const spec = selected[0]!.denom;
+  const placementsByDenom = new Map<
+    number,
+    { readonly spec: (typeof CHIP_DENOMS)[keyof typeof CHIP_DENOMS]; readonly items: { x: number; y: number; z: number; level: number }[] }
+  >();
+
+  if (options.stackStyle === 'tower') {
+    const totalChips = countTotalChips(chips);
+    if (totalChips === 0) {
+      return group;
+    }
+    const towerCount = totalChips <= 18 ? 1 : 2;
+    const offsets = layoutChipColumns(towerCount, 2);
+    const towerCap0 = Math.ceil(totalChips / towerCount);
+
+    let placed = 0;
+    for (const d of [...DENOMINATIONS].reverse()) {
+      const count = chips[d];
+      if (count <= 0) continue;
+      const items: { x: number; y: number; z: number; level: number }[] = [];
+      for (let k = 0; k < count; k += 1) {
+        const colIdx = towerCount === 2 && placed >= towerCap0 ? 1 : 0;
+        const level = colIdx === 0 ? placed : placed - towerCap0;
+        const offset = offsets[colIdx]!;
+        items.push({
+          x: offset.x,
+          y: CHIP_HEIGHT * (level + 0.5),
+          z: offset.z,
+          level,
+        });
+        placed += 1;
+      }
+      placementsByDenom.set(d, { spec: CHIP_DENOMS[d], items });
+    }
+  } else {
+    const stacks = buildChipStacks(chips, options.maxPerColumn ?? 10);
+    const maxCols = options.compactGrid
+      ? Math.min(3, Math.max(1, Math.ceil(Math.sqrt(stacks.length))))
+      : 5;
+    const offsets = layoutChipColumns(stacks.length, maxCols);
+    for (let column = 0; column < stacks.length; column += 1) {
+      const stack = stacks[column]!;
+      const { x, z } = offsets[column]!;
+      let entry = placementsByDenom.get(stack.denom.value);
+      if (!entry) {
+        entry = { spec: stack.denom, items: [] };
+        placementsByDenom.set(stack.denom.value, entry);
+      }
+      for (let i = 0; i < stack.count; i += 1) {
+        entry.items.push({ x, y: CHIP_HEIGHT * (i + 0.5), z, level: i });
+      }
+    }
+  }
+
+  const dummy = new THREE.Object3D();
+  for (const { spec, items } of placementsByDenom.values()) {
+    if (items.length === 0) continue;
     const edge = createChipEdgeTexture(spec.bodyHex, spec.stripeHex);
     const top = createChipTopTexture(spec.bodyHex, spec.stripeHex, spec.accentHex, String(spec.value));
     const mats = [createMatteMaterial(0xffffff, { map: edge }), createMatteMaterial(0xffffff, { map: top })];
     const geometry = createChipCylinderGeometry();
-    const mesh = new THREE.InstancedMesh(
-      geometry,
-      [mats[0]!, mats[1]!],
-      selected.reduce((n, s) => n + s.count, 0),
-    );
-    const dummy = new THREE.Object3D();
-    let instance = 0;
-    for (const stack of selected) {
-      const column = stacks.indexOf(stack);
-      const { x, z } = offsets[column]!;
-      for (let i = 0; i < stack.count; i++) {
-        dummy.position.set(x, CHIP_HEIGHT * (i + 0.5), z);
-        dummy.rotation.y = i * 0.55;
-        dummy.updateMatrix();
-        mesh.setMatrixAt(instance++, dummy.matrix);
-      }
+    const mesh = new THREE.InstancedMesh(geometry, [mats[0]!, mats[1]!], items.length);
+    for (let i = 0; i < items.length; i += 1) {
+      const p = items[i]!;
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.y = p.level * 0.55;
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
     }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+
   if (options.scale !== undefined && options.scale !== 1) {
     group.scale.setScalar(options.scale);
   }
@@ -702,9 +743,10 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
       const stackChips = allocation.seatStacks[seatId];
       const useCompactStackGrid = seatId !== 'hero' && isMultiSeatTable();
+      const stackStyle = layout.stackStyle ?? 'standard';
       const nextStackKey =
         countTotalChips(stackChips) > 0
-          ? `${layout.stackScale}:${useCompactStackGrid ? 'C' : 'N'}:${serializeChipCounts(stackChips)}`
+          ? `${layout.stackScale}:${useCompactStackGrid ? 'C' : 'N'}:${stackStyle}:${serializeChipCounts(stackChips)}`
           : 'empty';
       if (seatStackKeys[seatId] !== nextStackKey) {
         const stackGroup = seatStackGroups[seatId];
@@ -715,6 +757,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
               maxPerColumn: 16,
               scale: layout.stackScale,
               compactGrid: useCompactStackGrid,
+              stackStyle,
             }),
           );
         }

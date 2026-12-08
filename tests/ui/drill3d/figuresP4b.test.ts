@@ -241,19 +241,22 @@ describe('P4b shared 3D character rig & 6 characters (§5.1 & §5.2)', () => {
 
     expect(typeof buildRivalRig).toBe('function');
     expect(Object.keys(RIVAL_FIGURE_REGISTRY).sort()).toEqual([
+      'bay',
       'ca',
       'cao',
       'da',
+      'dai-gia',
       'dien',
       'nong',
       'soi',
+      'tho',
     ]);
 
     const shared = createSharedFigureResources();
     const tenLayouts = computeSeatLayouts(RIVAL_IDS);
 
-    // Check `'rail'` characters (Cáo, Nóng, placeholders) hit RAIL_HAND_REST_L/R within ±0.005 u
-    const railRivals: readonly RivalId[] = ['cao', 'nong', 'dai-gia', 'tho', 'bay'];
+    // Check `'rail'` characters (Cáo, Nóng, Đại gia) hit RAIL_HAND_REST_L/R within ±0.005 u
+    const railRivals: readonly RivalId[] = ['cao', 'nong', 'dai-gia'];
     const invRoot = new three.Matrix4();
     const handLocal = new three.Vector3();
 
