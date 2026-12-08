@@ -73,7 +73,7 @@ export const SCENE_COLORS = {
   highlightOuts: 0xe25c67,
 } as const;
 
-/** Standard figure skin/fur/stone palette tokens per docs/06-character-bible.md §1.5. */
+/** Standard figure skin/fur/stone palette tokens per docs/06-character-bible.md §1.5 & §3.6–§3.8. */
 export const FIGURE_COLORS = {
   skinFair: 0xf3d5b5,
   skinPeach: 0xf6c7a8,
@@ -87,6 +87,28 @@ export const FIGURE_COLORS = {
   outline: 0x2a211c,
   nongNormal: 0xf0cba4,
   nongTilt: 0xe26252,
+  // P4c tokens (Đại gia, Thỏ, Bẫy)
+  daiGiaVest: 0x65501e,
+  daiGiaShirt: 0xfdf6e3,
+  daiGiaFedora: 0xefe3c8,
+  daiGiaGold: 0xf3cf7a,
+  daiGiaBandTrim: 0x7d5c16,
+  daiGiaGlasses: 0x1b2421,
+  daiGiaFrame: 0xc79e59,
+  daiGiaGemRed: 0xc73b3a,
+  daiGiaCigar: 0x6b4226,
+  daiGiaEmber: 0xff7a3d,
+  thoHoodie: 0xb7cba9,
+  thoHoodieTrim: 0x4e5c4c,
+  thoEarOuter: 0xe8ece2,
+  thoEarInner: 0xe6b0b0,
+  thoMug: 0xc6d8b9,
+  bayJacket: 0x2e2236,
+  bayScarf: 0xcfa6e8,
+  bayCap: 0x472c54,
+  bayVisor: 0x2c1738,
+  bayEyeGold: 0xedc28d,
+  brassCoin: 0xc79e59,
 } as const;
 
 export const CSS_COLORS = {

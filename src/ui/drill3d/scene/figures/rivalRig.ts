@@ -79,13 +79,14 @@ export interface RivalBodySpec {
   readonly restLean: number;
   readonly shoulderDrop: number;
   readonly neckLength: number;
+  readonly recessZ?: number;
   readonly armRest: 'rail' | 'folded' | 'elbows' | 'steeple' | 'mug' | 'one-hand-rail';
 }
 
 export interface FigureReach {
   readonly target: THREE.Vector3;
   readonly weight: number;
-  readonly palm: 'down' | 'push' | 'flick' | 'up' | 'point';
+  readonly palm: 'down' | 'push' | 'flick' | 'up' | 'point' | 'steeple';
 }
 
 export interface FigurePoseTarget {
@@ -171,12 +172,14 @@ export interface CharacterIdleSpec {
   readonly blinkMinSec: number;
   readonly blinkMaxSec: number;
   readonly blinkDurationMs: number;
+  readonly noBlink?: boolean;
   readonly doubleBlink?: boolean;
   readonly fidgetMinSec: number;
   readonly fidgetMaxSec: number;
+  readonly getFidgetDurationSec?: (kind: number) => number;
   readonly gazeTurnSec: number;
   readonly basePitch?: number;
-  readonly gazeStyle: 'cards-pot' | 'pot-board' | 'track-active' | 'stare-hero' | 'darting';
+  readonly gazeStyle: 'cards-pot' | 'pot-board' | 'track-active' | 'stare-hero' | 'darting' | 'avoidant';
 }
 
 export interface ReactionTimingSpec {
@@ -218,6 +221,8 @@ export interface CustomFigureRuntime {
     frame: FigureFrameContext,
     state: {
       readonly reaction: ActiveReactionState | null;
+      readonly expression: FigureExpression;
+      readonly expressionWeight: number;
       readonly fidgetPhase: number;
       readonly fidgetKind: number;
       readonly tiltAmount: number;
@@ -270,6 +275,12 @@ export interface RivalCharacterSpec {
   ) => readonly THREE.BufferGeometry[];
   /** Custom wrist/forearm extra geometries merged into `foreArmL` (e.g. watch, wristband). */
   readonly buildExtraWristLParts?: (
+    lod: FigureLod,
+    shared: SharedFigureResources,
+  ) => readonly THREE.BufferGeometry[];
+  /** Custom forearm/hand extra geometries merged into `foreArmL` (+1) or `foreArmR` (-1) (e.g. rings). */
+  readonly buildExtraForeArmParts?: (
+    side: 1 | -1,
     lod: FigureLod,
     shared: SharedFigureResources,
   ) => readonly THREE.BufferGeometry[];
@@ -638,6 +649,9 @@ export function solveTwoBoneArmIk(
   } else if (palm === 'point') {
     rollZ = -side * 0.18;
     pitchX = -0.05;
+  } else if (palm === 'steeple') {
+    rollZ = -side * 0.72;
+    pitchX = -0.35;
   }
   hand.rotation.set(pitchX, 0, rollZ);
 
@@ -978,6 +992,9 @@ function buildForeArmAndHandGeometry(
   if (side === 1 && spec.buildExtraWristLParts) {
     parts.push(...spec.buildExtraWristLParts(lod, shared));
   }
+  if (spec.buildExtraForeArmParts) {
+    parts.push(...spec.buildExtraForeArmParts(side, lod, shared));
+  }
 
   return mergeParts(parts);
 }
@@ -1149,7 +1166,9 @@ export function buildRivalRig(
 
   const baseHipsY = -0.3 + spec.body.hipsLift;
   // Counter-balance seat hips Z for forward restLean so head stays centered in its seat column (§4.2)
-  const baseHipsZ = spec.body.restLean > 0 ? -Math.sin(spec.body.restLean) * 0.64 : 0;
+  const baseHipsZ =
+    (spec.body.restLean > 0 ? -Math.sin(spec.body.restLean) * 0.64 : 0) -
+    (spec.body.recessZ ?? 0);
   const hips = new THREE.Group();
   hips.name = 'JointHips';
   hips.position.set(0, baseHipsY, baseHipsZ);
@@ -1600,6 +1619,8 @@ export function buildRivalRig(
     );
   };
 
+  const restPalm: FigureReach['palm'] = spec.body.armRest === 'steeple' ? 'steeple' : 'down';
+
   // Initialize rest pose immediately so hands are planted on rail from frame 0
   const applyRestPoseNow = () => {
     const tiltInfo = builtHead.runtime?.getTiltState?.();
@@ -1613,7 +1634,7 @@ export function buildRivalRig(
     upperArmL.position.set(shoulderX, baseShoulderY - tiltShoulder, 0.01);
     upperArmR.position.set(-shoulderX, baseShoulderY - tiltShoulder, 0.01);
     head.rotation.set(spec.idle.basePitch ?? 0, 0, 0);
-    solveArmsForCurrentBody(restHands.left, restHands.right, 'down', 'down');
+    solveArmsForCurrentBody(restHands.left, restHands.right, restPalm, restPalm);
     applyExpressionTransforms(0, 0, 0, 0, neutralLids, neutralMouth);
   };
   applyRestPoseNow();
@@ -1891,6 +1912,8 @@ export function buildRivalRig(
       if (reducedMotion || frame.reducedMotion) {
         builtHead.runtime?.onUpdate?.(dt, frame, {
           reaction: null,
+          expression: targetExpression,
+          expressionWeight: targetExprWeight,
           fidgetPhase: 0,
           fidgetKind: 0,
           tiltAmount: builtHead.runtime?.getTiltState?.().amount ?? 0,
@@ -1940,10 +1963,12 @@ export function buildRivalRig(
       const breathAmp = tiltInfo?.breathAmp ?? spec.idle.breathAmp;
       const breathWave = Math.sin(frame.timeSec * (breathBpm / 60) * Math.PI * 2);
 
-      // 3. Idle blinking (deterministic)
+      // 3. Idle blinking (deterministic; skipped when spec.idle.noBlink is set)
       let blinkFactor = 0;
       const blinkDurSec = spec.idle.blinkDurationMs / 1000;
-      if (blinkElapsedSec >= 0) {
+      if (spec.idle.noBlink) {
+        blinkFactor = 0;
+      } else if (blinkElapsedSec >= 0) {
         blinkElapsedSec += dt;
         if (blinkElapsedSec >= blinkDurSec) {
           if (doubleBlinkQueued) {
@@ -1993,7 +2018,9 @@ export function buildRivalRig(
         } else if (idleClockSec >= nextFidgetAtSec) {
           fidgetElapsedSec = 0;
           fidgetKind = Math.floor(deterministicHash01(`${spec.rivalId}:fkind`, fidgetCycle) * 3);
-          fidgetDurationSec = spec.rivalId === 'da' ? 1.6 : spec.rivalId === 'dien' ? 0.55 : 0.9;
+          fidgetDurationSec =
+            spec.idle.getFidgetDurationSec?.(fidgetKind) ??
+            (spec.rivalId === 'da' ? 1.6 : spec.rivalId === 'dien' ? 0.55 : 0.9);
         }
       } else if (suppressFidget) {
         fidgetElapsedSec = -1;
@@ -2070,6 +2097,7 @@ export function buildRivalRig(
       let desiredTwist = poseTarget.twist;
       let desiredHeadRoll = 0;
 
+      let gazeTurnOverrideSec: number | null = null;
       if (!legacyDirectMode) {
         // Choose gaze world point from poseTarget.lookAt or character's gaze habit
         let lookWorld: THREE.Vector3 | null = poseTarget.lookAt;
@@ -2086,12 +2114,31 @@ export function buildRivalRig(
               lookWorld = frame.isHeroDecision
                 ? frame.heroHead
                 : (frame.activeSeatHead ?? frame.boardCenter);
+              if (spec.rivalId === 'bay') {
+                desiredHeadRoll = 0.06;
+              }
               break;
             case 'stare-hero':
               lookWorld = frame.isHeroDecision
                 ? frame.heroHead
                 : (frame.lastAggressorHead ?? frame.activeSeatHead ?? frame.potCenter);
               break;
+            case 'avoidant': {
+              // Thỏ avoids eye contact: mostly looks down at own cards, glancing briefly (<= 0.4 s) at aggressor / Hero
+              const aggWindow = (frame.timeSec % 4.5) < 0.4;
+              const heroWindow = frame.isHeroDecision && (frame.timeSec % 6.0) < 0.45;
+              if (aggWindow && (frame.lastAggressorHead || frame.activeSeatHead)) {
+                lookWorld = frame.lastAggressorHead ?? frame.activeSeatHead;
+                gazeTurnOverrideSec = 0.2;
+              } else if (heroWindow) {
+                lookWorld = frame.heroHead;
+                gazeTurnOverrideSec = 0.2;
+              } else {
+                lookWorld = frame.ownSeat.cardPos;
+                gazeTurnOverrideSec = 0.5;
+              }
+              break;
+            }
             case 'darting': {
               const slot = Math.floor(frame.timeSec / 0.65) % 4;
               lookWorld =
@@ -2131,7 +2178,7 @@ export function buildRivalRig(
       }
 
       // Apply springs
-      const gazeTime = spec.idle.gazeTurnSec;
+      const gazeTime = gazeTurnOverrideSec ?? spec.idle.gazeTurnSec;
       const targetLean = clamp(
         spec.body.restLean +
           (tiltInfo?.extraLean ?? 0) +
@@ -2186,8 +2233,8 @@ export function buildRivalRig(
       // 7. Two-bone arm IK targets (rest + cardHold + poseTarget.reach + reaction + fidget)
       scratchHandLRoot.copy(restHands.left);
       scratchHandRRoot.copy(restHands.right);
-      let palmL: FigureReach['palm'] = 'down';
-      let palmR: FigureReach['palm'] = 'down';
+      let palmL: FigureReach['palm'] = restPalm;
+      let palmR: FigureReach['palm'] = restPalm;
 
       // Card hold cover/peek
       if (poseTarget.cardHold === 'cover' || poseTarget.cardHold === 'peek') {
@@ -2261,6 +2308,34 @@ export function buildRivalRig(
           // Tap fingers impatiently
           const taps = tiltAmount > 0.5 ? 6 : 3;
           scratchHandRRoot.y += Math.abs(Math.sin(fidgetPhase * Math.PI * taps)) * 0.018;
+        } else if (spec.rivalId === 'dai-gia') {
+          if (fidgetKind !== 2) {
+            // Cigar puff: bring cigar hand toward mouth
+            scratchHandRRoot.x += 0.14 * fp;
+            scratchHandRRoot.y += 0.25 * fp;
+            scratchHandRRoot.z -= 0.14 * fp;
+          } else {
+            // Ring spin / admire hand
+            scratchHandRRoot.y += 0.03 * fp;
+            palmR = 'up';
+          }
+        } else if (spec.rivalId === 'tho') {
+          if (fidgetKind === 0) {
+            // Pull hoodie drawstring briefly
+            scratchHandRRoot.x += 0.04 * fp;
+            scratchHandRRoot.y += 0.11 * fp;
+            scratchHandRRoot.z -= 0.09 * fp;
+          } else if (fidgetKind === 1) {
+            // Sip warm milk mug with both hands
+            scratchHandLRoot.y += 0.16 * fp;
+            scratchHandLRoot.z -= 0.12 * fp;
+            scratchHandRRoot.y += 0.16 * fp;
+            scratchHandRRoot.z -= 0.12 * fp;
+          }
+        } else if (spec.rivalId === 'bay' && fidgetKind === 2) {
+          // Subtle steeple fingertip tap
+          scratchHandLRoot.y += Math.abs(Math.sin(fidgetPhase * Math.PI * 2)) * 0.012;
+          scratchHandRRoot.y += Math.abs(Math.sin(fidgetPhase * Math.PI * 2)) * 0.012;
         }
       }
 
@@ -2269,6 +2344,8 @@ export function buildRivalRig(
       // 8. Character-specific per-frame runtime (Nóng lid/steam/color, Cá fins, Sói ears/toothpick, Điên sparks)
       builtHead.runtime?.onUpdate?.(dt, frame, {
         reaction: activeReaction,
+        expression: effectiveTargetExpr,
+        expressionWeight: effectiveTargetWeight,
         fidgetPhase,
         fidgetKind,
         tiltAmount,
@@ -2289,7 +2366,7 @@ export function buildRivalRig(
       head.rotation.set(opts.headRotX, opts.headRotY, 0);
 
       // Keep hands planted on rail when leaning in Drill / legacy mode
-      solveArmsForCurrentBody(restHands.left, restHands.right, 'down', 'down');
+      solveArmsForCurrentBody(restHands.left, restHands.right, restPalm, restPalm);
 
       const browTilt = opts.nongBrowTilt ?? 0;
       applyExpressionTransforms(
