@@ -129,6 +129,20 @@ export class DrillSceneController {
   private readonly boardCenterPos = new THREE.Vector3(0, 0.02, -0.22);
   private readonly activeHeadPos = new THREE.Vector3();
   private readonly aggressorHeadPos = new THREE.Vector3();
+  private readonly liveFrameContext: {
+    -readonly [K in keyof Omit<FigureFrameContext, 'ownSeat'>]: Omit<FigureFrameContext, 'ownSeat'>[K];
+  } = {
+    timeSec: 0,
+    activeSeatHead: null,
+    lastAggressorHead: null,
+    heroHead: this.heroHeadPos,
+    potCenter: this.potCenterPos,
+    boardCenter: this.boardCenterPos,
+    isHeroDecision: false,
+    seatCount: 4,
+    reducedMotion: false,
+  };
+  private readonly rivalLookAtScratch = new Map<RivalId, THREE.Vector3>();
   private phaseStartBaseFov = 38;
   private phaseStartMinHFov = 54;
   private phaseEndBaseFov = 38;
@@ -280,17 +294,17 @@ export class DrillSceneController {
       }
     }
 
-    return {
-      timeSec,
-      activeSeatHead,
-      lastAggressorHead,
-      heroHead: this.heroHeadPos,
-      potCenter: this.potCenterPos,
-      boardCenter: this.boardCenterPos,
-      isHeroDecision: isHeroDecisionTurn(state.spot),
-      seatCount: this.currentSeatCount,
-      reducedMotion: state.reducedMotion,
-    };
+    const ctx = this.liveFrameContext;
+    ctx.timeSec = timeSec;
+    ctx.activeSeatHead = activeSeatHead;
+    ctx.lastAggressorHead = lastAggressorHead;
+    ctx.heroHead = this.heroHeadPos;
+    ctx.potCenter = this.potCenterPos;
+    ctx.boardCenter = this.boardCenterPos;
+    ctx.isHeroDecision = isHeroDecisionTurn(state.spot);
+    ctx.seatCount = this.currentSeatCount;
+    ctx.reducedMotion = state.reducedMotion;
+    return ctx;
   }
 
   private applyLiveTargets(state: SceneControllerState): void {
@@ -306,12 +320,20 @@ export class DrillSceneController {
     );
     for (const [rivalId, target] of targets) {
       const fig = this.characters.figures?.get(rivalId);
+      let lookAt: THREE.Vector3 | null = null;
+      if (target.lookAtPos) {
+        let scratch = this.rivalLookAtScratch.get(rivalId);
+        if (!scratch) {
+          scratch = new THREE.Vector3();
+          this.rivalLookAtScratch.set(rivalId, scratch);
+        }
+        scratch.set(target.lookAtPos[0], target.lookAtPos[1], target.lookAtPos[2]);
+        lookAt = scratch;
+      }
       fig?.setPoseTarget({
         lean: target.lean,
         twist: target.twist,
-        lookAt: target.lookAtPos
-          ? new THREE.Vector3(target.lookAtPos[0], target.lookAtPos[1], target.lookAtPos[2])
-          : null,
+        lookAt,
         cardHold: target.cardHold,
       });
     }

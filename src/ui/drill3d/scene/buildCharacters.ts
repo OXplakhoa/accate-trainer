@@ -80,6 +80,24 @@ export function buildCharacters(
   const figureLodMap = new Map<RivalId, FigureLod>();
   const seatLayoutsByRival = new Map<RivalId, SeatLayout>();
   const ownSeatVectors = new Map<RivalId, FigureFrameContext['ownSeat']>();
+  const emptyOwnSeat: FigureFrameContext['ownSeat'] = {
+    betPos: new THREE.Vector3(),
+    stackPos: new THREE.Vector3(),
+    cardPos: new THREE.Vector3(),
+    muckPos: new THREE.Vector3(),
+  };
+  const scratchFrame: { -readonly [K in keyof FigureFrameContext]: FigureFrameContext[K] } = {
+    timeSec: 0,
+    activeSeatHead: null,
+    lastAggressorHead: null,
+    heroHead: new THREE.Vector3(0, 0.72, 1.8),
+    potCenter: new THREE.Vector3(0, 0.04, 0.1),
+    boardCenter: new THREE.Vector3(0, 0.02, -0.22),
+    ownSeat: emptyOwnSeat,
+    isHeroDecision: false,
+    seatCount: initialRivals.length + 1,
+    reducedMotion: false,
+  };
   const activeReactionQueue: RivalId[] = [];
   const moodByRival = new Map<RivalId, 0 | 1>();
 
@@ -211,12 +229,7 @@ export function buildCharacters(
     const fig = figureMap.get(rivalId);
     if (!fig) return 0;
 
-    const ownSeat = ownSeatVectors.get(rivalId) ?? {
-      betPos: new THREE.Vector3(),
-      stackPos: new THREE.Vector3(),
-      cardPos: new THREE.Vector3(),
-      muckPos: new THREE.Vector3(),
-    };
+    const ownSeat = ownSeatVectors.get(rivalId) ?? emptyOwnSeat;
 
     const baseFrame: Omit<FigureFrameContext, 'ownSeat'> = lastFrameBase ?? {
       timeSec: 0,
@@ -276,16 +289,20 @@ export function buildCharacters(
     if (frame.reducedMotion !== reducedMotion) {
       setReducedMotion(frame.reducedMotion);
     }
+    scratchFrame.timeSec = frame.timeSec;
+    scratchFrame.activeSeatHead = frame.activeSeatHead;
+    scratchFrame.lastAggressorHead = frame.lastAggressorHead;
+    scratchFrame.heroHead = frame.heroHead;
+    scratchFrame.potCenter = frame.potCenter;
+    scratchFrame.boardCenter = frame.boardCenter;
+    scratchFrame.isHeroDecision = frame.isHeroDecision;
+    scratchFrame.seatCount = frame.seatCount;
+    scratchFrame.reducedMotion = frame.reducedMotion;
     for (const rivalId of currentOrder) {
       const fig = figureMap.get(rivalId);
       if (!fig) continue;
-      const ownSeat = ownSeatVectors.get(rivalId) ?? {
-        betPos: new THREE.Vector3(),
-        stackPos: new THREE.Vector3(),
-        cardPos: new THREE.Vector3(),
-        muckPos: new THREE.Vector3(),
-      };
-      fig.update(dtSec, { ...frame, ownSeat });
+      scratchFrame.ownSeat = ownSeatVectors.get(rivalId) ?? emptyOwnSeat;
+      fig.update(dtSec, scratchFrame);
     }
   };
 
