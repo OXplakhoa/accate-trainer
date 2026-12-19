@@ -1,5 +1,6 @@
 import type { HandState, Street } from '../../engine';
 import type { SandboxSettings, TournamentTimerSeconds } from '../sandbox';
+import type { TableViewMode } from '../tableMode';
 
 export type TournamentTimerStatus =
   | 'idle'
@@ -48,6 +49,14 @@ export interface TournamentAppProps {
   readonly audioUnlockRef?: { current: (() => boolean) | null };
   /** Optional storage override for testing persistence/fallback. */
   readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /** Active table view mode ('3d' default in App with WebGL, '2d' fallback/lightweight). */
+  readonly tableMode?: TableViewMode;
+  /** Whether WebGL is currently available for switching to 3D in Settings. */
+  readonly webglAvailable?: boolean;
+  /** Shared table mode change handler synchronized with top nav. */
+  readonly onTableModeChange?: (mode: TableViewMode) => void;
+  /** Invoked when 3D WebGL initialization or runtime context fails. */
+  readonly onWebglFailed?: () => void;
 }
 
 export interface TournamentTimerWidgetProps {

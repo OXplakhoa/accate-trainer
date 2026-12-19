@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   calculatePots,
   type CoachAnswers,
@@ -19,6 +19,8 @@ import { startReviewJob } from './reviewJob';
 import { startReportJob } from './coach/reportJob';
 import { appendSandboxGrade } from '../drill/progressStorage';
 import { createCoachWorkerPayload } from './coach/payload';
+import type { DrillSceneProps } from '../drill3d/contract';
+import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
 import { buildSandboxTableView } from './tableView';
 import { ChipSvg } from './assets/ChipSvg';
 import { PlayingCard } from './assets/PlayingCard';
@@ -83,6 +85,19 @@ import './sandbox.css';
 
 const DEAL_ANIMATION_MS = 320;
 
+function FailedTable3dLoader({ onWebglFailed }: DrillSceneProps): ReactNode {
+  useEffect(() => {
+    onWebglFailed?.();
+  }, [onWebglFailed]);
+  return null;
+}
+
+const LazyTable3d = lazy(() =>
+  import('../table3d/LazyTable3d')
+    .then((m) => ({ default: m.LazyTable3d }))
+    .catch(() => ({ default: FailedTable3dLoader })),
+);
+
 function detectSystemReducedMotion(): boolean {
   try {
     if (
@@ -111,6 +126,11 @@ export function SandboxApp({
   storage,
   renderTableView,
   hideTableSettings = false,
+  active = true,
+  tableMode = '2d',
+  webglAvailable = true,
+  onTableModeChange,
+  onWebglFailed,
 }: SandboxAppProps) {
   const [session, setSession] = useState<SandboxSessionState>(() => {
     const loaded = loadSandboxSettings(storage);
@@ -705,7 +725,34 @@ export function SandboxApp({
       ? activeHand.seats
       : (session.boundary?.seats ?? []);
 
-  const tableView = renderTableView?.(buildSandboxTableView(session, validation.callAmount ?? 0, effectiveReducedMotion));
+  const use3dTable = renderTableView === undefined && tableMode === '3d';
+  const hasExternalOr3dTable = renderTableView !== undefined || use3dTable;
+  const tableView =
+    renderTableView !== undefined
+      ? renderTableView(
+          buildSandboxTableView(session, validation.callAmount ?? 0, effectiveReducedMotion),
+        )
+      : use3dTable && active
+        ? (
+          <Suspense
+            fallback={
+              <div className="accate-table3d-loading" role="status">
+                Đang tải bàn poker 3D…
+              </div>
+            }
+          >
+            <LazyTable3d
+              phase="decision"
+              highlight={null}
+              spot={toLiveSceneSnapshot(
+                buildSandboxTableView(session, validation.callAmount ?? 0, effectiveReducedMotion),
+              )}
+              reducedMotion={effectiveReducedMotion}
+              onWebglFailed={onWebglFailed}
+            />
+          </Suspense>
+        )
+        : null;
 
   const canPracticeCurrentSpot =
     onPracticeSpot !== undefined &&
@@ -725,10 +772,11 @@ export function SandboxApp({
 
   return (
     <div
-      className={`accate-sandbox${effectiveReducedMotion ? ' is-reduced-motion' : ''}`}
+      className={`accate-sandbox${hasExternalOr3dTable ? ' accate-sandbox--3d' : ''}${effectiveReducedMotion ? ' is-reduced-motion' : ''}`}
       onPointerDown={unlockAudio}
       data-mode={mode}
       data-phase={session.phase}
+      data-table-mode={hasExternalOr3dTable ? '3d' : '2d'}
     >
       <header className="sb-topbar">
         <div className="sb-topbar__title">
@@ -822,10 +870,10 @@ export function SandboxApp({
                 aria-label="Khu vực bài chung và Pot"
                 data-deal-state={dealAnimState}
               >
-                {renderTableView && tableView}
-                {(!renderTableView || potValue > 0 || potSlices.length > 1) && (
+                {hasExternalOr3dTable && tableView}
+                {(!hasExternalOr3dTable || potValue > 0 || potSlices.length > 1) && (
                 <div className="sb-pot-display">
-                  {!renderTableView && (
+                  {!hasExternalOr3dTable && (
                   <div className="sb-pot-display__main">
                     <span className="sb-label">{tTerm('pot', lang)}</span>
                     <strong className="sb-pot-value sb-num">{formatNumberVi(potValue)}</strong>
@@ -855,7 +903,7 @@ export function SandboxApp({
                 </div>
                 )}
 
-                {!renderTableView && <div className="sb-board" aria-label="5 lá bài chung">
+                {!hasExternalOr3dTable && <div className="sb-board" aria-label="5 lá bài chung">
                   {[0, 1, 2, 3, 4].map((slotIdx) => {
                     const card = activeHand?.board[slotIdx] ?? null;
                     return card !== null ? (
@@ -1104,6 +1152,9 @@ export function SandboxApp({
           pendingSettings={session.pendingSettings}
           isInHand={session.phase === 'in-hand' && session.hand?.phase === 'betting'}
           hasPracticeSpotCallback={onPracticeSpot !== undefined && !disableMidHandFeedback}
+          tableMode={tableMode}
+          webglAvailable={webglAvailable}
+          onTableModeChange={onTableModeChange}
           onApply={handleApplySettings}
           onTestAudio={handleTestAudio}
           onClose={() => {

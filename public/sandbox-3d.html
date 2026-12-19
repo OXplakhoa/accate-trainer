@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="refresh" content="0; url=/?mode=sandbox" />
+    <title>Đang chuyển sang Bàn Sandbox — Accate Trainer</title>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        params.set('mode', 'sandbox');
+        window.location.replace('/?' + params.toString() + window.location.hash);
+      })();
+    </script>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #101815;
+        color: #f5eee2;
+        font: 500 1rem/1.5 system-ui, sans-serif;
+      }
+      a {
+        color: #edc28d;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      Đang chuyển sang ứng dụng chính…
+      <a href="/?mode=sandbox">Chuyển sang Bàn Sandbox…</a>
+    </p>
+  </body>
+</html>

@@ -59,7 +59,7 @@ export function LessonView(props: {
       </div>
 
       {/* Main Lesson Card */}
-      <div className="drill- workspace" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 14 }}>
+      <div className="drill-workspace" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 14 }}>
         <article className="drill-action-panel" aria-label={lesson.titleVi}>
           <div
             style={{

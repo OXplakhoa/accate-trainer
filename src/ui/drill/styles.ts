@@ -243,6 +243,16 @@ export const DRILL_SCOPED_CSS = `
   gap: 12px;
 }
 
+.drill-3d-panel {
+  background: var(--drill-panel);
+  border: 1px solid var(--drill-border);
+  border-radius: 18px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .drill-spot-header {
   display: flex;
   flex-wrap: wrap;

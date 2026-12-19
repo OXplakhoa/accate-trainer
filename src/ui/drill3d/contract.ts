@@ -48,6 +48,7 @@ export interface DrillSceneProps {
   readonly highlight: LessonHighlight;
   readonly spot: SceneTableSnapshot;
   readonly reducedMotion: boolean;
+  readonly onWebglFailed?: () => void;
 }
 
 export type DrillCue = 'deal' | 'chip' | 'fold' | 'correct' | 'incorrect' | 'tick' | 'expired';

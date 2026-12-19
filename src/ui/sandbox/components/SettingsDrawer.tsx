@@ -16,6 +16,7 @@ import {
   hasTableRuleChanges,
   VALID_TOURNAMENT_TIMERS,
 } from '../settings';
+import type { TableViewMode } from '../../tableMode';
 import type { SandboxSettings, TerminologyLanguage, TournamentTimerSeconds } from '../types';
 
 export interface SettingsDrawerProps {
@@ -23,6 +24,9 @@ export interface SettingsDrawerProps {
   readonly pendingSettings: SandboxSettings | null;
   readonly isInHand: boolean;
   readonly hasPracticeSpotCallback: boolean;
+  readonly tableMode?: TableViewMode;
+  readonly webglAvailable?: boolean;
+  readonly onTableModeChange?: (mode: TableViewMode) => void;
   readonly onApply: (next: SandboxSettings, mode: 'apply-boundary' | 'new-session') => void;
   readonly onTestAudio?: (channel: 'chips' | 'cards' | 'timer', next: SandboxSettings) => void;
   readonly onClose: () => void;
@@ -33,6 +37,9 @@ export function SettingsDrawer({
   pendingSettings,
   isInHand,
   hasPracticeSpotCallback,
+  tableMode = '3d',
+  webglAvailable = true,
+  onTableModeChange,
   onApply,
   onTestAudio,
   onClose,
@@ -327,7 +334,41 @@ export function SettingsDrawer({
           </section>
 
           <section className="sb-settings-section">
-            <h3>3. Âm thanh, Chuyển động & Ngôn ngữ</h3>
+            <h3>3. Kiểu bàn, Âm thanh, Chuyển động & Ngôn ngữ</h3>
+
+            {onTableModeChange && (
+              <div className="sb-field">
+                <span>Kiểu bàn (3D mặc định / 2D nhẹ máy)</span>
+                <div
+                  className="sb-seat-count-bar"
+                  role="group"
+                  aria-label="Kiểu bàn (3D mặc định / 2D nhẹ máy)"
+                >
+                  <button
+                    type="button"
+                    className={`sb-pill-btn sb-pill-btn--wide ${tableMode === '3d' ? 'sb-pill-btn--active' : ''}`}
+                    aria-pressed={tableMode === '3d'}
+                    disabled={!webglAvailable}
+                    onClick={() => onTableModeChange('3d')}
+                  >
+                    Bàn 3D (mặc định)
+                  </button>
+                  <button
+                    type="button"
+                    className={`sb-pill-btn sb-pill-btn--wide ${tableMode === '2d' ? 'sb-pill-btn--active' : ''}`}
+                    aria-pressed={tableMode === '2d'}
+                    onClick={() => onTableModeChange('2d')}
+                  >
+                    Bàn 2D (nhẹ máy)
+                  </button>
+                </div>
+                {!webglAvailable && (
+                  <p className="sb-validation-hint" role="status">
+                    Trình duyệt không hỗ trợ WebGL — đang dùng bàn 2D nhẹ máy.
+                  </p>
+                )}
+              </div>
+            )}
 
             <label className="sb-check-row">
               <input
