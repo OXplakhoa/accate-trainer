@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   addChips,
   chipValue,
@@ -49,13 +49,29 @@ import {
   type DrillSpot,
   type Level1StepId,
 } from '../../engine/drill';
+import type { DrillSceneProps } from '../drill3d/contract';
+import type { TableViewMode } from '../tableMode';
 import { readAttemptClock } from './clock';
+import { buildDrillTableSnapshot } from './drillTableSnapshot';
 import { LessonView } from './LessonView';
 import { ProgressView } from './ProgressView';
 import { readSandboxGrades, saveProgressState } from './progressStorage';
 import { DrillSoundController } from './sound';
 import { DRILL_SCOPED_CSS } from './styles';
 import { ChipToken, TableSnapshotView } from './VisualComponents';
+
+function FailedTable3dLoader({ onWebglFailed }: DrillSceneProps): ReactNode {
+  useEffect(() => {
+    onWebglFailed?.();
+  }, [onWebglFailed]);
+  return null;
+}
+
+const LazyTable3d = lazy(() =>
+  import('../table3d/LazyTable3d')
+    .then((m) => ({ default: m.LazyTable3d }))
+    .catch(() => ({ default: FailedTable3dLoader })),
+);
 
 export interface DrillAppProps {
   readonly initialSpot?: {
@@ -67,6 +83,9 @@ export interface DrillAppProps {
   readonly defaultClockSeconds?: 10 | 15 | 20 | 25;
   readonly onBackToSandbox?: () => void;
   readonly backToTableLabel?: string;
+  readonly active?: boolean;
+  readonly tableMode?: TableViewMode;
+  readonly onWebglFailed?: () => void;
 }
 
 const STEP_LABELS_VI: Readonly<Record<Level1StepId, string>> = Object.freeze({
@@ -740,6 +759,24 @@ export function DrillApp(props: DrillAppProps) {
         ? session.stateAfterHeroAction
         : currentSpot.handState;
 
+  const isActive = props.active ?? true;
+  const effectiveTableMode: TableViewMode = props.tableMode ?? '2d';
+  const showShowdownCards = session.phase === 'hand-completed';
+  const hideSpotPrompt = session.phase !== 'hand-completed';
+
+  const drill3dSnapshot = useMemo(
+    () =>
+      effectiveTableMode === '3d'
+        ? buildDrillTableSnapshot({
+            spot: currentSpot,
+            handState: displayedHandState,
+            showShowdownCards,
+            reducedMotion,
+          })
+        : null,
+    [effectiveTableMode, currentSpot, displayedHandState, showShowdownCards, reducedMotion],
+  );
+
   return (
     <div className={`accate-drill-root${reducedMotion ? ' drill-reduced-motion' : ''}`}>
       <style>{DRILL_SCOPED_CSS}</style>
@@ -959,14 +996,63 @@ export function DrillApp(props: DrillAppProps) {
               />
             ) : (
               <div className="drill-workspace">
-                {/* Left Column: Accate Felt Table & Hero Physical Chips */}
+                {/* Left Column: Accate 3D or 2D Felt Table & Hero Physical Chips */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <TableSnapshotView
-                    spot={currentSpot}
-                    currentHandState={displayedHandState}
-                    showShowdownCards={session.phase === 'hand-completed'}
-                    hidePrompt={session.phase !== 'hand-completed'}
-                  />
+                  {effectiveTableMode === '3d' ? (
+                    <section className="drill-3d-panel" aria-label="Bàn Accate 3D luyện tập">
+                      <div className="drill-spot-header">
+                        <div>
+                          <h2 className="drill-spot-title">
+                            {hideSpotPrompt ? 'Tình huống' : currentSpot.titleVi}
+                          </h2>
+                          {!hideSpotPrompt && (
+                            <p className="drill-spot-prompt">{currentSpot.promptVi}</p>
+                          )}
+                        </div>
+                        <div className="drill-badges-row">
+                          <span className="drill-badge drill-badge-accent">
+                            Street: {currentSpot.snapshot.street.toUpperCase()}
+                          </span>
+                          <span className="drill-badge">
+                            Cap street: {currentSpot.snapshot.streetCap}
+                          </span>
+                          <span className="drill-badge">
+                            Mở lời ván: {displayedHandState.openerPlayerId}
+                          </span>
+                          <span className="drill-badge">{currentSpot.snapshot.position.label}</span>
+                          {showShowdownCards && (
+                            <span className="drill-badge">
+                              Board: {currentSpot.solution.boardTexture.labelVi}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {isActive && drill3dSnapshot !== null ? (
+                        <Suspense
+                          fallback={
+                            <div className="accate-table3d-loading" role="status">
+                              Đang tải bàn poker 3D…
+                            </div>
+                          }
+                        >
+                          <LazyTable3d
+                            phase={showShowdownCards ? 'review' : 'decision'}
+                            highlight={null}
+                            spot={drill3dSnapshot}
+                            reducedMotion={reducedMotion}
+                            onWebglFailed={props.onWebglFailed}
+                          />
+                        </Suspense>
+                      ) : null}
+                    </section>
+                  ) : (
+                    <TableSnapshotView
+                      spot={currentSpot}
+                      currentHandState={displayedHandState}
+                      showShowdownCards={showShowdownCards}
+                      hidePrompt={hideSpotPrompt}
+                    />
+                  )}
 
                   <section className="drill-feedback-card" aria-label="Lịch sử hành động công khai">
                     <strong>Lịch sử hành động công khai</strong>

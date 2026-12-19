@@ -30,19 +30,37 @@ function canCreateWebGLContext(): boolean {
       probeCanvas.getContext('webgl2') ??
       probeCanvas.getContext('webgl') ??
       probeCanvas.getContext('experimental-webgl');
-    return ctx !== null;
+    if (ctx === null) {
+      return false;
+    }
+    try {
+      const loseExt = (ctx as WebGLRenderingContext).getExtension?.('WEBGL_lose_context');
+      loseExt?.loseContext?.();
+    } catch {
+      // Ignore cleanup errors on synthetic or restricted contexts
+    }
+    return true;
   } catch {
     return false;
   }
 }
 
-export function DrillScene({ phase, highlight, spot, reducedMotion }: DrillSceneProps) {
+export function DrillScene({
+  phase,
+  highlight,
+  spot,
+  reducedMotion,
+  onWebglFailed,
+}: DrillSceneProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<DrillSceneController | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
   const latestPropsRef = useRef({ phase, highlight, spot, reducedMotion });
   latestPropsRef.current = { phase, highlight, spot, reducedMotion };
+
+  const onWebglFailedRef = useRef(onWebglFailed);
+  onWebglFailedRef.current = onWebglFailed;
 
   // Mount Three.js controller on client; fall back cleanly to 2D illustration if WebGL is unavailable
   useEffect(() => {
@@ -51,8 +69,13 @@ export function DrillScene({ phase, highlight, spot, reducedMotion }: DrillScene
       return;
     }
 
-    if (!canCreateWebGLContext()) {
+    const notifyWebglFailed = () => {
       setWebglFailed(true);
+      onWebglFailedRef.current?.();
+    };
+
+    if (!canCreateWebGLContext()) {
+      notifyWebglFailed();
       return;
     }
 
@@ -72,14 +95,14 @@ export function DrillScene({ phase, highlight, spot, reducedMotion }: DrillScene
           initialState: latestPropsRef.current,
           isCancelled: () => cancelled,
           onWebglFailed: () => {
-            setWebglFailed(true);
+            notifyWebglFailed();
           },
         });
       })
       .catch(() => {
         if (!cancelled) {
           disposeActiveController();
-          setWebglFailed(true);
+          notifyWebglFailed();
         }
       });
 

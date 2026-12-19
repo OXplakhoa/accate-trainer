@@ -2056,8 +2056,93 @@
 .accate-sandbox .sb-coach p { margin: 6px 0; }
 .accate-sandbox .sb-coach .sb-coach__prev { margin: 2px 0; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .accate-sandbox .sb-coach select, .accate-sandbox .sb-coach input { color: #172820; background: #fff; border: 1px solid #999; border-radius: 4px; padding: 5px; }
-.accate-sandbox .sb-coach__inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.accate-sandbox .sb-coach__inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: start; }
 .accate-sandbox .sb-coach__inputs label { display: grid; gap: 3px; }
 .accate-sandbox .sb-coach__summary p { margin: 2px 0; }
 .accate-sandbox .sb-coach__summary details { margin-top: 2px; }
 .accate-sandbox .sb-coach__inputs input { width: 100%; min-width: 0; box-sizing: border-box; }
+.accate-sandbox .sb-pill-btn--wide {
+  padding: 6px 12px;
+  min-height: 44px;
+}
+
+.accate-sandbox .sb-pill-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Unified 3D table stage layout (scoped so 2D felt remains untouched) */
+.accate-sandbox.accate-sandbox--3d .sb-table-rail {
+  padding: 0;
+  border-radius: 18px;
+  background: var(--sb-panel);
+}
+
+.accate-sandbox.accate-sandbox--3d .sb-table-felt,
+.accate-sandbox.accate-sandbox--3d .sb-felt-center {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.accate-sandbox.accate-sandbox--3d .sb-pot-display,
+.accate-sandbox.accate-sandbox--3d .sb-turn-status {
+  padding-inline: 12px;
+}
+
+.accate-sandbox.accate-sandbox--3d .sb-turn-status {
+  padding-block-end: 12px;
+}
+
+@media (min-width: 1080px) {
+  .accate-sandbox.accate-sandbox--3d .sb-main {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .accate-sandbox.accate-sandbox--3d .sb-primary-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+    align-items: start;
+  }
+
+  .accate-sandbox.accate-sandbox--3d .sb-primary-stage > .sb-table-rail {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .accate-sandbox.accate-sandbox--3d .sb-primary-stage > .sb-coach,
+  .accate-sandbox.accate-sandbox--3d .sb-primary-stage > .sb-hero-console,
+  .accate-sandbox.accate-sandbox--3d .sb-primary-stage > .sb-boundary-panel {
+    grid-column: 2;
+  }
+
+  .accate-sandbox.accate-sandbox--3d .sb-chip-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .accate-sandbox.accate-sandbox--3d .sb-seats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .accate-sandbox .sb-coach {
+    padding: 8px 10px;
+    font-size: 0.85rem;
+  }
+
+  .accate-sandbox .sb-coach p {
+    margin: 3px 0;
+  }
+
+  .accate-sandbox .sb-coach__inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .accate-sandbox .sb-coach__inputs small {
+    font-size: 0.72rem;
+    line-height: 1.2;
+  }
+}

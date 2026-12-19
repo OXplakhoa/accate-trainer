@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { TableViewMode } from '../tableMode';
 import type {
   BettingAction,
   ChipCounts,
@@ -274,4 +275,14 @@ export interface SandboxAppProps {
   readonly renderTableView?: (view: SandboxTableView) => ReactNode;
   /** Hide table configuration when a wrapper requires a fixed roster. */
   readonly hideTableSettings?: boolean;
+  /** Whether this tab is currently visible (prevents mounting a hidden WebGL canvas). */
+  readonly active?: boolean;
+  /** Active table view mode ('3d' default in App with WebGL, '2d' fallback/lightweight). */
+  readonly tableMode?: TableViewMode;
+  /** Whether WebGL is currently available for switching to 3D in Settings. */
+  readonly webglAvailable?: boolean;
+  /** Shared table mode change handler synchronized with top nav. */
+  readonly onTableModeChange?: (mode: TableViewMode) => void;
+  /** Invoked when 3D WebGL initialization or runtime context fails. */
+  readonly onWebglFailed?: () => void;
 }
