@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SandboxApp } from '../../../src/ui/sandbox/SandboxApp';
 import { CoachPanel } from '../../../src/ui/sandbox/coach/CoachPanel';
-import { parseCoachAnswer } from '../../../src/ui/sandbox/coach/parseAnswer';
+import { coachAnswerError, parseCoachAnswer } from '../../../src/ui/sandbox/coach/parseAnswer';
 import { DEFAULT_SANDBOX_SETTINGS, sanitizeSettings } from '../../../src/ui/sandbox/settings';
 import type { CoachReport } from '../../../src/engine';
 
@@ -26,9 +26,16 @@ describe('Sandbox Bảng số', () => {
     expect(html).not.toContain('Equity chung');
     expect(renderToStaticMarkup(createElement(CoachPanel, { ...base, street: 'turn' }))).not.toContain('% tới river');
   });
-  it('requires whole-number outs and explains the constraint', () => {
+  it('requires whole-number outs and explains the constraint only after an invalid entry', () => {
     const html = renderToStaticMarkup(createElement(CoachPanel, base));
-    expect(html).toContain('Outs phải là số nguyên');
+    expect(html).not.toContain('Outs phải là số nguyên');
+    expect(html).not.toContain('aria-invalid');
+    expect(coachAnswerError('outs', '')).toBeNull();
+    expect(coachAnswerError('outs', '9')).toBeNull();
+    expect(coachAnswerError('outs', '9.5')).toContain('Outs phải là số nguyên');
+    expect(coachAnswerError('outs', '60')).toContain('Outs phải là số nguyên');
+    expect(coachAnswerError('potOddsPercent', '9.5')).toBeNull();
+    expect(coachAnswerError('potOddsPercent', '101')).toBe('Nhập số từ 0 đến 100.');
     expect(html).toMatch(/input[^>]*step="1"/);
     expect(parseCoachAnswer('outs', '9.5')).toBeUndefined();
     expect(parseCoachAnswer('outs', '9')).toBe(9);
@@ -74,6 +81,41 @@ describe('Sandbox Bảng số', () => {
     const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', previousFeedback: { report, grade } }));
     expect(html).toContain('class="sb-coach__prev" title="Lượt trước: Spot rõ: call · Tốt">Lượt trước: Spot rõ: call · Tốt</p>');
     expect(html).toContain('class="sb-coach__head"');
+  });
+  it('states a verdict once when the grade only repeats it', () => {
+    const fields = Object.fromEntries(['outs', 'nextCardPercent', 'toRiverPercent', 'potOddsPercent']
+      .map((f) => [f, { status: 'skipped', given: null, expected: null, delta: null }]));
+    const cases = [
+      { clearSpot: { isClearSpot: false }, status: 'marginal', text: 'Sát nút' },
+      { clearSpot: null, status: 'not-clear', text: 'Không phải spot rõ' },
+    ];
+    for (const { clearSpot, status, text } of cases) {
+      const feedback = { report: { street: 'turn', clearSpot } as unknown as CoachReport, grade: { fields, action: { status } } as never };
+      for (const level of ['self', 'show'] as const) {
+        const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level, active: false, feedback }));
+        expect(html).toContain(`<p>${text}</p>`);
+        expect(html).not.toContain(`${text} ·`);
+      }
+    }
+  });
+  it('writes the pot-odds ratio with a decimal comma', () => {
+    const report = { potOdds: { requiredEquityPercent: 17.4, potToCallLabel: '4.75-to-1' }, outs: null, outsReasonVi: '', hitPercent: null,
+      equity: { overall: { equity: 0.5, samples: 100, notesVi: [] }, effectiveEquity: 0.5, perRival: [], pots: [] }, ev: { fold: { ev: 0 }, call: null, check: null }, clearSpot: null,
+      assumptionsVi: [] } as unknown as CoachReport;
+    expect(renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', report }))).toContain('17,4% · 4,75-to-1');
+  });
+  it('drops the pot line once the hand is paid out but keeps the grade', () => {
+    const feedback = { report: { street: 'turn', clearSpot: null } as unknown as CoachReport, grade: { action: { status: 'good' } } as never };
+    const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', active: false, feedback, pot: 0, call: 0 }));
+    expect(html).not.toContain('Pot:');
+    expect(html).toContain('Tốt');
+  });
+  it('keeps only the level picker between hands', () => {
+    const feedback = { report: { street: 'turn', clearSpot: null } as unknown as CoachReport, grade: { action: { status: 'good' } } as never };
+    const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', active: false, feedback, handInProgress: false }));
+    expect(html).toContain('Mức bảng số');
+    expect(html).not.toContain('Pot:');
+    expect(html).not.toContain('Tốt');
   });
   it('shows a short error when the calculation fails', () => {
     const html = renderToStaticMarkup(createElement(CoachPanel, { ...base, level: 'show', error: true }));

@@ -440,7 +440,7 @@ export function generateDrillSpot(input: GenerateDrillSpotInput): DrillSpot {
               ? `Lượt của bạn (${heroId}) ở ${state.street.toUpperCase()}: Pot hiện tại ${solved.snapshot.potBeforeCall}, cần Call ${solved.snapshot.callAmount} trước ${primaryMeta.name} (${primaryMeta.styleLabel}). Hãy phân tích outs, xác suất, pot odds và chọn hành động bằng chip vật lý.`
               : `Lượt của bạn (${heroId}) ở ${state.street.toUpperCase()}: Pot hiện tại ${solved.snapshot.potBeforeCall}, chưa ai mở cược. Hãy đánh giá kết cấu board, equity trước ${primaryMeta.name} và chọn Check hoặc Bet hợp lệ dưới cap ${solved.snapshot.streetCap}.`,
           outsQuestionPromptVi:
-            'Có bao nhiêu clean outs giúp bài bạn thắng sạch 100% trước range giả định của đối thủ?',
+            'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range giả định của đối thủ?',
           handState: state,
           heroId,
           rivalSeats: Object.freeze(rivalSeats),
@@ -549,7 +549,7 @@ export function createDrillSpotFromHandState(input: {
     titleVi: `Spot từ Bàn chơi — ${heroCardsLabel} trên [${boardLabel}]`,
     promptVi: `Phân tích spot thực tế từ bàn tại ${state.street.toUpperCase()} (Pot ${solved.snapshot.potBeforeCall}, cần Call ${solved.snapshot.callAmount}).`,
     outsQuestionPromptVi:
-      'Có bao nhiêu clean outs giúp bạn lật thế thắng sạch trước range đối thủ?',
+      'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range giả định của đối thủ?',
     handState: state,
     heroId: input.heroId,
     rivalSeats: Object.freeze(rivalSeats),
@@ -911,7 +911,7 @@ export function completeDrillHand(
   const outsLineVi =
     solution.outsQuestionKind === 'improvement-outs'
       ? `Outs & phân loại theo range: ${solution.expectedOutsExplanationVi} Trước range của ${spot.rivalSeats[spot.primaryRivalPlayerId]?.name ?? spot.primaryRivalId}: Clean outs = ${solution.cleanOutCards.length} lá (${solution.cleanOutCards.map(formatCard).join(', ') || '0'}), Mixed/Dirty outs = ${solution.mixedOutCards.length} lá (${solution.mixedOutCards.map(formatCard).join(', ') || '0'}), Chop outs = ${solution.chopOutCards.length} lá.`
-      : `Outs thắng trước range: Clean outs = ${solution.expectedOuts} lá (${solution.cleanOutCards.map(formatCard).join(', ') || 'không có'}) · Mixed/Dirty outs = ${solution.mixedOutCards.length} lá (${solution.mixedOutCards.map(formatCard).join(', ') || 'không có'}) · Chop outs = ${solution.chopOutCards.length} lá (${solution.chopOutCards.map(formatCard).join(', ') || 'không có'}) · Chỉ cải thiện hạng bài = ${solution.improvementOnlyCards.length} lá.`;
+      : `Outs trước range: ${solution.expectedOuts} lá (${solution.expectedOutsCards.map(formatCard).join(', ') || 'không có'}), trong đó ${solution.cleanOutCards.length} lá thắng sạch cả range · Outs bẩn, không tính = ${solution.dirtyOutCards.length} lá (${solution.dirtyOutCards.map(formatCard).join(', ') || 'không có'}) · Chop outs = ${solution.chopOutCards.length} lá (${solution.chopOutCards.map(formatCard).join(', ') || 'không có'}) · Chỉ cải thiện hạng bài = ${solution.improvementOnlyCards.length} lá.`;
 
   const hitProbabilitiesLineVi =
     snapshot.street === 'flop'

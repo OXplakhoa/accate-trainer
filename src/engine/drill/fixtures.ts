@@ -389,7 +389,7 @@ export function buildFixtureDrillSpot(
       const outsQuestionPromptVi =
         fixtureId === 'h1-step7'
           ? 'Có bao nhiêu lá giúp đôi J♠J♦ của bạn cải thiện lên bộ ba (set J) trong số lá chưa biết?'
-          : 'Có bao nhiêu clean outs giúp bạn lật thế thắng sạch 100% trước range đối thủ?';
+          : 'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range đối thủ?';
 
       return Object.freeze({
         spotId: `fixture:${fixtureId}:${rng.seed}`,
@@ -509,7 +509,7 @@ export function buildFixtureDrillSpot(
         promptVi:
           'Turn lật 4♦ trên board A♥ 9♥ 2♣ 4♦, pot hiện tại đã là 300 điểm. Bạn cầm A♠ K♦ (Top Pair Top Kicker) và nói đầu tiên. Nếu bạn bet tối đa 50 (chạm cap street), đối thủ cầm Flush Draw (9 outs / 46 lá ≈ 19,57%) sẽ thấy pot 350/50 và cần 50/400 = 12,5% equity. Hãy chọn mức cược hợp lệ và xem phân tích vì sao cap 50 không thể đuổi được flush draw (khác Hopkins L2 slide 18–20).',
         outsQuestionPromptVi:
-          'Có bao nhiêu clean outs giúp bạn lật thế thắng sạch trước range đối thủ trên street này?',
+          'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range đối thủ?',
         handState: state,
         heroId: 'C',
         rivalSeats,
@@ -831,7 +831,7 @@ export function buildFixtureDrillSpot(
         promptVi:
           'Trên flop K♣ 9♦ 2♥, B (Sói) bet 50 và A (Cá, short stack) call all-in 30. Nếu bạn (Hero C, cầm A♦ K♦) call 50, tiền cược tách thành Main Pot 110 (tranh giữa A, B, C) và Side Pot 40 (tranh riêng giữa B và C). Hãy tính pot odds và xem cách chia equity theo từng pot đủ điều kiện.',
         outsQuestionPromptVi:
-          'Có bao nhiêu clean outs giúp bạn cải thiện và thắng sạch toàn bộ range đối thủ?',
+          'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range đối thủ?',
         handState: state,
         heroId: 'C',
         rivalSeats,
@@ -928,7 +928,7 @@ export function buildFixtureDrillSpot(
         promptVi:
           'Nóng vừa thua pot lớn ở ván trước nên đang Tilt (còn 3 ván). Trên flop Q♥ 8♣ 3♠, Nóng lập tức đẩy bet 50 (chạm cap). Vì Nóng đang tilt, range bet 50 mở rộng gồm cả bài trung bình, draw yếu và bluff. Hãy tính pot odds và tận dụng lợi thế equity trước Nóng (Hopkins L8 slide 6).',
         outsQuestionPromptVi:
-          'Có bao nhiêu clean outs giúp bài bạn thắng sạch 100% trước toàn bộ range của Nóng?',
+          'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range của Nóng?',
         handState: state,
         heroId: 'C',
         rivalSeats,
@@ -1034,7 +1034,7 @@ export function buildFixtureDrillSpot(
         promptVi:
           'Trên flop T♥ 9♥ 8♣ (3 lá liên tiếp có 2 lá cơ — mặt bài Nhiều draw), A (Bẫy) check rồi check-raise lên 45 sau khi B (Sói) bet 15 và bạn đã góp 15. Bạn cầm A♥ Q♥ (Nut Flush Draw + Gutshot sảnh J) và cần bỏ thêm 30 vào pot 95. Hãy phân loại kết cấu board, đọc range check-raise của Bẫy và quyết định (Hopkins L5 slide 6–12, 23–25).',
         outsQuestionPromptVi:
-          'Có bao nhiêu clean outs giúp bạn lật thế thắng sạch 100% trước range check-raise của Bẫy?',
+          'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range check-raise của Bẫy?',
         handState: state,
         heroId: 'C',
         rivalSeats,

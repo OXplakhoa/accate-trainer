@@ -185,9 +185,10 @@ function assertReportBounds(report: CoachReport): void {
     expect(rival.equity).toBeLessThanOrEqual(1);
   }
   if (report.outs !== null) {
-    const { count, unseenCards, clean, mixed, chop } = report.outs;
-    expect(count).toBe(clean.length);
-    expect(new Set([...clean, ...mixed, ...chop].map(formatCard)).size)
+    const { count, cards, unseenCards, clean, dirty, chop } = report.outs;
+    expect(count).toBe(cards.length);
+    expect(clean.every((card) => cards.includes(card))).toBe(true);
+    expect(new Set([...cards, ...dirty, ...chop].map(formatCard)).size)
       .toBeLessThanOrEqual(unseenCards);
   }
   if (report.potOdds !== null) {
@@ -209,7 +210,7 @@ describe('Coach report', () => {
     expect(report.outs?.cards.map(formatCard)).toEqual(['3h', '4h', '5h', '6h', '7h', '9h', 'Th', 'Qh', 'Kh']);
     expect(report.outs).toMatchObject({ count: 9, unseenCards: 47, chop: [] });
     expect(report.outs?.assumptionsVi).toContain('Hạng bài khi trúng: thùng.');
-    expect(report.outs?.mixed.map(formatCard)).toEqual(['8s', 'Js', 'As', '8d', 'Jd', 'Ad', '8c', 'Ac']);
+    expect(report.outs?.dirty.map(formatCard)).toEqual(['8s', 'Js', 'As', '8d', 'Jd', 'Ad', '8c', 'Ac']);
     expect(report.hitPercent?.nextCardPercent).toBeCloseTo(100 * 9 / 47, 10);
     // With two draws, subtract the chance of missing both, (38/47) × (37/46).
     expect(report.hitPercent?.toRiverPercent).toBeCloseTo(100 * (1 - (38 / 47) * (37 / 46)), 10);
