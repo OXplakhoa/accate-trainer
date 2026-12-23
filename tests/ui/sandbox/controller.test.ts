@@ -1057,7 +1057,7 @@ describe('P4 Sandbox Controller — Invariants, C2–C7, T1–T4, X4–X6, Showd
     expect(netSum).toBe(0);
   });
 
-  it('T4 readiness fallback: preserves helpful feedback when auto-invite cannot complete or invited seat lacks 5-chip for ante', () => {
+  it('T4 readiness fallback: preserves helpful feedback when auto-invite cannot complete; an invited seat without a 5-chip makes its own change', () => {
     let s = createSandboxSession({
       seed: 'p4-t4-fallback-seed',
       settings: { playerCount: 4, allowOutOfTurn: false },
@@ -1071,7 +1071,7 @@ describe('P4 Sandbox Controller — Invariants, C2–C7, T1–T4, X4–X6, Showd
     expect(s.boundary!.seats.length).toBe(3);
 
     // Case 1 (INV-1 valid): Bank only holds 5×100 (0 five-chips); seated players hold all remaining chips.
-    // Auto-invite fills to 4 seats using 5×100 from bank (no chips created), then recheck flags missing 5-chip for ante.
+    // Auto-invite fills to 4 seats using 5×100 from bank (no chips created); the new rival then changes a 100 with a seated rival to post its ante.
     const bankOnlyHundreds = { 5: 0, 10: 0, 50: 0, 100: 5 } as const;
     const bankExcess = {
       5: s.boundary!.bank[5],
@@ -1103,10 +1103,8 @@ describe('P4 Sandbox Controller — Invariants, C2–C7, T1–T4, X4–X6, Showd
 
     const afterAttempt = startNextHand(sNoFivesInBank);
     assertInvariants(afterAttempt, 't4 fallback after auto-invite lacking 5-chip');
-    expect(afterAttempt.phase).toBe('between-hands');
-    expect(afterAttempt.boundary!.seats.length).toBe(4);
-    expect(afterAttempt.statusNotice?.tone).toBe('warning');
-    expect(afterAttempt.statusNotice?.guidance).toContain('thiếu chip mệnh giá 5');
+    expect(afterAttempt.phase).toBe('in-hand');
+    expect(afterAttempt.hand!.seats.length).toBe(4);
 
     // Case 2: Deposit genuinely unavailable (bank < 500 and all seated stacks < 500) -> stays at 3 seats with helpful warning.
     const sLowFunds: SandboxSessionState = {

@@ -3,6 +3,7 @@ import {
   chipValue,
   DENOMINATIONS,
   emptyChips,
+  planRivalAnteExchanges,
   type ChipCounts,
   type Denomination,
   type HandExchangeRequest,
@@ -112,9 +113,10 @@ export function ExchangeModal({
     if (mode !== 'between-hands' || boundary === null) {
       return [];
     }
-    const missingSeats = boundary.seats.filter((s) => chipValue(s.stack) > 0 && s.stack[5] < 1);
-    return missingSeats.flatMap((s) =>
-      suggestBoundaryAnteExchanges(boundary, s.playerId, (id) => getPlayerName(id, seatProfiles)),
+    // Rivals that can make their own change do so when the next hand is dealt.
+    const { unresolvedPlayerIds } = planRivalAnteExchanges(boundary, [HERO_PLAYER_ID]);
+    return unresolvedPlayerIds.flatMap((playerId) =>
+      suggestBoundaryAnteExchanges(boundary, playerId, (id) => getPlayerName(id, seatProfiles)),
     );
   }, [mode, boundary, seatProfiles]);
 
