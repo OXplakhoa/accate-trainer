@@ -231,7 +231,7 @@ vi.mock('three', () => {
     PointLight: MockLight,
     SpotLight: MockLight,
     WebGLRenderer: MockWebGLRenderer,
-    PCFSoftShadowMap: 2,
+    PCFShadowMap: 1,
     SRGBColorSpace: 'srgb',
     ACESFilmicToneMapping: 4,
     MathUtils: {

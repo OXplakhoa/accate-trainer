@@ -885,6 +885,12 @@
   gap: 6px;
 }
 
+.accate-sandbox .sb-action-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .accate-sandbox .sb-action-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1880,6 +1886,31 @@
     line-height: 1.3;
   }
 
+  /* Chips and buttons follow the table; the number panel comes after them */
+  .accate-sandbox .sb-primary-stage > .sb-coach {
+    order: 1;
+  }
+
+  /* Fixed, not sticky: with the browser's address bar open the console starts below the first screen,
+     and a sticky dock cannot leave its console. */
+  .accate-sandbox .sb-action-dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    gap: 8px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    background: var(--sb-panel);
+    border-top: 1px solid var(--sb-border);
+  }
+
+  .accate-sandbox:has(.sb-action-dock) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  .accate-sandbox :is(button, input, select, summary) {
+    scroll-margin-bottom: 76px;
+  }
+
   .accate-sandbox .sb-action-bar {
     gap: 6px;
   }
@@ -2055,9 +2086,13 @@
 .accate-sandbox .sb-coach h2 { margin: 0; font-size: 1rem; }
 .accate-sandbox .sb-coach p { margin: 6px 0; }
 .accate-sandbox .sb-coach .sb-coach__prev { margin: 2px 0; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.accate-sandbox .sb-coach select, .accate-sandbox .sb-coach input { color: #172820; background: #fff; border: 1px solid #999; border-radius: 4px; padding: 5px; }
+/* color-scheme themes the parts CSS cannot reach: option list and number spinner */
+.accate-sandbox .sb-coach select, .accate-sandbox .sb-coach input { color-scheme: dark; min-height: 36px; color: var(--sb-text); background: var(--sb-bg); border: 1px solid var(--sb-border-strong); border-radius: 8px; padding: 5px 10px; font: inherit; font-variant-numeric: tabular-nums; }
+.accate-sandbox .sb-coach select:hover, .accate-sandbox .sb-coach input:hover { border-color: var(--sb-accent); }
+.accate-sandbox .sb-coach input[aria-invalid='true'] { border-color: var(--sb-warning); }
 .accate-sandbox .sb-coach__inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: start; }
-.accate-sandbox .sb-coach__inputs label { display: grid; gap: 3px; }
+.accate-sandbox .sb-coach__field, .accate-sandbox .sb-coach__inputs label { display: grid; gap: 3px; }
+.accate-sandbox .sb-coach__inputs small { color: var(--sb-warning); line-height: 1.3; }
 .accate-sandbox .sb-coach__summary p { margin: 2px 0; }
 .accate-sandbox .sb-coach__summary details { margin-top: 2px; }
 .accate-sandbox .sb-coach__inputs input { width: 100%; min-width: 0; box-sizing: border-box; }
@@ -2134,6 +2169,13 @@
 
   .accate-sandbox .sb-coach p {
     margin: 3px 0;
+  }
+
+  /* 16px keeps iOS Safari from zooming the page when a field gets focus */
+  .accate-sandbox .sb-coach select,
+  .accate-sandbox .sb-coach input {
+    min-height: 44px;
+    font-size: 16px;
   }
 
   .accate-sandbox .sb-coach__inputs {

@@ -188,6 +188,8 @@ export interface DrillSpotSolution {
   readonly expectedOutsExplanationVi: string;
   readonly cleanOutCards: readonly Card[];
   readonly mixedOutCards: readonly Card[];
+  /** Mixed outs that are not part of `expectedOutsCards` for a range question. */
+  readonly dirtyOutCards: readonly Card[];
   readonly chopOutCards: readonly Card[];
   readonly improvementOnlyCards: readonly Card[];
   readonly unseenCards: number;

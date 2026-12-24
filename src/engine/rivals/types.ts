@@ -274,6 +274,11 @@ export interface RivalDecisionResult {
   readonly drawStrength: number;
   readonly effectiveStrength: number;
   readonly usedFallbackForMissingDenominations: boolean;
+  /**
+   * True when the rival wanted to call but its chips cannot form `callAmount`, so `action` is only
+   * a stand-in. The table may exchange chips first (D20/D21) and then play the intended call.
+   */
+  readonly callBlockedByDenominations: boolean;
 }
 
 export interface RivalOutOfTurnDecisionResult {

@@ -13,6 +13,7 @@ import {
   type SeatState,
   type TableSeat as BoundarySeat,
 } from '../../engine';
+import { createChangeGate } from './coach/changeGate';
 import { CoachPanel } from './coach/CoachPanel';
 import { createGradeFlow, EMPTY_FEEDBACK, feedbackAtHeroTurnStart, type CoachFeedbackState, type GradeFlow, type HeroActionType } from './coach/gradeFlow';
 import { startReviewJob } from './reviewJob';
@@ -355,11 +356,12 @@ export function SandboxApp({
 
   // Controller turn identity: unchanged by chip exchanges inside the same Hero turn.
   const heroTurnIdentity = getHeroTurnIdentity(session, dealGenerationRef.current);
+  const [isNewHeroTurn] = useState(() => createChangeGate<string | null>(null));
   useEffect(() => {
-    if (heroTurnIdentity === null) return;
+    if (heroTurnIdentity === null || !isNewHeroTurn(heroTurnIdentity)) return;
     setCoachAnswers({});
     setCoachFeedbackState(feedbackAtHeroTurnStart);
-  }, [heroTurnIdentity]);
+  }, [heroTurnIdentity, isNewHeroTurn]);
 
   const buildPayload = useCallback((current: SandboxSessionState) => {
     const hand = current.hand!;
@@ -388,11 +390,14 @@ export function SandboxApp({
       setFeedback: setCoachFeedbackState,
     });
   }
+  // No cleanup here on purpose: hiding the tab must not cancel a grading job. Each job is one finite
+  // report whose worker stops itself, so an old job is only cancelled when the session is replaced.
+  const [isNewSession] = useState(() => createChangeGate(session.sessionSeed));
   useEffect(() => {
-    const flow = gradeFlowRef.current;
-    return () => flow?.dispose();
-  }, [session.sessionSeed]);
-  useEffect(() => { setCoachFeedbackState(EMPTY_FEEDBACK); }, [session.sessionSeed]);
+    if (!isNewSession(session.sessionSeed)) return;
+    gradeFlowRef.current?.dispose();
+    setCoachFeedbackState(EMPTY_FEEDBACK);
+  }, [session.sessionSeed, isNewSession]);
   useEffect(() => { gradeFlowRef.current?.flush(session); }, [session]);
   const [coachResult, setCoachResult] = useState<{ key: string; report: CoachReport | null; done: number; total: number; error?: boolean } | null>(null);
   const showCoach = mode === 'sandbox' && session.appliedSettings.coachLevel === 'show' && isHeroTurn;
@@ -602,22 +607,29 @@ export function SandboxApp({
     [unlockAudio],
   );
 
-  const handleExchangeInHand = useCallback(
-    (request: HandExchangeRequest) => {
+  // Bots are paused while the exchange modal is open, so the committed session is still current here.
+  // A rejected swap keeps the modal open; a successful one closes it so the notice is visible.
+  const commitExchange = useCallback(
+    (exchange: (current: SandboxSessionState) => SandboxSessionState) => {
       unlockAudio();
+      const next = exchange(sessionRef.current);
+      setSession(next);
+      if (next.statusNotice?.tone !== 'success') return;
       audioRef.current?.playChip(10);
-      setSession((prev) => exchangeInHand(prev, request));
+      setExchangeOpen(false);
     },
     [unlockAudio],
   );
 
+  const handleExchangeInHand = useCallback(
+    (request: HandExchangeRequest) => commitExchange((current) => exchangeInHand(current, request)),
+    [commitExchange],
+  );
+
   const handleExchangeAtBoundary = useCallback(
-    (fromPlayerId: string, toPlayerId: string, give: ChipCounts, receive: ChipCounts) => {
-      unlockAudio();
-      audioRef.current?.playChip(10);
-      setSession((prev) => exchangeAtBoundary(prev, fromPlayerId, toPlayerId, give, receive));
-    },
-    [unlockAudio],
+    (fromPlayerId: string, toPlayerId: string, give: ChipCounts, receive: ChipCounts) =>
+      commitExchange((current) => exchangeAtBoundary(current, fromPlayerId, toPlayerId, give, receive)),
+    [commitExchange],
   );
 
   const handleSettlePayout = useCallback(() => {
@@ -991,7 +1003,7 @@ export function SandboxApp({
             </div>
           </div>
 
-          {mode === 'sandbox' && <CoachPanel level={session.appliedSettings.coachLevel}
+          {mode === 'sandbox' && <CoachPanel turnKey={heroTurnIdentity ?? undefined} level={session.appliedSettings.coachLevel}
             onLevel={(level: CoachLevel) => {
               setSession((prev) => ({
                 ...prev,
@@ -1000,7 +1012,7 @@ export function SandboxApp({
               }));
               setCoachFeedbackState(EMPTY_FEEDBACK); setCoachAnswers({});
             }} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
-            active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}
+            handInProgress={session.phase === 'in-hand'} active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}
             report={visibleCoachReport} feedback={coachFeedback} previousFeedback={previousCoachFeedback} progress={coachProgress} error={showCoach && coachResult?.key === heroTurnIdentity && !!coachResult.error}
             playerNames={Object.fromEntries(Object.values(session.seatProfiles).map((profile) => [profile.playerId, profile.displayName]))} />}
 

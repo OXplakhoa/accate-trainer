@@ -166,6 +166,51 @@ describe('calculator/outs', () => {
     assertHandUnchangedAndValid(step7FlopC, before);
   });
 
+  it('counts a card that beats at least 3/4 of the combos ahead of hero, even when one combo still wins', () => {
+    const outsAgainst = (setOfSevensWeight: number) => analyzeOutsAgainstRange({
+      heroCards: [parseCard('5h'), parseCard('4h')],
+      board: parseCards('Jh Ah 7c'),
+      opponentRange: {
+        opponentId: 'V',
+        combos: [
+          { cards: [parseCard('Ad'), parseCard('Kc')], weight: 3 },
+          { cards: [parseCard('Jc'), parseCard('Tc')], weight: 3 },
+          { cards: [parseCard('7d'), parseCard('7s')], weight: setOfSevensWeight },
+        ],
+      },
+    });
+
+    // 7h gives hero a flush but gives 7-7 quads. It flips 6/7 of the range, so it counts.
+    const mostlyBehindPairs = outsAgainst(1);
+    expect(mostlyBehindPairs.cleanOuts).toHaveLength(8);
+    expect(mostlyBehindPairs.countedOuts).toHaveLength(9);
+    expect(mostlyBehindPairs.dirtyOuts).toHaveLength(0);
+    expect(mostlyBehindPairs.countedOutProbabilities.nextCardExact).toBeCloseTo(9 / 47, 12);
+
+    // When 7-7 is a third of the range the same card flips only 6/9, so it is a dirty out.
+    const manySets = outsAgainst(3);
+    expect(manySets.countedOuts).toHaveLength(8);
+    expect(manySets.dirtyOuts.map((d) => formatCard(d.card))).toEqual(['7h']);
+  });
+
+  it('does not count a card that costs hero more of the range than it wins', () => {
+    const analysis = analyzeOutsAgainstRange({
+      heroCards: [parseCard('Ks'), parseCard('Kc')],
+      board: parseCards('Qh 7h 2c'),
+      opponentRange: {
+        opponentId: 'V',
+        combos: [
+          { cards: [parseCard('Qs'), parseCard('Qd')], weight: 1 },
+          { cards: [parseCard('Ah'), parseCard('Jh')], weight: 5 },
+        ],
+      },
+    });
+    const kingOfHearts = analysis.perCard.find((d) => formatCard(d.card) === 'Kh')!;
+    expect(kingOfHearts.flipShare).toBe(1);
+    expect(kingOfHearts.isCountedOut).toBe(false);
+    expect(analysis.countedOuts.map((d) => formatCard(d.card))).toEqual(['Kd']);
+  });
+
   it('handles chop outs, blocked-range cards, river (0 cards left), and rejects preflop', () => {
     const { step16RiverC } = buildH1DecisionStates();
     const before = captureChipSnapshot(step16RiverC);

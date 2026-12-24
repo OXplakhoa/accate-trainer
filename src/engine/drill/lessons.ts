@@ -31,8 +31,9 @@ export const DRILL_LESSONS: Readonly<Record<DrillConceptId, DrillLesson>> = Obje
       Object.freeze({
         headingVi: '2. Clean Outs, Mixed/Dirty Outs (Outs bẩn) và Chop Outs',
         paragraphsVi: Object.freeze([
-          '• Clean outs (Outs sạch): Lá giúp bạn thắng 100% trước toàn bộ các combo hợp lệ trong range đối thủ.',
-          '• Mixed / Dirty outs (Outs bẩn): Lá giúp bài bạn mạnh lên nhưng đồng thời hoàn thành bài còn mạnh hơn cho một phần range đối thủ. Ví dụ: bạn mua thùng cơ trên flop K♥ 7♥ Q♣ thì lá Q♥ ghép đôi bàn, giúp đối thủ cầm K-Q hoặc K-K lên Cù lũ (Full House); hoặc bạn cầm J♠ J♦ trên flop 9♥ 7♥ 2♣ thì lá J♥ giúp bạn lên set J nhưng lại hoàn thành thùng cơ cho đối thủ cầm 8♥ 6♥.',
+          '• Outs được tính: Lá giúp bạn thắng ít nhất 3/4 số bài đang hơn hoặc hòa bạn trong range đối thủ. Range rộng gần như luôn có vài combo vẫn thắng bạn, nên đòi thắng 100% thì hầu như không còn lá nào để đếm.',
+          '• Clean outs (Outs sạch): Những outs thắng 100% các combo hợp lệ trong range đối thủ. Range càng hẹp thì càng nhiều outs sạch.',
+          '• Mixed / Dirty outs (Outs bẩn): Lá giúp bài bạn mạnh lên nhưng đồng thời hoàn thành bài còn mạnh hơn cho một phần range đối thủ. Nếu phần thua đó quá lớn (bạn thắng chưa tới 3/4 số bài đang hơn mình) thì không tính. Ví dụ: bạn mua thùng cơ trên flop K♥ 7♥ Q♣ thì lá Q♥ ghép đôi bàn, giúp đối thủ cầm K-Q hoặc K-K lên Cù lũ (Full House); hoặc bạn cầm J♠ J♦ trên flop 9♥ 7♥ 2♣ thì lá J♥ giúp bạn lên set J nhưng lại hoàn thành thùng cơ cho đối thủ cầm 8♥ 6♥.',
           '• Chop outs: Lá giúp bạn san bằng bài với đối thủ để chia pot. Lưu ý trên bàn Accate, khi hòa ở showdown mặc định hai bên sẽ rút Bài cào 3 lá để phân thắng bại (hoặc chia đều tuỳ cài đặt).',
         ]),
       }),

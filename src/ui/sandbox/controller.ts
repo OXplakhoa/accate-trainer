@@ -16,6 +16,7 @@ import {
   declareOutOfTurn,
   emptyChips,
   exchangeChips,
+  exchangeForExactAmount,
   exchangeHandChips,
   extractDecisionSnapshot,
   getLegalActions,
@@ -27,6 +28,7 @@ import {
   nextDealerArrayIndex,
   NONG_RIVAL_ID,
   planPotPayouts,
+  planRivalAnteExchanges,
   rebuyAtBoundary,
   RIVAL_IDS,
   seatPlayerAtBoundary,
@@ -36,6 +38,7 @@ import {
   startHand,
   subtractChips,
   summarizeCompletedHandForRivals,
+  takeExactLargeFirst,
   updateNongTiltStateAtBoundary,
   type BettingAction,
   type ChipCounts,
@@ -1129,8 +1132,27 @@ function stepActiveRivalTurn(
   const decisionRng = handRng.fork(`bot-turn-${session.stepCounter}-${activeId}`);
   const decision = decideRivalAction(dto, decisionRng);
 
-  const preHand = hand;
-  const applied = applyAction(preHand, activeId, decision.action);
+  // A rival that wants to call but lacks small chips makes change first, like at a real table
+  // (D20/D21). Exchange and call share one step: a second decision would use a longer timeline,
+  // hence a different random stream, and could turn the intended call into a fold.
+  let preHand = hand;
+  let action = decision.action;
+  if (decision.callBlockedByDenominations) {
+    const callAmount = getLegalActions(hand)?.callAmount ?? null;
+    const exchanged =
+      callAmount !== null
+        ? exchangeForExactAmount(hand, activeId, callAmount, [HERO_PLAYER_ID])
+        : null;
+    const stack = exchanged?.seats.find((s) => s.playerId === activeId)?.stack;
+    const callChips =
+      stack !== undefined && callAmount !== null ? takeExactLargeFirst(stack, callAmount) : null;
+    if (exchanged !== null && callChips !== null) {
+      preHand = exchanged;
+      action = { type: 'call', chips: callChips };
+    }
+  }
+
+  const applied = applyAction(preHand, activeId, action);
   if (!applied.ok) {
     // Safety fallback: legal check or fold so bot can never stall the table
     const legal = getLegalActions(preHand);
@@ -1896,6 +1918,13 @@ export function startNextHand(
     }
     current = invited;
     readiness = checkReadyForNextHand(current.boundary!);
+  }
+
+  // Rivals without a 5-chip make change among themselves; Hero's chips are never touched.
+  const antePlan = planRivalAnteExchanges(current.boundary!, [HERO_PLAYER_ID]);
+  if (antePlan.exchanges.length > 0) {
+    current = { ...current, boundary: antePlan.boundary };
+    readiness = checkReadyForNextHand(antePlan.boundary);
   }
 
   const boundary = current.boundary!;

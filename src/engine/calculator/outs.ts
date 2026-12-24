@@ -80,6 +80,13 @@ export interface AnalyzeHandImprovementsInput {
   readonly targetGroups?: readonly ImprovementTargetGroup[];
 }
 
+/**
+ * A card counts as an out when it beats at least this share of the opponent combos that
+ * hero currently trails or ties (QUESTIONS.md M2 #1). Requiring 100% rejects almost every
+ * real draw, because a wide range nearly always holds one combo that still wins.
+ */
+export const COUNTED_OUT_MIN_FLIP_SHARE = 0.75;
+
 export type RangeOutClassification =
   | 'clean-out'
   | 'mixed-out'
@@ -105,6 +112,10 @@ export interface RangeOutCardDetail {
   readonly flippedToWinWeight: number;
   readonly flippedFromLoseToTieWeight: number;
   readonly regressedWeight: number;
+  /** Share of the combos hero trailed or tied that this card turns into wins (0 when none). */
+  readonly flipShare: number;
+  /** True when this card is part of `countedOuts`. */
+  readonly isCountedOut: boolean;
   readonly winningComboCountAfter: number;
   readonly tyingComboCountAfter: number;
   readonly losingComboCountAfter: number;
@@ -137,6 +148,10 @@ export interface RangeOutsAnalysis {
   /** Weighted equity on the CURRENT street before the next card is dealt. */
   readonly currentStreetEquity: number;
   readonly perCard: readonly RangeOutCardDetail[];
+  /** Outs a player should count: every card whose `flipShare` reaches COUNTED_OUT_MIN_FLIP_SHARE. */
+  readonly countedOuts: readonly RangeOutCardDetail[];
+  /** Mixed outs below that threshold. They improve hero but still lose too often to count. */
+  readonly dirtyOuts: readonly RangeOutCardDetail[];
   /** Cards flipping hero from trailing/tied to winning against 100% of valid opponent combos. */
   readonly cleanOuts: readonly RangeOutCardDetail[];
   /** Cards flipping at least one combo from trailing/tied to win, while still losing/tying some combo(s). */
@@ -148,6 +163,7 @@ export interface RangeOutsAnalysis {
   readonly nonOutCards: readonly RangeOutCardDetail[];
   /** Cards that block every combo in the assumed opponent range. */
   readonly blockedCards: readonly RangeOutCardDetail[];
+  readonly countedOutProbabilities: DrawProbabilityReport;
   readonly cleanOutProbabilities: DrawProbabilityReport;
   readonly cleanAndMixedOutProbabilities: DrawProbabilityReport;
   readonly assumptions: CalculationAssumptions;
@@ -432,7 +448,7 @@ export function analyzeOutsAgainstRange(
 
   const baseNotes: string[] = [
     'Đánh giá từng lá ứng viên trên street kế tiếp sau khi loại combo đối thủ bị blocker bởi lá đó.',
-    'Tách riêng clean outs (thắng sạch 100% combo hợp lệ sau khi lật thế), mixed/dirty outs (thắng một phần range nhưng vẫn thua/hòa combo khác) và lá chỉ cải thiện hạng bài/kicker (theo QUESTIONS.md M2 #1).',
+    'Tách riêng clean outs (thắng sạch 100% combo hợp lệ sau khi lật thế), mixed/dirty outs (thắng một phần range nhưng vẫn thua/hòa combo khác) và lá chỉ cải thiện hạng bài/kicker. Lá được tính là out khi lật được ít nhất 3/4 số bài đang hơn hoặc hòa hero (theo QUESTIONS.md M2 #1).',
     'Xác suất hit outs KHÔNG phải là xác suất thắng toàn ván (equity showdown được tính riêng).',
     ...(assumptionsContext?.notes ?? []),
   ];
@@ -470,12 +486,15 @@ export function analyzeOutsAgainstRange(
       cardsRemainingToRiver: 0,
       currentStreetEquity,
       perCard: Object.freeze([]),
+      countedOuts: Object.freeze([]),
+      dirtyOuts: Object.freeze([]),
       cleanOuts: Object.freeze([]),
       mixedOuts: Object.freeze([]),
       chopOuts: Object.freeze([]),
       improvementOnlyCards: Object.freeze([]),
       nonOutCards: Object.freeze([]),
       blockedCards: Object.freeze([]),
+      countedOutProbabilities: emptyProb,
       cleanOutProbabilities: emptyProb,
       cleanAndMixedOutProbabilities: emptyProb,
       assumptions,
@@ -584,6 +603,12 @@ export function analyzeOutsAgainstRange(
       classification = 'non-out';
     }
 
+    const behindWeight = loseWeightBefore + tieWeightBefore;
+    const flipShare = behindWeight > 0 ? flippedToWinWeight / behindWeight : 0;
+    // A card that hands back more than it gains is not an out, however few combos were ahead.
+    const isCountedOut =
+      flipShare >= COUNTED_OUT_MIN_FLIP_SHARE - 1e-9 && flippedToWinWeight > regressedWeight;
+
     const winShareAfter = validWeight > 0 ? winWeightAfter / validWeight : 0;
     const tieShareAfter = validWeight > 0 ? tieWeightAfter / validWeight : 0;
     const loseShareAfter = validWeight > 0 ? loseWeightAfter / validWeight : 0;
@@ -605,6 +630,8 @@ export function analyzeOutsAgainstRange(
       flippedToWinWeight,
       flippedFromLoseToTieWeight,
       regressedWeight,
+      flipShare,
+      isCountedOut,
       winningComboCountAfter,
       tyingComboCountAfter,
       losingComboCountAfter,
@@ -638,6 +665,9 @@ export function analyzeOutsAgainstRange(
     }
   }
 
+  const countedOuts = perCard.filter((detail) => detail.isCountedOut);
+  const dirtyOuts = mixedOuts.filter((detail) => !detail.isCountedOut);
+
   return Object.freeze({
     street,
     currentHand,
@@ -645,12 +675,19 @@ export function analyzeOutsAgainstRange(
     cardsRemainingToRiver,
     currentStreetEquity,
     perCard: Object.freeze(perCard),
+    countedOuts: Object.freeze(countedOuts),
+    dirtyOuts: Object.freeze(dirtyOuts),
     cleanOuts: Object.freeze(cleanOuts),
     mixedOuts: Object.freeze(mixedOuts),
     chopOuts: Object.freeze(chopOuts),
     improvementOnlyCards: Object.freeze(improvementOnlyCards),
     nonOutCards: Object.freeze(nonOutCards),
     blockedCards: Object.freeze(blockedCards),
+    countedOutProbabilities: calculateDrawProbabilities({
+      outs: countedOuts.length,
+      street,
+      unseenCards: unseenCardCount,
+    }),
     cleanOutProbabilities: calculateDrawProbabilities({
       outs: cleanOuts.length,
       street,

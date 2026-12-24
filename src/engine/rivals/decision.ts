@@ -261,6 +261,7 @@ export function decideRivalAction(
     action: BettingAction,
     note: string,
     usedFallback = false,
+    callBlockedByDenominations = false,
   ): RivalDecisionResult =>
     Object.freeze({
       action,
@@ -273,6 +274,7 @@ export function decideRivalAction(
       drawStrength: assessment.drawStrength,
       effectiveStrength: assessment.effectiveStrength,
       usedFallbackForMissingDenominations: usedFallback,
+      callBlockedByDenominations,
     });
 
   // Case 1: Unopened pot (toCall === 0)
@@ -498,6 +500,7 @@ export function decideRivalAction(
         fallbackRaise.action,
         'thiếu mệnh giá lẻ để call, dùng chip mệnh giá lớn để raise hợp lệ',
         true,
+        true,
       );
     }
   }
@@ -505,6 +508,7 @@ export function decideRivalAction(
   return finalize(
     Object.freeze({ type: 'fold' }),
     'stack thiếu mệnh giá chip phù hợp để tạo khoản call, chuyển sang fold hợp lệ',
+    true,
     true,
   );
 }
@@ -576,6 +580,11 @@ export function decideRivalOutOfTurn(
     legalActions: seatLegal,
   });
   const candidate = decideRivalAction(candidateInput, ootRng.fork('intent'));
+
+  // The intent was a call that needs change first; do not announce the stand-in raise instead.
+  if (candidate.callBlockedByDenominations) {
+    return noDeclaration('Bỏ qua hô sớm khi còn phải đổi chip lẻ mới call được.');
+  }
 
   // Avoid declaring out-of-turn fold (players declare bets, raises, calls, or checks out of turn)
   if (candidate.action.type === 'fold') {

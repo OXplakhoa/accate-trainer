@@ -313,158 +313,160 @@ export function HeroControls({
             </p>
           )}
 
-          {showFreeFoldConfirm && (
-            <div className="sb-confirm-fold" role="alertdialog" aria-label="Xác nhận Fold khi có thể Check">
-              <span>Bạn có thể Check miễn phí. Chắc chắn muốn Fold?</span>
-              <div className="sb-confirm-fold__btns">
-                <button
-                  type="button"
-                  className="sb-btn sb-btn--danger sb-btn--sm"
-                  onClick={() => handleActionWithReset('fold')}
-                >
-                  Xác nhận Fold
-                </button>
-                <button
-                  type="button"
-                  className="sb-btn sb-btn--ghost sb-btn--sm"
-                  onClick={() => setConfirmingOpportunityKey(null)}
-                >
-                  Hủy
-                </button>
+          <div className="sb-action-dock">
+            {showFreeFoldConfirm && (
+              <div className="sb-confirm-fold" role="alertdialog" aria-label="Xác nhận Fold khi có thể Check">
+                <span>Bạn có thể Check miễn phí. Chắc chắn muốn Fold?</span>
+                <div className="sb-confirm-fold__btns">
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn--danger sb-btn--sm"
+                    onClick={() => handleActionWithReset('fold')}
+                  >
+                    Xác nhận Fold
+                  </button>
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn--ghost sb-btn--sm"
+                    onClick={() => setConfirmingOpportunityKey(null)}
+                  >
+                    Hủy
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-
-          <div className="sb-action-bar" role="group" aria-label="Hành động cược">
-            {validation.isHeroTurn ? (
-              <>
-                <button
-                  type="button"
-                  className="sb-btn sb-btn--danger"
-                  disabled={!validation.canFold}
-                  onClick={handleFoldClick}
-                >
-                  {tTerm('fold', terminology)}
-                </button>
-
-                {validation.canCheck && (
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn--secondary"
-                    onClick={() => handleActionWithReset('check')}
-                  >
-                    {tTerm('check', terminology)}
-                  </button>
-                )}
-
-                {validation.legalActions?.canBet && (
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn--primary"
-                    disabled={!validation.canConfirmBet}
-                    onClick={() => handleActionWithReset('bet')}
-                    data-action-btn="bet"
-                  >
-                    {validation.canConfirmBet && validation.betAmount !== null
-                      ? `${tTerm('bet', terminology)} ${validation.betAmount}`
-                      : `${tTerm('bet', terminology)} (${validation.legalActions.betRange?.min ?? 5}–${validation.legalActions.betRange?.max ?? 50})`}
-                  </button>
-                )}
-
-                {validation.legalActions?.canCall && validation.callAmount !== null && (
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn--primary"
-                    disabled={!validation.canConfirmCall}
-                    onClick={() => handleActionWithReset('call')}
-                    data-action-btn="call"
-                  >
-                    {validation.isCallAllIn
-                      ? `${tTerm('allIn', terminology)} ${validation.callAmount}`
-                      : `${tTerm('call', terminology)} ${validation.callAmount}`}
-                  </button>
-                )}
-
-                {validation.legalActions?.canRaise && validation.legalActions.raiseRange !== null && (
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn--accent"
-                    disabled={!validation.canConfirmRaise}
-                    onClick={() => handleActionWithReset('raise')}
-                    data-action-btn="raise"
-                  >
-                    {validation.canConfirmRaise &&
-                    validation.raiseToAmount !== null &&
-                    validation.raiseAddedAmount !== null
-                      ? formatRaiseLabel(
-                          validation.raiseToAmount,
-                          validation.raiseAddedAmount,
-                          terminology,
-                        )
-                      : `${tTerm('raise', terminology)} (${validation.legalActions.raiseRange.min}–${validation.legalActions.raiseRange.max})`}
-                  </button>
-                )}
-              </>
-            ) : validation.canDeclareOutOfTurn ? (
-              <>
-                <span className="sb-oot-prefix">{tTerm('declareEarly', terminology)}:</span>
-                {validation.canCheck && (
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn--secondary"
-                    onClick={() => onDeclareOutOfTurn('check')}
-                  >
-                    Hô trước: {tTerm('check', terminology)}
-                  </button>
-                )}
-                {validation.legalActions?.canBet && (
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn--accent"
-                    disabled={!validation.canConfirmBet}
-                    onClick={() => onDeclareOutOfTurn('bet')}
-                  >
-                    Hô trước: {tTerm('bet', terminology)}{' '}
-                    {validation.betAmount ?? '—'}
-                  </button>
-                )}
-                {validation.legalActions?.canCall && validation.callAmount !== null && (
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn--accent"
-                    disabled={!validation.canConfirmCall}
-                    onClick={() => onDeclareOutOfTurn('call')}
-                  >
-                    Hô trước: {tTerm('call', terminology)} {validation.callAmount}
-                  </button>
-                )}
-                {validation.legalActions?.canRaise && (
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn--accent"
-                    disabled={!validation.canConfirmRaise}
-                    onClick={() => onDeclareOutOfTurn('raise')}
-                  >
-                    Hô trước:{' '}
-                    {validation.raiseToAmount !== null && validation.raiseAddedAmount !== null
-                      ? formatRaiseLabel(
-                          validation.raiseToAmount,
-                          validation.raiseAddedAmount,
-                          terminology,
-                        )
-                      : tTerm('raise', terminology)}
-                  </button>
-                )}
-              </>
-            ) : (
-              <span className="sb-muted">
-                {!heroSeated
-                  ? 'Bạn đang xem bàn (chưa ngồi ghế) — có thể ngồi lại ở ranh giới ván…'
-                  : pendingHeroLeave
-                    ? 'Đang chờ các đối thủ kết thúc ván để rời bàn…'
-                    : 'Đang chờ lượt đối thủ…'}
-              </span>
             )}
+
+            <div className="sb-action-bar" role="group" aria-label="Hành động cược">
+              {validation.isHeroTurn ? (
+                <>
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn--danger"
+                    disabled={!validation.canFold}
+                    onClick={handleFoldClick}
+                  >
+                    {tTerm('fold', terminology)}
+                  </button>
+
+                  {validation.canCheck && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn--secondary"
+                      onClick={() => handleActionWithReset('check')}
+                    >
+                      {tTerm('check', terminology)}
+                    </button>
+                  )}
+
+                  {validation.legalActions?.canBet && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn--primary"
+                      disabled={!validation.canConfirmBet}
+                      onClick={() => handleActionWithReset('bet')}
+                      data-action-btn="bet"
+                    >
+                      {validation.canConfirmBet && validation.betAmount !== null
+                        ? `${tTerm('bet', terminology)} ${validation.betAmount}`
+                        : `${tTerm('bet', terminology)} (${validation.legalActions.betRange?.min ?? 5}–${validation.legalActions.betRange?.max ?? 50})`}
+                    </button>
+                  )}
+
+                  {validation.legalActions?.canCall && validation.callAmount !== null && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn--primary"
+                      disabled={!validation.canConfirmCall}
+                      onClick={() => handleActionWithReset('call')}
+                      data-action-btn="call"
+                    >
+                      {validation.isCallAllIn
+                        ? `${tTerm('allIn', terminology)} ${validation.callAmount}`
+                        : `${tTerm('call', terminology)} ${validation.callAmount}`}
+                    </button>
+                  )}
+
+                  {validation.legalActions?.canRaise && validation.legalActions.raiseRange !== null && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn--accent"
+                      disabled={!validation.canConfirmRaise}
+                      onClick={() => handleActionWithReset('raise')}
+                      data-action-btn="raise"
+                    >
+                      {validation.canConfirmRaise &&
+                      validation.raiseToAmount !== null &&
+                      validation.raiseAddedAmount !== null
+                        ? formatRaiseLabel(
+                            validation.raiseToAmount,
+                            validation.raiseAddedAmount,
+                            terminology,
+                          )
+                        : `${tTerm('raise', terminology)} (${validation.legalActions.raiseRange.min}–${validation.legalActions.raiseRange.max})`}
+                    </button>
+                  )}
+                </>
+              ) : validation.canDeclareOutOfTurn ? (
+                <>
+                  <span className="sb-oot-prefix">{tTerm('declareEarly', terminology)}:</span>
+                  {validation.canCheck && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn--secondary"
+                      onClick={() => onDeclareOutOfTurn('check')}
+                    >
+                      Hô trước: {tTerm('check', terminology)}
+                    </button>
+                  )}
+                  {validation.legalActions?.canBet && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn--accent"
+                      disabled={!validation.canConfirmBet}
+                      onClick={() => onDeclareOutOfTurn('bet')}
+                    >
+                      Hô trước: {tTerm('bet', terminology)}{' '}
+                      {validation.betAmount ?? '—'}
+                    </button>
+                  )}
+                  {validation.legalActions?.canCall && validation.callAmount !== null && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn--accent"
+                      disabled={!validation.canConfirmCall}
+                      onClick={() => onDeclareOutOfTurn('call')}
+                    >
+                      Hô trước: {tTerm('call', terminology)} {validation.callAmount}
+                    </button>
+                  )}
+                  {validation.legalActions?.canRaise && (
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn--accent"
+                      disabled={!validation.canConfirmRaise}
+                      onClick={() => onDeclareOutOfTurn('raise')}
+                    >
+                      Hô trước:{' '}
+                      {validation.raiseToAmount !== null && validation.raiseAddedAmount !== null
+                        ? formatRaiseLabel(
+                            validation.raiseToAmount,
+                            validation.raiseAddedAmount,
+                            terminology,
+                          )
+                        : tTerm('raise', terminology)}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <span className="sb-muted">
+                  {!heroSeated
+                    ? 'Bạn đang xem bàn (chưa ngồi ghế) — có thể ngồi lại ở ranh giới ván…'
+                    : pendingHeroLeave
+                      ? 'Đang chờ các đối thủ kết thúc ván để rời bàn…'
+                      : 'Đang chờ lượt đối thủ…'}
+                </span>
+              )}
+            </div>
           </div>
         </>
       )}

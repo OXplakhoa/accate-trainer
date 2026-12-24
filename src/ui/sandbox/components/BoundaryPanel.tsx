@@ -2,6 +2,7 @@ import {
   checkReadyForNextHand,
   chipValue,
   MAX_PLAYERS,
+  planRivalAnteExchanges,
   type TableBoundaryState,
 } from '../../../engine';
 import { formatChipBreakdown, formatNumberVi, getPlayerName } from '../format';
@@ -33,6 +34,8 @@ export function BoundaryPanel({
   onOpenReview,
 }: BoundaryPanelProps) {
   const readiness = checkReadyForNextHand(boundary);
+  // Rivals make their own change when the next hand is dealt; only list seats that need the user.
+  const missingAnteIds = planRivalAnteExchanges(boundary, [HERO_PLAYER_ID]).unresolvedPlayerIds;
   const heroSeated = boundary.seats.some((s) => s.playerId === HERO_PLAYER_ID);
   const bankTotal = chipValue(boundary.bank);
 
@@ -57,7 +60,7 @@ export function BoundaryPanel({
             className="sb-btn sb-btn--primary"
             disabled={
               readiness.zeroStackPlayerIds.length > 0 ||
-              readiness.missingAnteDenominationPlayerIds.length > 0
+              missingAnteIds.length > 0
             }
             onClick={onStartNextHand}
           >
@@ -123,11 +126,11 @@ export function BoundaryPanel({
         </div>
       )}
 
-      {readiness.missingAnteDenominationPlayerIds.length > 0 && (
+      {missingAnteIds.length > 0 && (
         <div className="sb-inline-alert sb-inline-alert--warning" role="alert">
           <span>
             Thiếu chip 5 để đóng ante:{' '}
-            {readiness.missingAnteDenominationPlayerIds
+            {missingAnteIds
               .map((pid) => getPlayerName(pid, seatProfiles))
               .join(', ')}
             . Hãy đổi chip với người chơi khác trên bàn.

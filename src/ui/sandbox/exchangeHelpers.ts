@@ -4,6 +4,7 @@ import {
   defaultBreakdown,
   DENOMINATIONS,
   emptyChips,
+  planFiveChipSwap,
   planPotPayouts,
   subtractChips,
   type ChipCounts,
@@ -197,10 +198,25 @@ export function suggestBoundaryAnteExchanges(
     return [];
   }
 
+  // Richest in 5s first: the top suggestion then lasts several antes and drains nobody.
+  const givers = boundary.seats
+    .filter((s) => s.playerId !== missingPlayerId && s.stack[5] >= 2)
+    .sort((a, b) => b.stack[5] - a.stack[5]);
+
+  const best: ExchangeSuggestion[] = [];
   const all: ExchangeSuggestion[] = [];
-  for (const other of boundary.seats) {
-    if (other.playerId === missingPlayerId || other.stack[5] < 2) {
-      continue;
+  for (const other of givers) {
+    const swap = planFiveChipSwap(seat.stack, other.stack);
+    if (swap !== null) {
+      best.push({
+        id: `${missingPlayerId}-player-${other.playerId}-ante`,
+        labelVi: `Đổi ${formatChipBreakdown(swap.give)} lấy ${formatChipBreakdown(swap.receive)} từ ${nameOf(other.playerId)}`,
+        fromPlayerId: missingPlayerId,
+        targetKind: 'player',
+        targetPlayerId: other.playerId,
+        give: swap.give,
+        receive: swap.receive,
+      });
     }
     const list = suggestBreakdownsForSide({
       fromPlayerId: missingPlayerId,
@@ -213,7 +229,14 @@ export function suggestBoundaryAnteExchanges(
     });
     all.push(...list);
   }
-  return all.slice(0, 6);
+
+  const seen = new Set<string>();
+  return [...best, ...all]
+    .filter((s) => {
+      const key = JSON.stringify([s.targetPlayerId, s.give, s.receive]);
+      return seen.has(key) ? false : (seen.add(key), true);
+    })
+    .slice(0, 6);
 }
 
 export function isValidCustomExchange(

@@ -343,6 +343,10 @@ export interface BuildDrillSpotSolutionInput {
   readonly equitySamples?: number;
 }
 
+/** Player-facing wording of COUNTED_OUT_MIN_FLIP_SHARE. */
+export const COUNTED_OUT_RULE_VI =
+  'Một lá được tính là out khi nó giúp bạn thắng ít nhất 3/4 số bài đang hơn hoặc hòa bạn trong range giả định.';
+
 export function analyzeDrillRangeOuts(
   snapshot: DecisionSnapshot,
   opponentRange: OpponentRangeInput,
@@ -617,6 +621,9 @@ export function buildDrillSpotSolution(input: BuildDrillSpotSolutionInput): {
   const mixedOutCards = Object.freeze(
     rangeOutsAnalysis !== null ? rangeOutsAnalysis.mixedOuts.map((c) => c.card) : [],
   );
+  const dirtyOutCards = Object.freeze(
+    rangeOutsAnalysis !== null ? rangeOutsAnalysis.dirtyOuts.map((c) => c.card) : [],
+  );
   const chopOutCards = Object.freeze(
     rangeOutsAnalysis !== null ? rangeOutsAnalysis.chopOuts.map((c) => c.card) : [],
   );
@@ -634,16 +641,16 @@ export function buildDrillSpotSolution(input: BuildDrillSpotSolutionInput): {
       expectedOutsLabelVi = `Lá giúp đôi ${rankChar}-${rankChar} lên set (${expectedOuts} lá: ${cardsList})`;
       expectedOutsExplanationVi = `Đôi tay ${formatCard(snapshot.heroCards[0])} ${formatCard(snapshot.heroCards[1])} có ${expectedOuts} lá giúp lên set là ${cardsList} trong ${unseenCards} lá chưa biết. Lưu ý: nếu mặt bài có 2 lá đồng chất (như 9♥ 7♥), lá ${rankChar}♥ giúp lên set nhưng là mixed/dirty out trước các combo mua thùng cơ của đối thủ.`;
     } else if (rangeOutsAnalysis !== null) {
-      expectedOuts = rangeOutsAnalysis.cleanOuts.length;
-      expectedOutsCards = cleanOutCards;
-      const cleanList =
-        cleanOutCards.length > 0 ? cleanOutCards.map(formatCard).join(', ') : 'không có';
-      const mixedList =
-        mixedOutCards.length > 0 ? mixedOutCards.map(formatCard).join(', ') : 'không có';
+      expectedOuts = rangeOutsAnalysis.countedOuts.length;
+      expectedOutsCards = Object.freeze(rangeOutsAnalysis.countedOuts.map((c) => c.card));
+      const countedList =
+        expectedOutsCards.length > 0 ? expectedOutsCards.map(formatCard).join(', ') : 'không có';
+      const dirtyList =
+        dirtyOutCards.length > 0 ? dirtyOutCards.map(formatCard).join(', ') : 'không có';
       const chopList =
         chopOutCards.length > 0 ? chopOutCards.map(formatCard).join(', ') : 'không có';
-      expectedOutsLabelVi = `Clean outs thắng sạch trước range giả định (${expectedOuts} lá)`;
-      expectedOutsExplanationVi = `Đếm clean outs trước range đã nêu của ${rangeByPlayerId.get(primaryRivalPlayerId)?.name ?? primaryRivalId}: có ${expectedOuts} clean outs (${cleanList}). Tách riêng: ${mixedOutCards.length} mixed/dirty outs (${mixedList}), ${chopOutCards.length} chop outs (${chopList}) và ${improvementOnlyCards.length} lá chỉ cải thiện hạng bài nhưng chưa lật thế thắng sạch.`;
+      expectedOutsLabelVi = `Outs trước range giả định (${expectedOuts} lá)`;
+      expectedOutsExplanationVi = `Trước range đã nêu của ${rangeByPlayerId.get(primaryRivalPlayerId)?.name ?? primaryRivalId}: có ${expectedOuts} outs (${countedList}). ${COUNTED_OUT_RULE_VI} Không tính: ${dirtyOutCards.length} outs bẩn (${dirtyList}), ${chopOutCards.length} chop outs (${chopList}) và ${improvementOnlyCards.length} lá chỉ cải thiện hạng bài.`;
     }
   } else {
     expectedOutsExplanationVi =
@@ -685,7 +692,7 @@ export function buildDrillSpotSolution(input: BuildDrillSpotSolutionInput): {
   const improvementVsWinEquityNoteVi =
     defaultOutsQuestionKind === 'improvement-outs'
       ? `Con số ${formatPctVi(toRiverExactProbability)} (turn ${formatPctVi(nextCardExactProbability)}, Rule of 4: ${ruleOf4Percent ?? 0}%) là xác suất gặp thêm lá cải thiện (${expectedOutsLabelVi}), KHÔNG phải xác suất thắng. Equity thực tế của bạn trước range của ${rangeByPlayerId.get(primaryRivalPlayerId)?.name ?? 'đối thủ'} là ${formatPctVi(effectiveEquity, 1)} (tính riêng kèm giả định range).`
-      : `Xác suất trúng clean outs tới river là ${formatPctVi(toRiverExactProbability)} (1 lá tiếp theo: ${formatPctVi(nextCardExactProbability)}), khác với tổng equity showdown ${formatPctVi(effectiveEquity, 1)} trước toàn bộ range đối thủ (vì bạn còn có thể thắng bằng bài hiện tại hoặc chia/thắng một phần range khi ra mixed outs).`;
+      : `Xác suất trúng outs tới river là ${formatPctVi(toRiverExactProbability)} (1 lá tiếp theo: ${formatPctVi(nextCardExactProbability)}), khác với tổng equity showdown ${formatPctVi(effectiveEquity, 1)} trước toàn bộ range đối thủ (vì bạn còn có thể thắng bằng bài hiện tại hoặc chia/thắng một phần range khi ra outs bẩn).`;
 
   // Board texture and sizing analysis
   const boardTexture = analyzeBoardTexture(snapshot.board);
@@ -1006,7 +1013,7 @@ export function buildDrillSpotSolution(input: BuildDrillSpotSolutionInput): {
     outs:
       defaultOutsQuestionKind === 'improvement-outs'
         ? `Gợi ý Bước 1 (Outs): Đếm số lá còn lại trong bộ bài giúp đôi ${formatCard(snapshot.heroCards[0])[0]} của bạn lên set (bộ bài có 4 lá mỗi hạng, bạn đang giữ 2 lá).`
-        : `Gợi ý Bước 1 (Outs): Đếm các lá clean outs giúp bạn lật thế thắng sạch 100% trước range của ${primaryMeta.name} (${primaryMeta.styleLabel}), đã loại bỏ outs bẩn làm đối thủ mạnh hơn.`,
+        : `Gợi ý Bước 1 (Outs): Đếm các lá giúp bạn thắng ít nhất 3/4 số bài đang hơn hoặc hòa bạn trong range của ${primaryMeta.name} (${primaryMeta.styleLabel}). Bỏ outs bẩn, tức lá làm đối thủ còn mạnh hơn.`,
     'unseen-cards': `Gợi ý Bước 2 (Số lá chưa biết): Bộ bài 52 lá trừ 2 lá riêng của bạn và ${snapshot.board.length} lá chung đã lật trên bàn (52 − 2 − ${snapshot.board.length} = ${unseenCards}).`,
     'turn-percent': `Gợi ý Bước 3 (% trúng 1 lá tiếp theo): Lấy số outs chia cho ${unseenCards} lá chưa biết (${expectedOuts}/${unseenCards}), hoặc nhẩm nhanh bằng Rule of 2 (${expectedOuts} × 2% = ${expectedOuts * 2}%).`,
     'river-percent':
@@ -1029,6 +1036,7 @@ export function buildDrillSpotSolution(input: BuildDrillSpotSolutionInput): {
     expectedOutsExplanationVi,
     cleanOutCards,
     mixedOutCards,
+    dirtyOutCards,
     chopOutCards,
     improvementOnlyCards,
     unseenCards,

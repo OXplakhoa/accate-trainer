@@ -8,7 +8,7 @@ import {
   classifyClearSpot,
 } from '../calculator';
 import { formatCard } from '../cards';
-import { analyzeDrillRangeOuts } from '../drill/solver';
+import { analyzeDrillRangeOuts, COUNTED_OUT_RULE_VI } from '../drill/solver';
 import type { HandCategory } from '../handEval';
 import { prepareCoachDecision, type CoachDecision } from './decision';
 import { createPreparedCoachEquityJob } from './equity';
@@ -38,29 +38,30 @@ function describeDraw({ snapshot, primaryRival }: CoachDecision) {
   }
 
   const analysis = analyzeDrillRangeOuts(snapshot, primaryRival.range);
+  const counted = Object.freeze(analysis.countedOuts.map(({ card }) => card));
   const clean = Object.freeze(analysis.cleanOuts.map(({ card }) => card));
-  const mixed = Object.freeze(analysis.mixedOuts.map(({ card }) => card));
+  const dirty = Object.freeze(analysis.dirtyOuts.map(({ card }) => card));
   const chop = Object.freeze(analysis.chopOuts.map(({ card }) => card));
-  const draw = analysis.cleanOutProbabilities;
-  const targetCategories = new Set(analysis.cleanOuts.map(
+  const draw = analysis.countedOutProbabilities;
+  const targetCategories = new Set(analysis.countedOuts.map(
     ({ heroAfter }) => HAND_CATEGORY_LABELS_VI[heroAfter.category],
   ));
   return {
     outsReasonVi: null,
     outs: Object.freeze({
-      count: clean.length,
-      cards: clean,
+      count: counted.length,
+      cards: counted,
       clean,
-      mixed,
+      dirty,
       chop,
       unseenCards: analysis.unseenCardCount,
-      labelVi: `Clean outs thắng sạch trước range giả định (${clean.length} lá)`,
+      labelVi: `Outs trước range giả định (${counted.length} lá)`,
       assumptionsVi: Object.freeze([
-        'Mục tiêu là lật thế thua hoặc hòa thành thắng sạch trước mọi combo hợp lệ trên street kế tiếp.',
+        COUNTED_OUT_RULE_VI,
         ...(targetCategories.size > 0 ? [`Hạng bài khi trúng: ${[...targetCategories].join(', ')}.`] : []),
         primaryRival.rangeSummaryVi,
         `Blocker đã biết gồm ${[...snapshot.heroCards, ...snapshot.board].map(formatCard).join(', ')}. Mỗi lá ứng viên cũng loại các combo chứa lá đó.`,
-        'Xác suất trúng tính trên tập clean outs hiện tại và giả định tập này giữ nguyên tới river.',
+        'Xác suất trúng tính trên số outs hiện tại và giả định tập này giữ nguyên tới river.',
       ]),
     }),
     hitPercent: Object.freeze({

@@ -86,10 +86,13 @@ export interface CoachReportJob {
 }
 
 export interface CoachOuts {
+  /** Outs to count: `cards.length`. */
   readonly count: number;
   readonly cards: readonly Card[];
+  /** Subset of `cards` that beats the whole assumed range. */
   readonly clean: readonly Card[];
-  readonly mixed: readonly Card[];
+  /** Cards that win some combos but too few to count. Disjoint from `cards`. */
+  readonly dirty: readonly Card[];
   readonly chop: readonly Card[];
   readonly unseenCards: number;
   readonly labelVi: string;
