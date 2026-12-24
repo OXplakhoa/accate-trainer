@@ -440,7 +440,7 @@ export function generateDrillSpot(input: GenerateDrillSpotInput): DrillSpot {
               ? `Lượt của bạn (${heroId}) ở ${state.street.toUpperCase()}: Pot hiện tại ${solved.snapshot.potBeforeCall}, cần Call ${solved.snapshot.callAmount} trước ${primaryMeta.name} (${primaryMeta.styleLabel}). Hãy phân tích outs, xác suất, pot odds và chọn hành động bằng chip vật lý.`
               : `Lượt của bạn (${heroId}) ở ${state.street.toUpperCase()}: Pot hiện tại ${solved.snapshot.potBeforeCall}, chưa ai mở cược. Hãy đánh giá kết cấu board, equity trước ${primaryMeta.name} và chọn Check hoặc Bet hợp lệ dưới cap ${solved.snapshot.streetCap}.`,
           outsQuestionPromptVi:
-            'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range giả định của đối thủ?',
+            'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn hoặc hòa bạn trong range giả định của đối thủ?',
           handState: state,
           heroId,
           rivalSeats: Object.freeze(rivalSeats),
@@ -549,7 +549,7 @@ export function createDrillSpotFromHandState(input: {
     titleVi: `Spot từ Bàn chơi — ${heroCardsLabel} trên [${boardLabel}]`,
     promptVi: `Phân tích spot thực tế từ bàn tại ${state.street.toUpperCase()} (Pot ${solved.snapshot.potBeforeCall}, cần Call ${solved.snapshot.callAmount}).`,
     outsQuestionPromptVi:
-      'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range giả định của đối thủ?',
+      'Có bao nhiêu outs giúp bạn thắng ít nhất 3/4 số bài đang hơn hoặc hòa bạn trong range giả định của đối thủ?',
     handState: state,
     heroId: input.heroId,
     rivalSeats: Object.freeze(rivalSeats),

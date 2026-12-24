@@ -1013,7 +1013,7 @@ export function buildDrillSpotSolution(input: BuildDrillSpotSolutionInput): {
     outs:
       defaultOutsQuestionKind === 'improvement-outs'
         ? `Gợi ý Bước 1 (Outs): Đếm số lá còn lại trong bộ bài giúp đôi ${formatCard(snapshot.heroCards[0])[0]} của bạn lên set (bộ bài có 4 lá mỗi hạng, bạn đang giữ 2 lá).`
-        : `Gợi ý Bước 1 (Outs): Đếm các lá giúp bạn thắng ít nhất 3/4 số bài đang hơn bạn trong range của ${primaryMeta.name} (${primaryMeta.styleLabel}). Bỏ outs bẩn, tức lá làm đối thủ còn mạnh hơn.`,
+        : `Gợi ý Bước 1 (Outs): Đếm các lá giúp bạn thắng ít nhất 3/4 số bài đang hơn hoặc hòa bạn trong range của ${primaryMeta.name} (${primaryMeta.styleLabel}). Bỏ outs bẩn, tức lá làm đối thủ còn mạnh hơn.`,
     'unseen-cards': `Gợi ý Bước 2 (Số lá chưa biết): Bộ bài 52 lá trừ 2 lá riêng của bạn và ${snapshot.board.length} lá chung đã lật trên bàn (52 − 2 − ${snapshot.board.length} = ${unseenCards}).`,
     'turn-percent': `Gợi ý Bước 3 (% trúng 1 lá tiếp theo): Lấy số outs chia cho ${unseenCards} lá chưa biết (${expectedOuts}/${unseenCards}), hoặc nhẩm nhanh bằng Rule of 2 (${expectedOuts} × 2% = ${expectedOuts * 2}%).`,
     'river-percent':
