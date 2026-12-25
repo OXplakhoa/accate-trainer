@@ -311,6 +311,11 @@ const MULTI_SEAT_ARC_PARAMS: Readonly<Record<MultiSeatRivalCount, MultiSeatArcPa
   },
 };
 
+/** Clay table, 10 seats: the two seats next to you sit further up the oval, so your chips and the deck stay off their cards. */
+const CLAY_TEN_SEAT_ANGLES: readonly number[] = [
+  -2.18, -1.56, -0.96, -0.5, 0.0, 0.5, 0.96, 1.56, 2.18,
+];
+
 /**
  * Multi-seat Hero action badge world anchors for 5–10 seat tables (4–9 rivals).
  *
@@ -521,7 +526,7 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
   const seatCount = multiRivalCount + 1;
   const arcParams = MULTI_SEAT_ARC_PARAMS[multiRivalCount];
   const angles =
-    arcParams.explicitAngles ??
+    (skin.clay && multiRivalCount === 9 ? CLAY_TEN_SEAT_ANGLES : arcParams.explicitAngles) ??
     sampleOvalAngles(
       multiRivalCount,
       arcParams.maxAngle,

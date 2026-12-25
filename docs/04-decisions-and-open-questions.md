@@ -64,8 +64,8 @@
 | D46 | Vai trò 3 mode: **Drill** để luyện, **Sandbox** để chơi (có Bảng số), **Tournament** để chơi dưới áp lực. Cả ba nằm trong một app, dùng chung một bàn | ✅ (kế hoạch v2) |
 | D47 | Sandbox có **Bảng số** 3 mức: Tắt / **Tự tính** (mặc định) / Hiện số. Chấm bằng đúng bộ tính toán của Drill. Equity tính với seed cố định theo ván | ✅ (kế hoạch v2, câu 1) |
 | D48 | Kết quả mức Tự tính được ghi vào màn Tiến bộ với nguồn **"Sandbox"**, lọc riêng được, không tính vào gợi ý lên cấp Drill | ✅ (kế hoạch v2, câu 2) |
-| D49 | Bàn **3D là mặc định**. Bàn 2D giữ làm lựa chọn "nhẹ máy" và tự bật khi không có WebGL. Bỏ hai trang riêng `sandbox-3d.html` và `prototype-3d.html`. 3D hỗ trợ 4–10 người và đủ 9 nhân vật, dựng bằng code, không dùng model tải ngoài | ✅ (kế hoạch v2, câu 3) |
-| D50 | Âm thanh vòng 1 tổng hợp bằng code, không tải file âm thanh. Chủ sản phẩm duyệt bằng tai qua file WAV demo | ✅ (kế hoạch v2, câu 4) |
+| D49 | Bàn **3D là mặc định**. Bàn 2D giữ làm lựa chọn "nhẹ máy" và tự bật khi không có WebGL. Bỏ hai trang riêng `sandbox-3d.html` và `prototype-3d.html`. 3D hỗ trợ 4–10 người và đủ 9 nhân vật. **Sandbox** dùng bàn 3D mới (`src/ui/clayTable/`): nhân vật, chip và phòng dựng bằng Blender, đóng gói sẵn trong repo; Drill và Tournament vẫn dùng bàn 3D dựng bằng code. Không tải model từ ngoài khi chạy | ✅ (kế hoạch v2, câu 3; người dùng chốt sửa 2026-12-25) |
+| D50 | Âm thanh tự tổng hợp, không dùng file âm thanh của bên ngoài. Bàn mới trong Sandbox phát tiếng bàn và giọng nhân vật đã render sẵn, đóng gói trong repo; nhạc và tiếng phòng tạo bằng code khi chơi. Chủ sản phẩm duyệt bằng tai | ✅ (kế hoạch v2, câu 4; người dùng chốt sửa 2026-12-25) |
 | D51 | Tournament: Bảng số luôn tắt trong ván, chỉ xem lại đầy đủ sau ván (giữ mục 8) | ✅ (kế hoạch v2, câu 5) |
 | D52 | Pot odds trong mọi mode tính theo phần pot gọi được (bỏ chip sẽ trả lại), khớp với coach | ✅ (người dùng chốt 2026-11-24) |
 

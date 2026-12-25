@@ -96,7 +96,7 @@ export const TUNES: Record<string, Tune> = {
     lead2: 'pn',
     comp: 'pn',
     style: 'arp',
-    level: 1.35,
+    level: 1.8,
     mel: '0 Bb4 2,2 G5 1,3 F5 1|0 Eb5 3|0 C5 2,2 Eb5 1,3 G5 1|0 F5 4|0 D5 2,2 F5 1,3 Bb5 1|0 G5 3,3 F5 1|0 Eb5 2,2 C5 2|0 Bb4 3',
   },
   living: {
@@ -135,7 +135,7 @@ export const TUNES: Record<string, Tune> = {
     lead2: 'tr',
     comp: 'gt',
     style: 'pho',
-    level: 1.6,
+    level: 2.13,
     mel: '0 A4 1,1 B4 .5,1.5 D5 .5,2 E5 2|0 F#5 1,1 E5 .5,1.5 D5 .5,2 B4 2|0 D5 1,1 E5 .5,1.5 D5 .5,2 B4 1,3 A4 1|0 E5 3|0 F#5 1,1 A5 1,2 F#5 1,3 E5 1|0 D5 1.5,1.5 E5 .5,2 F#5 2|0 E5 1,1 D5 .5,1.5 B4 .5,2 G4 2|0 A4 3',
   },
 };

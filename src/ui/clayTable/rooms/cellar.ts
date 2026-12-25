@@ -365,7 +365,7 @@ export function cellar(): Room {
     smoke.push(s);
   }
   contact(root, 5.4, 3.9, [0, F + 0.016, 0], 0.75);
-  root.add(new THREE.HemisphereLight(0x9aa7b8, 0x2a1812, 0.34));
+  root.add(new THREE.HemisphereLight(0xb4b8bd, 0x3a261c, 0.62));
   const sp = new THREE.SpotLight(0xffdcae, 19, 9.5, PI * 0.33, 0.45, 1.5);
   sp.position.set(0, 2.5, -0.15);
   sp.target.position.set(0, 0, -0.1);
@@ -376,10 +376,10 @@ export function cellar(): Room {
   sp.shadow.normalBias = 0.02;
   sp.shadow.radius = 4;
   root.add(sp, sp.target);
-  point(root, 0xffd9bb, 3.4, 5.5, [0, 0.7, 3.4], 1.4);
+  point(root, 0xffe2c8, 4.6, 5.5, [0, 0.7, 3.4], 1.4);
   point(root, 0xff9a4c, 12, 6, [0, 1.4, BZ + 0.9], 1.3);
-  const np = point(root, 0xff4436, 9, 5.5, [nx + 0.5, 1.2, BZ + 0.9], 1.3);
-  point(root, 0x6fa3b0, 5, 6, [4.6, 1.6, -1], 1.4);
+  const np = point(root, 0xff6a4a, 5, 5.5, [nx + 0.5, 1.2, BZ + 0.9], 1.3);
+  point(root, 0xffc48a, 7, 6.5, [4.6, 1.6, -1], 1.4);
   const rim = new THREE.DirectionalLight(0xffa365, 0.9);
   rim.position.set(0, 1.6, -5);
   root.add(rim);
@@ -389,7 +389,7 @@ export function cellar(): Room {
     bg: 0x080606,
     fog: [0x0c0807, 9, 24],
     exposure: 1.1,
-    felt: ['#8a2f2a', '#641d1d', '#380e10'],
+    felt: ['#74363a', '#54252b', '#311419'],
     rail: 0x2a1610,
     tick(t) {
       const a = Math.sin(t * 0.8) * 0.018;
@@ -397,7 +397,7 @@ export function cellar(): Room {
       sp.position.x = a * 0.6;
       const f = t % 13 > 12.8 ? 0.4 : 1;
       nh.material.opacity = 0.5 * f;
-      np.intensity = 9 * f;
+      np.intensity = 5 * f;
       smoke.forEach((s, i) => {
         const k = (t * 0.035 + i / 12) % 1;
         s.position.set(

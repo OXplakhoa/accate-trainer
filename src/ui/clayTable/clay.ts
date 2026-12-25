@@ -420,23 +420,6 @@ export function dressTable(oval: THREE.Object3D, on: boolean) {
   for (const x of parts) x.visible = !on;
   g.visible = on;
 }
-/** The player's own chair, dressed from the same model and materials as the rivals' chairs. */
-export function dressHeroChair(holder: THREE.Object3D, rivals: THREE.Object3D, on: boolean) {
-  let g = holder.getObjectByName('ClayGroup') as THREE.Group | undefined;
-  if (!g) {
-    g = new THREE.Group();
-    rivals.traverse((o) => {
-      const m = o as THREE.InstancedMesh,
-        geo = bank.ghe?.[m.name];
-      if (m.isInstancedMesh && geo) {
-        const k = new THREE.Mesh(geo, m.userData.clayMat ?? m.material);
-        k.castShadow = k.receiveShadow = true;
-        g!.add(k);
-      }
-    });
-  }
-  swapGroup(holder, g, on);
-}
 /** Leather for the soft rail: each room's rail colour, lifted a little so the padding reads under low light. */
 export function railColor(oval: THREE.Object3D, hex: number) {
   const m = (oval.getObjectByName('ClayTableRail') as Part | undefined)?.material;

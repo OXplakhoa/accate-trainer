@@ -737,7 +737,8 @@ export async function mountClayTable(
         can = v.canConfirmBet || v.canConfirmRaise,
         min = ra?.canBet ? ra.betRange?.min : ra?.canRaise ? ra.raiseRange?.min : null,
         max = ra?.canBet ? ra.betRange?.max : ra?.canRaise ? ra.raiseRange?.max : null,
-        over2 = max != null && (st?.streetContribution ?? 0) + staged > max;
+        over2 = max != null && (st?.streetContribution ?? 0) + staged > max,
+        capped = !ra?.canBet && !ra?.canRaise && h.currentBet >= h.streetCap;
       $<HTMLButtonElement>('raise').disabled = !can;
       $('raise-t').textContent = ra?.canRaise || !ra?.canBet ? 'Raise' : 'Bet';
       $('raise-n').textContent = can
@@ -746,11 +747,14 @@ export async function mountClayTable(
           ? `max ${max}`
           : min
             ? `min ${min}`
-            : '';
+            : capped
+              ? `đã chạm cap ${h.streetCap}`
+              : '';
       $('fold-t').textContent = foldAsk ? 'Fold thật?' : 'Fold';
       $<HTMLButtonElement>('fold').disabled = !v.canFold;
     }
-    $('pot-n').textContent = String(potNow());
+    // your turn: the pot you can win by calling, without the chips that go back to the bettor (D52)
+    $('pot-n').textContent = String(mine && v.callAmount ? v.callablePot : potNow());
     root.toggleAttribute('data-shuffling', shuffling);
     const open = {
       exchange: h?.phase === 'betting' && !shuffling,
@@ -874,7 +878,9 @@ export async function mountClayTable(
   const bets = new Map<string, { el: HTMLElement; v: number; next: number; at: number }>();
   function drawBets(now: number) {
     const seats = spot?.live.seats ?? [],
-      hide = shuffling || T.peek > 0.05 || T.glance > 0.05,
+      /* once the result is told the chips are gone, and the numbers would cover the shown cards */
+      told = s.hand?.phase === 'complete' && now >= tellAt,
+      hide = told || shuffling || T.peek > 0.05 || T.glance > 0.05,
       W = host.clientWidth,
       H = host.clientHeight;
     let top = 0;
@@ -997,9 +1003,10 @@ export async function mountClayTable(
       p.el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-100%)`;
       p.el.style.visibility = p.ok ? 'visible' : 'hidden';
     }
-    const [px, py, pk] = T.project(0.2, 0.02, 0.24);
+    // just right of the pot's chips
+    const [px, py, pk] = T.project(-0.5 + 0.19, 0.04, 0.44);
     $('pot').style.transform =
-      `translate(${Math.round(Math.max($('pot').offsetWidth / 2 + 14, Math.min(W - $('pot').offsetWidth / 2 - 14, px)))}px,${Math.round(py)}px) translate(-50%,-50%)`;
+      `translate(${Math.round(Math.max(14, Math.min(W - $('pot').offsetWidth - 14, px)))}px,${Math.round(py)}px) translate(0,-50%)`;
     $('pot').style.visibility =
       pk && potNow() > 0 && T.peek < 0.05 && T.glance < 0.05 ? 'visible' : 'hidden';
     T.setDealing(dealing);

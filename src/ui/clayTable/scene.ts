@@ -382,7 +382,9 @@ export function makeScene(
     } | null = null,
     left = 0;
   const deckSpot = (id: string): [number, number] => {
-    if (id === 'hero') return [1.0, 0.5];
+    // a nearly full table has someone's cards at the usual spot
+    if (id === 'hero')
+      return Object.keys(c.currentSeatLayouts).length > 8 ? DECK_ASIDE : [1.0, 0.5];
     const o = c.currentSeatLayouts[id]?.dealOrigin;
     return o ? [o[0], o[2]] : [0, 0.3];
   };
@@ -833,8 +835,8 @@ export function makeScene(
       t = now / 1000 - t0;
     last = now;
     const s = (r: number) => (reduced ? 1 : 1 - Math.exp(-dt * r));
-    yaw += (yT - yaw) * s(9);
-    pitch += (pT - pitch) * s(9);
+    yaw += (yT - yaw) * s(6);
+    pitch += (pT - pitch) * s(6);
     push += (pushT - push) * s(1.6);
 
     gl = reduced ? glT : clamp(gl + (glT ? dt / 0.34 : -dt / 0.28), 0, 1);
@@ -943,11 +945,11 @@ export function makeScene(
   el.addEventListener('pointermove', (ev) => {
     if (!drag) return;
     /* what you see follows your hand, in every view */ yT = clamp(
-      yT + (ev.clientX - drag.x) * 0.004,
+      yT + (ev.clientX - drag.x) * 0.0024,
       -1.1,
       1.1,
     );
-    pT = clamp(pT - (ev.clientY - drag.y) * 0.003, -0.45, 0.4);
+    pT = clamp(pT - (ev.clientY - drag.y) * 0.0018, -0.45, 0.4);
     drag = { x: ev.clientX, y: ev.clientY };
   });
   const off = () => {
