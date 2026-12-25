@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import { crease } from '../smoothGeometry';
+import * as THREE from '../smoothGeometry';
 import { FIGURE_COLORS } from '../palette';
 import {
   buildRivalRig,
@@ -62,7 +63,7 @@ function buildDaStoneHead(lod: FigureLod): THREE.BufferGeometry {
   }
   pos.needsUpdate = true;
   col.needsUpdate = true;
-  stone.computeVertexNormals();
+  crease(stone, 40);
   parts.push(stone);
 
   // Eyes: two short horizontal dark bars matching 2D avatar

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { skin } from './skin';
 import type { RivalId } from '../../../engine';
 import { buildBayFigure } from './figures/bay';
 import { buildCaFigure } from './figures/ca';
@@ -47,7 +48,7 @@ export const RIVAL_FIGURE_REGISTRY: Readonly<Record<RivalId, RivalFigureBuilder>
 };
 
 export function selectFigureLod(seatCount: number): FigureLod {
-  return seatCount >= 7 ? 1 : 0;
+  return seatCount >= 7 && !skin.clay ? 1 : 0;
 }
 
 /**

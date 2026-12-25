@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import { crease } from '../smoothGeometry';
+import * as THREE from '../smoothGeometry';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FIGURE_COLORS } from '../palette';
 
@@ -227,7 +228,7 @@ export function placePart(
     geo.applyMatrix4(SCRATCH_MAT4);
     if (s[0] * s[1] * s[2] < 0) {
       flipTriangleWinding(geo);
-      geo.computeVertexNormals();
+      crease(geo);
     }
   }
   return geo;
@@ -313,7 +314,7 @@ export function applyFabricFoldsAndAo(
 
   pos.needsUpdate = true;
   col.needsUpdate = true;
-  geo.computeVertexNormals();
+  crease(geo, 70);
   return geo;
 }
 

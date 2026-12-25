@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { skin } from './skin';
 import { parseCard, type CardSuit } from './outs';
 
 function drawRoundedRectPath(
@@ -74,6 +75,8 @@ export function drawSuitSymbol(
     }
     case '♣': {
       const r = size * 0.25;
+      // the clay table's glyphs are drawn larger, so the stem has to reach up between the leaves
+      const stemTop = skin.clay ? -r * 0.6 : r * 0.1;
       ctx.arc(0, -r * 1.18, r, 0, Math.PI * 2);
       ctx.closePath();
       ctx.fill();
@@ -86,8 +89,8 @@ export function drawSuitSymbol(
       ctx.closePath();
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(-r * 0.32, r * 0.1);
-      ctx.lineTo(r * 0.32, r * 0.1);
+      ctx.moveTo(-r * 0.32, stemTop);
+      ctx.lineTo(r * 0.32, stemTop);
       ctx.lineTo(r * 0.62, r * 1.85);
       ctx.lineTo(-r * 0.62, r * 1.85);
       ctx.closePath();
@@ -214,6 +217,8 @@ export function createCardFaceTexture(
 }
 
 export function createCardBackTexture(): THREE.CanvasTexture {
+  const own = skin.cardBack();
+  if (own) return own;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 360;

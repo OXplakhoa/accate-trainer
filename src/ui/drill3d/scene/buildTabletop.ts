@@ -13,6 +13,7 @@ import {
   layoutChipColumns,
   parseCard,
 } from './outs';
+import * as flights from './flights';
 import { createMatteMaterial, disposeObject3DResources, SCENE_COLORS } from './palette';
 import {
   ACTION_BUBBLE_SCALE,
@@ -23,7 +24,7 @@ import {
   getTableRivalOrder,
   HERO_ACTION_BUBBLE_SCALE,
   HERO_CARD_Y,
-  HERO_FOLD_OFFSET,
+  heroFoldOffset,
   type SeatLayout,
   type SeatLayoutMap,
 } from './seatLayout';
@@ -53,6 +54,7 @@ import {
   createChipTopTexture,
   createRiverSlotTexture,
 } from './textures';
+import { skin } from './skin';
 
 export { ACTION_BUBBLE_SCALE, computeHeroBubbleScale, HERO_ACTION_BUBBLE_SCALE };
 export type { SeatLayout };
@@ -94,7 +96,10 @@ const CROWDED_BOARD_XS: readonly number[] = [-0.68, -0.34, 0.0, 0.34, 0.68];
 const CROWDED_BOARD_Z = -0.21;
 
 // Pot placed left-center clear of board and Hero cards across Arrival, Decision, and Review cameras
-const POT_POS = { x: -0.58, z: 0.26 } as const;
+const PLAIN_POT_POS = { x: -0.58, z: 0.26 } as const;
+/** Clay table: the pot lies nearer the player, clear of the flop. */
+const CLAY_POT_POS = { x: -0.5, z: 0.44 } as const;
+const potPos = () => (skin.clay ? CLAY_POT_POS : PLAIN_POT_POS);
 const CALL_POS = { x: 0.6, z: 0.56 } as const;
 const FALLBACK_DEAL_ORIGIN: readonly [number, number, number] = [0.0, 0.06, -0.72];
 
@@ -126,7 +131,9 @@ export const TABLETOP_METRICS = {
   boardXs: BOARD_XS,
   boardZ: BOARD_Z,
   boardY: BOARD_Y,
-  potPos: POT_POS,
+  get potPos() {
+    return potPos();
+  },
   callPos: CALL_POS,
   heroCardZ: HERO_CARD_OFFSETS[0]!.z,
   heroCardY: HERO_CARD_Y,
@@ -142,6 +149,12 @@ function easeOutCubic(t: number): number {
 
 function serializeChipCounts(chips: ChipCounts): string {
   return DENOMINATIONS.map((d) => chips[d]).join(',');
+}
+
+function cardGeometry(faceDown = false): THREE.BufferGeometry {
+  return skin.clay
+    ? flights.flatCard(CARD_W, CARD_THICK, CARD_H, faceDown)
+    : new THREE.BoxGeometry(CARD_W, CARD_THICK, CARD_H);
 }
 
 function createCardMesh(
@@ -175,7 +188,7 @@ function createCardMesh(
   });
 
   // BoxGeometry face order: +x, -x, +y (top), -y (bottom), +z, -z
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, CARD_THICK, CARD_H), [
+  const mesh = new THREE.Mesh(cardGeometry(), [
     sideMat,
     sideMat,
     frontMat,
@@ -205,7 +218,7 @@ function createFaceDownCardMesh(
     transparent,
     opacity,
   });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, CARD_THICK, CARD_H), backMat);
+  const mesh = new THREE.Mesh(cardGeometry(true), backMat);
   mesh.castShadow = false;
   mesh.receiveShadow = true;
   return mesh;
@@ -302,7 +315,7 @@ function createHighlightRing(
  * Chip cylinder with top and bottom caps merged into a single geometry group
  * so each chip mesh renders in 2 draw calls (side + caps) instead of 3.
  */
-function createChipCylinderGeometry(): THREE.CylinderGeometry {
+function createChipCylinderGeometry(): THREE.BufferGeometry {
   const geometry = new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, CHIP_HEIGHT, 24);
   if (geometry.groups.length === 3) {
     const side = geometry.groups[0]!;
@@ -314,7 +327,7 @@ function createChipCylinderGeometry(): THREE.CylinderGeometry {
       geometry.addGroup(top.start, top.count + bottom.count, 1);
     }
   }
-  return geometry;
+  return skin.chip(geometry);
 }
 
 function buildChipStackMesh(
@@ -396,7 +409,9 @@ export function createChipPile(chips: ChipCounts, options: ChipPileOptions = {})
   } else {
     const stacks = buildChipStacks(chips, options.maxPerColumn ?? 10);
     const maxCols = options.compactGrid
-      ? Math.min(3, Math.max(1, Math.ceil(Math.sqrt(stacks.length))))
+      ? skin.clay
+        ? Math.min(2, stacks.length)
+        : Math.min(3, Math.max(1, Math.ceil(Math.sqrt(stacks.length))))
       : 5;
     const offsets = layoutChipColumns(stacks.length, maxCols);
     for (let column = 0; column < stacks.length; column += 1) {
@@ -418,7 +433,12 @@ export function createChipPile(chips: ChipCounts, options: ChipPileOptions = {})
     if (items.length === 0) continue;
     const edge = createChipEdgeTexture(spec.bodyHex, spec.stripeHex);
     const top = createChipTopTexture(spec.bodyHex, spec.stripeHex, spec.accentHex, String(spec.value));
-    const mats = [createMatteMaterial(0xffffff, { map: edge }), createMatteMaterial(0xffffff, { map: top })];
+    const mats = skin.clay
+      ? [
+          createMatteMaterial(0xffffff, { map: edge, roughness: 0.34 }),
+          createMatteMaterial(0xffffff, { map: top, roughness: 0.3 }),
+        ]
+      : [createMatteMaterial(0xffffff, { map: edge }), createMatteMaterial(0xffffff, { map: top })];
     const geometry = createChipCylinderGeometry();
     const mesh = new THREE.InstancedMesh(geometry, [mats[0]!, mats[1]!], items.length);
     for (let i = 0; i < items.length; i += 1) {
@@ -456,6 +476,12 @@ interface BoardCardFlight {
   readonly holder: THREE.Group;
   readonly originPos: readonly [number, number, number];
   readonly targetX: number;
+  /** Place inside its street's packet: card `i` of `n`, first slot `x0`, slots `gap` apart. */
+  readonly i: number;
+  readonly n: number;
+  readonly x0: number;
+  readonly gap: number;
+  readonly river: boolean;
   readonly startDelayMs: number;
   readonly endMs: number;
   readonly durationMs: number;
@@ -487,6 +513,8 @@ interface ActiveAnimationRun {
 }
 
 export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
+  const POT_POS = potPos();
+  const FOLD = heroFoldOffset();
   const root = new THREE.Group();
   root.name = 'Tabletop';
 
@@ -1000,9 +1028,9 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     const heroFolded = isLive && heroSeat?.status === 'folded';
     heroCardsGroup.visible = !isLive || (heroSeat?.status !== 'out' && currentSpot.heroCards.length > 0);
     heroCardsGroup.position.set(
-      heroFolded ? HERO_FOLD_OFFSET.x : 0,
-      heroFolded ? HERO_FOLD_OFFSET.y : 0,
-      heroFolded ? HERO_FOLD_OFFSET.z : 0,
+      heroFolded ? FOLD.x : 0,
+      heroFolded ? FOLD.y : 0,
+      heroFolded ? FOLD.z : 0,
     );
     for (let i = 0; i < heroCardsGroup.children.length; i += 1) {
       heroCardsGroup.children[i]!.visible = true;
@@ -1275,9 +1303,9 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     const showHeroCards = !isLive || (heroStatus !== 'out' && spot.heroCards.length > 0);
     heroCardsGroup.visible = showHeroCards;
     heroCardsGroup.position.set(
-      heroFolded ? HERO_FOLD_OFFSET.x : 0,
-      heroFolded ? HERO_FOLD_OFFSET.y : 0,
-      heroFolded ? HERO_FOLD_OFFSET.z : 0,
+      heroFolded ? FOLD.x : 0,
+      heroFolded ? FOLD.y : 0,
+      heroFolded ? FOLD.z : 0,
     );
 
     if (showHeroCards) {
@@ -1424,6 +1452,11 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
               holder,
               originPos,
               targetX: activeBoard.xs[idx] ?? riverSlotX,
+              i: idx - anim.fromIndex,
+              n: anim.toIndex - anim.fromIndex,
+              x0: activeBoard.xs[anim.fromIndex]!,
+              gap: activeBoard.xs[1]! - activeBoard.xs[0]!,
+              river: idx === 4,
               startDelayMs,
               endMs: startDelayMs + anim.cardDurationMs,
               durationMs: anim.cardDurationMs,
@@ -1434,8 +1467,16 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
 
         case 'bet-chips': {
           const layout = getActiveLayout(anim.seatId);
+          const from = skin.clay ? flights.betFrom(anim.seatId, layout.stackPos) : layout.stackPos;
           const pile = createChipPile(anim.chips, { scale: layout.betScale });
-          pile.position.set(layout.stackPos[0], 0.01, layout.stackPos[1]);
+          pile.userData.fly = {
+            kind: anim.ante ? 'sweep' : 'bet',
+            chips: anim.chips,
+            seat: anim.seatId,
+            a: anim.ante ? layout.stackScale : flights.betSize(anim.seatId, layout.betScale),
+            b: anim.toPot ? 1 : layout.betScale,
+          } satisfies flights.FlyTag;
+          pile.position.set(from[0], 0.01, from[1]);
           pile.visible = false;
           animFxGroup.add(pile);
           const endPos: readonly [number, number, number] = anim.toPot
@@ -1447,7 +1488,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
             startDelayMs: anim.delayMs,
             endMs: anim.delayMs + anim.durationMs,
             durationMs: anim.durationMs,
-            startPos: [layout.stackPos[0], 0.01, layout.stackPos[1]],
+            startPos: [from[0], 0.01, from[1]],
             endPos,
             arcHeight: anim.toPot ? 0.11 : 0.12,
             shrinkAtEnd: Boolean(anim.toPot),
@@ -1460,6 +1501,13 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
           for (const source of anim.fromSeats) {
             const layout = getActiveLayout(source.seatId);
             const pile = createChipPile(source.chips, { scale: layout.betScale });
+            pile.userData.fly = {
+              kind: 'sweep',
+              chips: source.chips,
+              seat: source.seatId,
+              a: layout.betScale,
+              b: 1,
+            } satisfies flights.FlyTag;
             pile.position.set(layout.betPos[0], 0.01, layout.betPos[1]);
             pile.visible = false;
             animFxGroup.add(pile);
@@ -1483,6 +1531,13 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
           for (const transfer of anim.transfers) {
             const layout = getActiveLayout(transfer.seatId);
             const pile = createChipPile(transfer.chips, { scale: layout.betScale });
+            pile.userData.fly = {
+              kind: 'payout',
+              chips: transfer.chips,
+              seat: transfer.seatId,
+              a: 1,
+              b: layout.stackScale,
+            } satisfies flights.FlyTag;
             pile.position.set(POT_POS.x, 0.01, POT_POS.z);
             pile.visible = false;
             animFxGroup.add(pile);
@@ -1529,7 +1584,7 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
     }
 
     const run = activeRun;
-    const elapsed = Math.max(0, nowMs - run.startTimeMs);
+    const elapsed = Math.max(0, nowMs - run.startTimeMs) * flights.rate();
     if (elapsed >= run.totalDurationMs) {
       snapAnimations();
       return false;
@@ -1547,19 +1602,13 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
           card.targetCardObj.visible = false;
         }
       } else if (elapsed < card.endMs) {
-        const u = easeOutCubic(local / card.durationMs);
         card.mesh.visible = true;
-        card.mesh.position.set(
-          card.originPos[0] + (card.endPos[0] - card.originPos[0]) * u,
-          card.originPos[1] + (card.endPos[1] - card.originPos[1]) * u + Math.sin(u * Math.PI) * 0.14,
-          card.originPos[2] + (card.endPos[2] - card.originPos[2]) * u,
-        );
-        card.mesh.rotation.y = card.endRotY * u;
+        flights.card(card, local / card.durationMs);
         if (card.targetCardObj) {
           card.targetCardObj.visible = false;
         }
       } else {
-        card.mesh.visible = false;
+        card.mesh.visible = skin.clay && flights.keep(card);
         if (card.targetCardObj) {
           card.targetCardObj.visible = true;
         }
@@ -1575,14 +1624,8 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
       if (local < 0) {
         bf.holder.visible = false;
       } else if (elapsed < bf.endMs) {
-        const u = easeOutCubic(local / bf.durationMs);
         bf.holder.visible = true;
-        bf.holder.position.set(
-          bf.originPos[0] + (bf.targetX - bf.originPos[0]) * u,
-          bf.originPos[1] + (BOARD_Y - bf.originPos[1]) * u + Math.sin(u * Math.PI) * 0.2,
-          bf.originPos[2] + (activeBoardZ - bf.originPos[2]) * u,
-        );
-        bf.holder.rotation.set(BOARD_TILT_X * u, 0, (1 - u) * Math.PI);
+        flights.board(bf, local / bf.durationMs, BOARD_Y, BOARD_TILT_X, activeBoardZ);
       } else {
         bf.holder.visible = true;
         bf.holder.position.set(bf.targetX, BOARD_Y, activeBoardZ);
@@ -1602,21 +1645,8 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         flight.group.visible = false;
       } else if (elapsed < flight.endMs) {
         nextPhase = 1;
-        const u = easeOutCubic(local / flight.durationMs);
         flight.group.visible = true;
-        flight.group.position.set(
-          flight.startPos[0] + (flight.endPos[0] - flight.startPos[0]) * u,
-          flight.startPos[1] +
-            (flight.endPos[1] - flight.startPos[1]) * u +
-            Math.sin(u * Math.PI) * flight.arcHeight,
-          flight.startPos[2] + (flight.endPos[2] - flight.startPos[2]) * u,
-        );
-        if (flight.shrinkAtEnd && u > 0.82) {
-          const fade = Math.max(0.2, 1 - (u - 0.82) / 0.18);
-          flight.group.scale.setScalar(flight.baseScale * fade);
-        } else {
-          flight.group.scale.setScalar(flight.baseScale);
-        }
+        flights.chip(flight, local / flight.durationMs);
       } else {
         nextPhase = 2;
         flight.group.visible = false;
@@ -1641,38 +1671,26 @@ export function buildTabletop(initialSpot: SceneTableSnapshot): TabletopRig {
         const u = local <= 0 ? 0 : easeOutCubic(local / anim.durationMs);
         const opacity = 1 + (FOLDED_CARD_OPACITY - 1) * u;
         if (anim.seatId === 'hero') {
-          heroCardsGroup.position.set(
-            HERO_FOLD_OFFSET.x * u,
-            HERO_FOLD_OFFSET.y * u,
-            HERO_FOLD_OFFSET.z * u,
-          );
+          flights.fold(anim, heroCardsGroup, [0, 0, 0], [FOLD.x, FOLD.y, FOLD.z], local);
           setObjectOpacity(heroCardsGroup, opacity);
         } else {
           const layout = getActiveLayout(anim.seatId);
           const pair = rivalCardGroups[anim.seatId];
-          pair.position.set(
-            layout.cardPos[0] + (layout.muckPos[0] - layout.cardPos[0]) * u,
-            layout.cardPos[1] + (layout.muckPos[1] - layout.cardPos[1]) * u,
-            layout.cardPos[2] + (layout.muckPos[2] - layout.cardPos[2]) * u,
-          );
+          flights.fold(anim, pair, layout.cardPos, layout.muckPos, local);
           setObjectOpacity(pair, opacity);
         }
       } else if (anim.type === 'showdown-reveal') {
         if (anim.seatId !== 'hero') {
           const pair = rivalCardGroups[anim.seatId];
           const local = elapsed - anim.delayMs;
-          const u = local <= 0 ? 0 : easeOutCubic(local / anim.durationMs);
-          const revealOffX = getRivalCardOffsetX(true);
-          const children = pair.children;
-          for (let i = 0; i < children.length; i += 1) {
-            const child = children[i]!;
-            child.position.set(
-              i === 0 ? -revealOffX : revealOffX,
-              0.025 + i * 0.003 + Math.sin(u * Math.PI) * 0.16,
-              0,
-            );
-            child.rotation.set(0.16 * u, i === 0 ? 0.08 : -0.08, (1 - u) * Math.PI);
-          }
+          flights.reveal(
+            anim,
+            pair.children,
+            getRivalCardOffsetX(false),
+            getRivalCardOffsetX(true),
+            local,
+            getActiveLayout(anim.seatId).cardPos[0],
+          );
         }
       } else if (anim.type === 'payout') {
         const local = elapsed - anim.delayMs;

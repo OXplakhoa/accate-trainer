@@ -2,6 +2,7 @@ import { RIVAL_IDS, type RivalId } from '../../../engine';
 import type { TableSeatId } from '../../sandbox/types';
 import type { SceneTableSnapshot } from '../contract';
 import { computeCameraPreset } from './cameraPresets';
+import { skin } from './skin';
 
 // Kept in sync with HERO_ACTION_BUBBLE_CANVAS (300x92) and RIVAL_COMPACT_BUBBLE_CANVAS (272x74)
 // so seatLayout.ts stays pure and Three.js-free.
@@ -95,6 +96,8 @@ export function computeHeroBubbleScale(
 
 export const HERO_CARD_Y = 0.085;
 export const HERO_FOLD_OFFSET = { x: 0, y: -0.062, z: -0.22 } as const;
+const CLAY_FOLD_OFFSET = { x: 0, y: -0.062, z: -0.4 } as const;
+export const heroFoldOffset = () => (skin.clay ? CLAY_FOLD_OFFSET : HERO_FOLD_OFFSET);
 
 /** Hero stays front and centre with badge2 coordinates unchanged. */
 export const HERO_SEAT_LAYOUT: SeatLayout = {
@@ -119,6 +122,13 @@ export const HERO_SEAT_LAYOUT: SeatLayout = {
   bubbleScale: HERO_ACTION_BUBBLE_SCALE,
   compactBubble: true,
 };
+/** Clay table: the bet stands clear of the river card, and a fold is pushed further out. */
+const CLAY_HERO_SEAT_LAYOUT: SeatLayout = {
+  ...HERO_SEAT_LAYOUT,
+  betPos: [0.56, 0.42],
+  muckPos: [0.0, HERO_CARD_Y + CLAY_FOLD_OFFSET.y, 0.96 + CLAY_FOLD_OFFSET.z],
+};
+const heroSeatLayout = () => (skin.clay ? CLAY_HERO_SEAT_LAYOUT : HERO_SEAT_LAYOUT);
 
 /** Exact 3-rival templates preserving the original 4-seat Drill and Live layout. */
 const FOUR_SEAT_RIVAL_SLOTS: readonly Omit<SeatLayout, 'id' | 'seatOrderIndex'>[] = [
@@ -199,6 +209,21 @@ const BET_RX = 1.7;
 const BET_RZ = 0.98;
 const STACK_RX = 1.72;
 const STACK_RZ = 1.03;
+
+/** Clay table: chips stand beside the cards, clear of the pair once it is face up (almost twice as wide as the closed one). */
+function stackBesideCards(
+  cardPos: readonly [number, number, number],
+  rotY: number,
+  phi: number,
+  rivalCount: number,
+  stackScale: number,
+): readonly [number, number] {
+  const cardHalf = 0.313 * (rivalCount <= 5 ? 0.66 : 0.62);
+  const pileHalf = 0.152 * stackScale;
+  const gap = rivalCount === 7 || rivalCount === 8 ? 0.02 : 0.04;
+  const beside = (phi > 0.1 ? -1 : 1) * (cardHalf + pileHalf + gap);
+  return [cardPos[0] + Math.cos(rotY) * beside, cardPos[2] - Math.sin(rotY) * beside];
+}
 
 /**
  * Samples N symmetric oval angles in [-maxAngle, +maxAngle], blending parametric angle
@@ -441,7 +466,7 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
   }
 
   const result: Partial<Record<RivalId, SeatLayout>> & { hero: SeatLayout } = {
-    hero: HERO_SEAT_LAYOUT,
+    hero: heroSeatLayout(),
   };
 
   const rivalCount = uniqueRivals.length;
@@ -518,7 +543,7 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
     HERO_BUBBLE_CANVAS_HEIGHT,
   );
   result.hero = {
-    ...HERO_SEAT_LAYOUT,
+    ...heroSeatLayout(),
     bubblePos: heroBubblePos,
     bubbleScale: {
       x: heroBubbleY * HERO_BUBBLE_MAX_ASPECT,
@@ -549,10 +574,9 @@ export function computeSeatLayouts(rivalIdsInTableOrder: readonly RivalId[]): Se
     const dealOrigin: readonly [number, number, number] = [DEAL_RX * s, 0.06, -DEAL_RZ * c];
 
     const stackAngle = phi + (s < -0.1 ? 0.14 : s > 0.1 ? -0.14 : 0.18);
-    const stackPos: readonly [number, number] = [
-      STACK_RX * Math.sin(stackAngle),
-      -STACK_RZ * Math.cos(stackAngle),
-    ];
+    const stackPos: readonly [number, number] = skin.clay
+      ? stackBesideCards(cardPos, rotY, phi, rivalCount, stackScale)
+      : [STACK_RX * Math.sin(stackAngle), -STACK_RZ * Math.cos(stackAngle)];
 
     const betAngle = phi + (s < -0.1 ? -0.07 : s > 0.1 ? 0.07 : -0.1);
     const betPos: readonly [number, number] = [
