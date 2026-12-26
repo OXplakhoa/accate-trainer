@@ -8,7 +8,8 @@
  * - Nóng's teapot spout stays at +X local (character's left / viewer's right when facing Nóng).
  */
 
-import * as THREE from 'three';
+import { skin } from '../skin';
+import * as THREE from '../smoothGeometry';
 import type { RivalId } from '../../../../engine';
 import {
   applyFabricFoldsAndAo,
@@ -1238,7 +1239,9 @@ export function buildRivalRig(
 
   const upperArmL = new THREE.Group();
   upperArmL.name = 'RivalSleeveLeft';
-  upperArmL.position.set(shoulderX, baseShoulderY, 0.01);
+  const armX = skin.shoulderX(spec.rivalId, shoulderX);
+  const armY = skin.shoulderY(spec.rivalId, baseShoulderY);
+  upperArmL.position.set(armX, armY, 0.01);
   chest.add(upperArmL);
 
   const foreArmL = new THREE.Group();
@@ -1253,7 +1256,7 @@ export function buildRivalRig(
 
   const upperArmR = new THREE.Group();
   upperArmR.name = 'RivalSleeveRight';
-  upperArmR.position.set(-shoulderX, baseShoulderY, 0.01);
+  upperArmR.position.set(-armX, armY, 0.01);
   chest.add(upperArmR);
 
   const foreArmR = new THREE.Group();
@@ -1631,8 +1634,8 @@ export function buildRivalRig(
     spine.rotation.set(clamp(spec.body.restLean + tiltLean, -0.18, 0.3), 0, 0);
     torsoBreathGroup.scale.set(1, 1, 1);
     neck.position.set(0, baseNeckY, 0.03);
-    upperArmL.position.set(shoulderX, baseShoulderY - tiltShoulder, 0.01);
-    upperArmR.position.set(-shoulderX, baseShoulderY - tiltShoulder, 0.01);
+    upperArmL.position.set(armX, armY - tiltShoulder, 0.01);
+    upperArmR.position.set(-armX, armY - tiltShoulder, 0.01);
     head.rotation.set(spec.idle.basePitch ?? 0, 0, 0);
     solveArmsForCurrentBody(restHands.left, restHands.right, restPalm, restPalm);
     applyExpressionTransforms(0, 0, 0, 0, neutralLids, neutralMouth);
@@ -2227,8 +2230,8 @@ export function buildRivalRig(
       head.rotation.set(curHeadPitch, curHeadYaw, curHeadRoll);
 
       const shDrop = (tiltInfo?.extraShoulderDrop ?? 0) + (reactionOffset?.shoulderDelta ?? 0);
-      upperArmL.position.set(shoulderX, baseShoulderY - shDrop, 0.01);
-      upperArmR.position.set(-shoulderX, baseShoulderY - shDrop, 0.01);
+      upperArmL.position.set(armX, armY - shDrop, 0.01);
+      upperArmR.position.set(-armX, armY - shDrop, 0.01);
 
       // 7. Two-bone arm IK targets (rest + cardHold + poseTarget.reach + reaction + fidget)
       scratchHandLRoot.copy(restHands.left);

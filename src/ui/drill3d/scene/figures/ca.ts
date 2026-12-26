@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from '../smoothGeometry';
 import { FIGURE_COLORS } from '../palette';
 import {
   buildRivalRig,

@@ -58,6 +58,11 @@ export class SandboxAudioEngine {
     this.pendingFoldWin = null;
   }
 
+  /** The clay table already played this event itself: remember it so switching back to 2D stays silent. */
+  public skipTimelineEvent(eventKey: string): void {
+    this.playedKeys.add(eventKey);
+  }
+
   /** Called inside the existing click, pointer or key handler. */
   public unlockFromUserGesture(): boolean {
     return this.audio.unlockFromUserGesture();

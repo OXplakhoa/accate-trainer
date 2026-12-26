@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from './smoothGeometry';
 import type { RivalId } from '../../../engine';
 import type { SceneRival } from '../contract';
 import { buildHeroPresence } from './characterBuilders';

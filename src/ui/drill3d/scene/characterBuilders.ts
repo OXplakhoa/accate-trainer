@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from './smoothGeometry';
 import type { RivalId } from '../../../engine';
 import type { CharacterPoseState } from './motion';
 import { createMatteMaterial, SCENE_COLORS } from './palette';

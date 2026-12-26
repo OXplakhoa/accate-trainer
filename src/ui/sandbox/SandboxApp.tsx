@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  buildCoachGradeSummary,
   calculatePots,
   type CoachAnswers,
   type CoachReport,
@@ -21,6 +22,7 @@ import { startReportJob } from './coach/reportJob';
 import { appendSandboxGrade } from '../drill/progressStorage';
 import { createCoachWorkerPayload } from './coach/payload';
 import type { DrillSceneProps } from '../drill3d/contract';
+import type { ClayTableViewProps } from '../clayTable/ClayTableView';
 import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
 import { buildSandboxTableView } from './tableView';
 import { ChipSvg } from './assets/ChipSvg';
@@ -99,6 +101,17 @@ const LazyTable3d = lazy(() =>
     .catch(() => ({ default: FailedTable3dLoader })),
 );
 
+const LazyClayTable = lazy(() =>
+  import('../clayTable/ClayTableView')
+    .then((m) => ({ default: m.ClayTableView }))
+    .catch(() => ({ default: FailedClayTable })),
+);
+
+function FailedClayTable({ webglFailed }: ClayTableViewProps): ReactNode {
+  useEffect(() => webglFailed(), [webglFailed]);
+  return null;
+}
+
 function detectSystemReducedMotion(): boolean {
   try {
     if (
@@ -174,6 +187,8 @@ export function SandboxApp({
     detectSystemReducedMotion(),
   );
 
+  /** The clay table steps the bots, plays the sounds and runs the coach itself, so none of that runs here with it. */
+  const clay = mode === 'sandbox' && renderTableView === undefined && tableMode === '3d';
   const effectiveReducedMotion = session.appliedSettings.reducedMotion || systemReducedMotion;
   const lang = session.appliedSettings.terminology;
 
@@ -281,9 +296,11 @@ export function SandboxApp({
       return;
     }
     hand.timeline.forEach((ev, idx) => {
-      engine.playTimelineEventOnce(`${session.handNumber}:${idx}`, ev);
+      const key = `${session.handNumber}:${idx}`;
+      if (clay) engine.skipTimelineEvent(key);
+      else engine.playTimelineEventOnce(key, ev);
     });
-  }, [session.sessionSeed, session.phase, session.handNumber, session.hand]);
+  }, [clay, session.sessionSeed, session.phase, session.handNumber, session.hand]);
 
   // Expose external controller API for P5 Tournament timeout (O1/O2) and timer audio channel (O5).
   // Registered before deal animation lifecycle so controller.getState() is ready on reduced-motion mount.
@@ -400,7 +417,7 @@ export function SandboxApp({
   }, [session.sessionSeed, isNewSession]);
   useEffect(() => { gradeFlowRef.current?.flush(session); }, [session]);
   const [coachResult, setCoachResult] = useState<{ key: string; report: CoachReport | null; done: number; total: number; error?: boolean } | null>(null);
-  const showCoach = mode === 'sandbox' && session.appliedSettings.coachLevel === 'show' && isHeroTurn;
+  const showCoach = mode === 'sandbox' && !clay && session.appliedSettings.coachLevel === 'show' && isHeroTurn;
   useEffect(() => {
     if (!showCoach || heroTurnIdentity === null) return;
     const key = heroTurnIdentity;
@@ -419,10 +436,10 @@ export function SandboxApp({
   useEffect(() => {
     const decision = resolveHeroTurnCue(heroTurnCueKeyRef.current, isHeroTurn, heroTurnKey);
     heroTurnCueKeyRef.current = decision.nextKey;
-    if (decision.play) {
+    if (decision.play && !clay) {
       audioRef.current?.playHeroTurnCue();
     }
-  }, [heroTurnKey, isHeroTurn]);
+  }, [clay, heroTurnKey, isHeroTurn]);
 
   const appliedTimerSeconds = session.appliedSettings.tournamentTimerSeconds;
   const pendingTimerSeconds = session.pendingSettings?.tournamentTimerSeconds ?? null;
@@ -469,7 +486,7 @@ export function SandboxApp({
     botsPaused || exchangeOpen || settingsOpen || ledgerOpen || reviewOpen || heroStagingOutOfTurn;
 
   useEffect(() => {
-    if (botTurnKey === null || botExecutionPaused) {
+    if (clay || botTurnKey === null || botExecutionPaused) {
       return;
     }
     if (processedTurnKeyRef.current === botTurnKey) {
@@ -488,7 +505,7 @@ export function SandboxApp({
     return () => {
       globalThis.clearTimeout(timer);
     };
-  }, [botTurnKey, botExecutionPaused, session.appliedSettings.botSpeedMs]);
+  }, [clay, botTurnKey, botExecutionPaused, session.appliedSettings.botSpeedMs]);
 
   const validation = useMemo(() => getHeroActionValidation(session), [session]);
   const availableHeroStack = useMemo(() => getAvailableHeroStackAfterStaged(session), [session]);
@@ -505,7 +522,7 @@ export function SandboxApp({
         return;
       }
 
-      if (exchangeOpen || settingsOpen || ledgerOpen || reviewOpen) {
+      if (clay || exchangeOpen || settingsOpen || ledgerOpen || reviewOpen) {
         return;
       }
 
@@ -546,6 +563,7 @@ export function SandboxApp({
     }
     return undefined;
   }, [
+    clay,
     exchangeOpen,
     settingsOpen,
     ledgerOpen,
@@ -637,21 +655,33 @@ export function SandboxApp({
     setSession((prev) => settleAwaitingPayout(prev));
   }, [unlockAudio]);
 
+  const leaveSession = useCallback(() => {
+    gradeFlowRef.current?.replaceSession();
+    audioRef.current?.clearPlayedHistory();
+    completedDealKeyRef.current = null;
+    dealGenerationRef.current += 1;
+  }, []);
+
   const handleApplySettings = useCallback(
     (next: SandboxSettings, applyMode: 'apply-boundary' | 'new-session') => {
       unlockAudio();
       const { settings: sanitized } = sanitizeSettings(next);
-      if (applyMode === 'new-session') {
-        gradeFlowRef.current?.replaceSession();
-        audioRef.current?.clearPlayedHistory();
-        completedDealKeyRef.current = null;
-        dealGenerationRef.current += 1;
-      }
+      if (applyMode === 'new-session') leaveSession();
       processedTurnKeyRef.current = null;
       setSession((prev) => applySettingsUpdate(prev, sanitized, applyMode));
     },
-    [unlockAudio],
+    [unlockAudio, leaveSession],
   );
+
+  const handleCoachLevel = useCallback((level: CoachLevel) => {
+    setSession((prev) => ({
+      ...prev,
+      appliedSettings: { ...prev.appliedSettings, coachLevel: level },
+      pendingSettings: prev.pendingSettings ? { ...prev.pendingSettings, coachLevel: level } : null,
+    }));
+    setCoachFeedbackState(EMPTY_FEEDBACK);
+    setCoachAnswers({});
+  }, []);
 
   const handleToggleMute = useCallback(() => {
     unlockAudio();
@@ -782,6 +812,158 @@ export function SandboxApp({
     activeHand !== null &&
     activeHand.currentBet > 0;
 
+  const notice = session.statusNotice !== null && (
+    <div
+      className={`sb-notice sb-notice--${session.statusNotice.tone}`}
+      role={session.statusNotice.tone === 'error' ? 'alert' : 'status'}
+    >
+      <div className="sb-notice__text">
+        <strong>{session.statusNotice.message}</strong>
+        {session.statusNotice.guidance && <span> {session.statusNotice.guidance}</span>}
+      </div>
+      <button
+        type="button"
+        className="sb-btn sb-btn--ghost sb-btn--xs"
+        onClick={() => setSession((prev) => ({ ...prev, statusNotice: null }))}
+        aria-label="Ẩn thông báo"
+      >
+        ×
+      </button>
+    </div>
+  );
+
+  const boundaryPanel = session.boundary !== null && (
+    <BoundaryPanel
+      boundary={session.boundary}
+      seatProfiles={session.seatProfiles}
+      hasPendingSettings={session.pendingSettings !== null}
+      onRebuyPlayer={(pid) => setSession((prev) => rebuyPlayerAtBoundary(prev, pid))}
+      onCashOutPlayer={(pid) => setSession((prev) => cashOutPlayerAtBoundary(prev, pid))}
+      onInviteRival={() => setSession((prev) => inviteRivalAtBoundary(prev))}
+      onSeatHeroBack={() => setSession((prev) => seatHeroAtBoundary(prev))}
+      onOpenExchange={() => setExchangeOpen(true)}
+      onStartNextHand={handleNextHand}
+      onOpenReview={session.lastHandReview || session.pendingReview ? () => setReviewOpen(true) : undefined}
+    />
+  );
+
+  const modals = (
+    <>
+      {exchangeOpen && (
+        <ExchangeModal
+          mode={session.phase}
+          hand={session.hand}
+          boundary={session.boundary}
+          seatProfiles={session.seatProfiles}
+          onExchangeInHand={handleExchangeInHand}
+          onExchangeAtBoundary={handleExchangeAtBoundary}
+          onSettlePayout={
+            session.hand?.phase === 'awaiting-payout' ? handleSettlePayout : undefined
+          }
+          onClose={() => setExchangeOpen(false)}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsDrawer
+          appliedSettings={session.appliedSettings}
+          pendingSettings={session.pendingSettings}
+          isInHand={session.phase === 'in-hand' && session.hand?.phase === 'betting'}
+          hasPracticeSpotCallback={onPracticeSpot !== undefined && !disableMidHandFeedback}
+          tableMode={tableMode}
+          webglAvailable={webglAvailable}
+          onTableModeChange={onTableModeChange}
+          onApply={handleApplySettings}
+          onTestAudio={handleTestAudio}
+          onClose={() => {
+            audioRef.current?.updateSettings(sessionRef.current.appliedSettings.audio);
+            setSettingsOpen(false);
+          }}
+        />
+      )}
+
+      {ledgerOpen && (
+        <LedgerDrawer
+          ledgerEvents={session.ledgerEvents}
+          phase={session.phase}
+          hand={session.hand}
+          boundary={session.boundary}
+          seatProfiles={session.seatProfiles}
+          onClose={() => setLedgerOpen(false)}
+        />
+      )}
+
+      {reviewOpen && session.lastHandReview !== null && (
+        <HandReviewModal
+          review={session.lastHandReview}
+          seatProfiles={session.seatProfiles}
+          terminology={lang}
+          onPracticeSpot={onPracticeSpot}
+          onNextHand={handleNextHand}
+          onClose={() => setReviewOpen(false)}
+        />
+      )}
+      {reviewOpen && session.lastHandReview === null && session.pendingReview && (
+        <div className="sb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem lại ván">
+          <div className="sb-modal"><p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
+            <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={() => setReviewOpen(false)}>Đóng</button></div>
+        </div>
+      )}
+    </>
+  );
+
+  if (clay) {
+    return (
+      <div
+        className={`accate-sandbox${active ? ' accate-sandbox--clay' : ''}`}
+        data-mode={mode}
+        data-phase={session.phase}
+        data-table-mode="3d"
+      >
+        {active && (
+          <Suspense
+            fallback={
+              <div className="accate-table3d-loading" role="status">
+                Đang tải bàn poker 3D…
+              </div>
+            }
+          >
+            <LazyClayTable
+              session={session}
+              reduced={effectiveReducedMotion}
+              paused={
+                exchangeOpen || settingsOpen || ledgerOpen || reviewOpen || session.phase === 'between-hands'
+              }
+              payload={buildPayload}
+              graded={(report, grade) => {
+                appendSandboxGrade(buildCoachGradeSummary({ report, grade }));
+              }}
+              commit={setSession}
+              fresh={() => {
+                leaveSession();
+                const { appliedSettings, pendingSettings } = sessionRef.current;
+                return applySettingsUpdate(sessionRef.current, pendingSettings ?? appliedSettings, 'new-session');
+              }}
+              setLevel={handleCoachLevel}
+              webglFailed={() => onWebglFailed?.()}
+              open={(what) => {
+                if (what === 'exchange') setExchangeOpen(true);
+                else if (what === 'ledger') setLedgerOpen(true);
+                else if (what === 'settings') setSettingsOpen(true);
+                else if (what === 'review') setReviewOpen(true);
+                else if (what === 'seats') handleOpenBoundary();
+                else if (canPracticeCurrentSpot && activeHand) onPracticeSpot(activeHand, HERO_PLAYER_ID);
+              }}
+            />
+          </Suspense>
+        )}
+        {notice}
+        {session.phase === 'between-hands' && <div className="sb-clay-boundary">{boundaryPanel}</div>}
+        {modals}
+      </div>
+    );
+  }
+
   return (
     <div
       className={`accate-sandbox${hasExternalOr3dTable ? ' accate-sandbox--3d' : ''}${effectiveReducedMotion ? ' is-reduced-motion' : ''}`}
@@ -840,25 +1022,7 @@ export function SandboxApp({
         </nav>
       </header>
 
-      {session.statusNotice !== null && (
-        <div
-          className={`sb-notice sb-notice--${session.statusNotice.tone}`}
-          role={session.statusNotice.tone === 'error' ? 'alert' : 'status'}
-        >
-          <div className="sb-notice__text">
-            <strong>{session.statusNotice.message}</strong>
-            {session.statusNotice.guidance && <span> {session.statusNotice.guidance}</span>}
-          </div>
-          <button
-            type="button"
-            className="sb-btn sb-btn--ghost sb-btn--xs"
-            onClick={() => setSession((prev) => ({ ...prev, statusNotice: null }))}
-            aria-label="Ẩn thông báo"
-          >
-            ×
-          </button>
-        </div>
-      )}
+      {notice}
 
       {importantSpotBanner && onPracticeSpot && activeHand && (
         <div className="sb-notice sb-notice--info" role="status">
@@ -1004,14 +1168,7 @@ export function SandboxApp({
           </div>
 
           {mode === 'sandbox' && <CoachPanel turnKey={heroTurnIdentity ?? undefined} level={session.appliedSettings.coachLevel}
-            onLevel={(level: CoachLevel) => {
-              setSession((prev) => ({
-                ...prev,
-                appliedSettings: { ...prev.appliedSettings, coachLevel: level },
-                pendingSettings: prev.pendingSettings ? { ...prev.pendingSettings, coachLevel: level } : null,
-              }));
-              setCoachFeedbackState(EMPTY_FEEDBACK); setCoachAnswers({});
-            }} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
+            onLevel={handleCoachLevel} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
             handInProgress={session.phase === 'in-hand'} active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}
             report={visibleCoachReport} feedback={coachFeedback} previousFeedback={previousCoachFeedback} progress={coachProgress} error={showCoach && coachResult?.key === heroTurnIdentity && !!coachResult.error}
             playerNames={Object.fromEntries(Object.values(session.seatProfiles).map((profile) => [profile.playerId, profile.displayName]))} />}
@@ -1051,18 +1208,7 @@ export function SandboxApp({
               onNextHand={handleNextHand}
             />
           ) : session.boundary !== null ? (
-            <BoundaryPanel
-              boundary={session.boundary}
-              seatProfiles={session.seatProfiles}
-              hasPendingSettings={session.pendingSettings !== null}
-              onRebuyPlayer={(pid) => setSession((prev) => rebuyPlayerAtBoundary(prev, pid))}
-              onCashOutPlayer={(pid) => setSession((prev) => cashOutPlayerAtBoundary(prev, pid))}
-              onInviteRival={() => setSession((prev) => inviteRivalAtBoundary(prev))}
-              onSeatHeroBack={() => setSession((prev) => seatHeroAtBoundary(prev))}
-              onOpenExchange={() => setExchangeOpen(true)}
-              onStartNextHand={handleNextHand}
-              onOpenReview={session.lastHandReview || session.pendingReview ? () => setReviewOpen(true) : undefined}
-            />
+            boundaryPanel
           ) : null}
         </div>
 
@@ -1143,66 +1289,7 @@ export function SandboxApp({
         </section>
       </main>
 
-      {exchangeOpen && (
-        <ExchangeModal
-          mode={session.phase}
-          hand={session.hand}
-          boundary={session.boundary}
-          seatProfiles={session.seatProfiles}
-          onExchangeInHand={handleExchangeInHand}
-          onExchangeAtBoundary={handleExchangeAtBoundary}
-          onSettlePayout={
-            session.hand?.phase === 'awaiting-payout' ? handleSettlePayout : undefined
-          }
-          onClose={() => setExchangeOpen(false)}
-        />
-      )}
-
-      {settingsOpen && (
-        <SettingsDrawer
-          appliedSettings={session.appliedSettings}
-          pendingSettings={session.pendingSettings}
-          isInHand={session.phase === 'in-hand' && session.hand?.phase === 'betting'}
-          hasPracticeSpotCallback={onPracticeSpot !== undefined && !disableMidHandFeedback}
-          tableMode={tableMode}
-          webglAvailable={webglAvailable}
-          onTableModeChange={onTableModeChange}
-          onApply={handleApplySettings}
-          onTestAudio={handleTestAudio}
-          onClose={() => {
-            audioRef.current?.updateSettings(sessionRef.current.appliedSettings.audio);
-            setSettingsOpen(false);
-          }}
-        />
-      )}
-
-      {ledgerOpen && (
-        <LedgerDrawer
-          ledgerEvents={session.ledgerEvents}
-          phase={session.phase}
-          hand={session.hand}
-          boundary={session.boundary}
-          seatProfiles={session.seatProfiles}
-          onClose={() => setLedgerOpen(false)}
-        />
-      )}
-
-      {reviewOpen && session.lastHandReview !== null && (
-        <HandReviewModal
-          review={session.lastHandReview}
-          seatProfiles={session.seatProfiles}
-          terminology={lang}
-          onPracticeSpot={onPracticeSpot}
-          onNextHand={handleNextHand}
-          onClose={() => setReviewOpen(false)}
-        />
-      )}
-      {reviewOpen && session.lastHandReview === null && session.pendingReview && (
-        <div className="sb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem lại ván">
-          <div className="sb-modal"><p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
-            <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={() => setReviewOpen(false)}>Đóng</button></div>
-        </div>
-      )}
+      {modals}
     </div>
   );
 }

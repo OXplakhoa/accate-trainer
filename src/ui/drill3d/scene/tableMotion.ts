@@ -2,8 +2,16 @@ import { DENOMINATIONS, emptyChips, RIVAL_IDS, type ChipCounts, type Street } fr
 import type { PublicTableSeat, TableSeatId } from '../../sandbox/types';
 import type { LiveSceneDetails, SceneTableSnapshot } from '../contract';
 import { countTotalChips } from './outs';
+import { skin } from './skin';
+
+/** How long a street takes, in the game's own clock. A flop is one packet: in, over, apart. The river waits longest before it turns. */
+const boardMs = (count: number, last: number) => (count >= 3 ? 440 : last === 5 ? 370 : 300);
 
 export const MAX_PLAN_DURATION_MS = 450;
+/** A street change or a showdown: the bets go in, then the cards turn, then the pot moves. */
+export const MAX_STREET_PLAN_DURATION_MS = 660;
+/** Opening of a hand, with the antes sliding in before the deal. */
+export const MAX_OPENING_PLAN_DURATION_MS = 620;
 
 export const TABLE_ANIMATION_DURATIONS = {
   dealCardMs: 170,
@@ -16,6 +24,8 @@ export const TABLE_ANIMATION_DURATIONS = {
   showdownRevealMs: 280,
   payoutMs: 340,
   payoutAfterRevealDelayMs: 90,
+  /** Clay table: the last bets reach the pot before it is paid out. */
+  payoutAfterSweepDelayMs: 270,
   boardAfterSweepDelayMs: 90,
   flopAfterDealDelayMs: 110,
 } as const;
@@ -78,6 +88,8 @@ export type TableAnimation =
       readonly seatId: TableSeatId;
       readonly chips: ChipCounts;
       readonly toPot?: boolean;
+      /** An ante leaves the stack straight for the pot. */
+      readonly ante?: boolean;
       readonly delayMs: number;
       readonly durationMs: number;
     }
@@ -513,6 +525,24 @@ function buildOpeningDealAnimations(spot: SceneTableSnapshot): readonly TableAni
   const animations: TableAnimation[] = [];
   const dealerSeatId = live.dealerSeatId ?? null;
   const seatIds = getDealtSeatIds(live);
+  // Everyone's ante slides in before the first card leaves the deck.
+  const pot = live.potChips;
+  const isAnte =
+    skin.clay && seatIds.length > 0 && pot[5] === seatIds.length && !pot[10] && !pot[50] && !pot[100];
+  if (isAnte) {
+    seatIds.forEach((seatId, i) =>
+      animations.push({
+        type: 'bet-chips',
+        seatId,
+        chips: { 5: 1, 10: 0, 50: 0, 100: 0 },
+        toPot: true,
+        ante: true,
+        delayMs: i * 8,
+        durationMs: 220,
+      }),
+    );
+  }
+  const dealWaitMs = isAnte ? 150 : 0;
   if (seatIds.length > 0) {
     const totalCards = seatIds.length * 2;
     const maxStagger =
@@ -527,7 +557,7 @@ function buildOpeningDealAnimations(spot: SceneTableSnapshot): readonly TableAni
       seatIds,
       dealerSeatId,
       cardsPerSeat: 2,
-      delayMs: 0,
+      delayMs: dealWaitMs,
       cardDurationMs: TABLE_ANIMATION_DURATIONS.dealCardMs,
       staggerMs,
       totalDurationMs,
@@ -538,7 +568,8 @@ function buildOpeningDealAnimations(spot: SceneTableSnapshot): readonly TableAni
   const boardCount = Math.min(5, spot.board.length);
   if (boardCount > 0) {
     const cards = spot.board.slice(0, boardCount);
-    const delayMs = seatIds.length > 0 ? TABLE_ANIMATION_DURATIONS.flopAfterDealDelayMs : 0;
+    const delayMs =
+      dealWaitMs + (seatIds.length > 0 ? TABLE_ANIMATION_DURATIONS.flopAfterDealDelayMs : 0);
     const remainingBudget = Math.max(0, MAX_PLAN_DURATION_MS - delayMs - TABLE_ANIMATION_DURATIONS.boardCardMs);
     const maxBoardStagger =
       cards.length > 1 ? Math.floor(remainingBudget / (cards.length - 1)) : TABLE_ANIMATION_DURATIONS.boardStaggerMs;
@@ -680,7 +711,10 @@ export function planTableAnimations(
     if (!isCleanOpeningDeal(next)) {
       return { eventKey: nextKey, mode: 'snap', animations: [], highWater: nextHighWater };
     }
-    const openingAnims = enforceMaxPlanDuration(buildOpeningDealAnimations(next));
+    const openingAnims = enforceMaxPlanDuration(
+      buildOpeningDealAnimations(next),
+      skin.clay ? MAX_OPENING_PLAN_DURATION_MS : MAX_PLAN_DURATION_MS,
+    );
     if (!openingAnims || openingAnims.length === 0) {
       return { eventKey: nextKey, mode: 'snap', animations: [], highWater: nextHighWater };
     }
@@ -813,9 +847,10 @@ export function planTableAnimations(
 
     if (nextBoardLen > prevBoardLen) {
       const cards = next.board.slice(prevBoardLen, nextBoardLen);
-      const totalDurationMs =
-        TABLE_ANIMATION_DURATIONS.boardCardMs +
-        Math.max(0, cards.length - 1) * TABLE_ANIMATION_DURATIONS.boardStaggerMs;
+      const totalDurationMs = skin.clay
+        ? boardMs(cards.length, nextBoardLen)
+        : TABLE_ANIMATION_DURATIONS.boardCardMs +
+          Math.max(0, cards.length - 1) * TABLE_ANIMATION_DURATIONS.boardStaggerMs;
       animations.push({
         type: 'deal-board',
         fromIndex: prevBoardLen,
@@ -826,8 +861,9 @@ export function planTableAnimations(
           sweepSources.length > 0 || hasClosingCall
             ? TABLE_ANIMATION_DURATIONS.boardAfterSweepDelayMs
             : 0,
-        cardDurationMs: TABLE_ANIMATION_DURATIONS.boardCardMs,
-        staggerMs: TABLE_ANIMATION_DURATIONS.boardStaggerMs,
+        // the clay table moves a street as one packet, so its cards share one clock
+        cardDurationMs: skin.clay ? totalDurationMs : TABLE_ANIMATION_DURATIONS.boardCardMs,
+        staggerMs: skin.clay ? 0 : TABLE_ANIMATION_DURATIONS.boardStaggerMs,
         totalDurationMs,
       });
     }
@@ -929,12 +965,43 @@ export function planTableAnimations(
         winnerSet.add(t.seatId);
       }
     }
+    // River: the last bets slide into the pot before the pot is paid out.
+    if (skin.clay && !streetAdvanced && transfers.length > 0) {
+      const left = copyMutableChips(undefined);
+      for (const t of transfers) addInPlace(left, t.chips);
+      const onFelt: { seatId: TableSeatId; chips: ChipCounts }[] = [];
+      const late: { seatId: TableSeatId; chips: ChipCounts }[] = [];
+      for (const seat of nextLive.seats) {
+        const was = findSeat(prevLive.seats, seat.id);
+        const added = getAddedChips(was?.streetChips, seat.streetChips);
+        if (was && countTotalChips(was.streetChips) > 0) {
+          onFelt.push({ seatId: seat.id, chips: was.streetChips });
+          subInPlace(left, was.streetChips);
+        }
+        if (countTotalChips(added) > 0) {
+          late.push({ seatId: seat.id, chips: added });
+          subInPlace(left, added);
+        }
+      }
+      if (!hasNegativeDenom(left)) {
+        if (onFelt.length > 0) {
+          animations.push({ type: 'street-sweep', fromSeats: onFelt, delayMs: 0, durationMs: 210 });
+        }
+        for (const l of late) {
+          animations.push({ type: 'bet-chips', ...l, toPot: true, delayMs: 0, durationMs: 210 });
+        }
+      }
+    }
     if (transfers.length > 0 || winnerSet.size > 0) {
       animations.push({
         type: 'payout',
         transfers,
         winnerIds: [...winnerSet],
-        delayMs: hasReveal ? TABLE_ANIMATION_DURATIONS.payoutAfterRevealDelayMs : 0,
+        delayMs: skin.clay
+          ? TABLE_ANIMATION_DURATIONS.payoutAfterSweepDelayMs
+          : hasReveal
+            ? TABLE_ANIMATION_DURATIONS.payoutAfterRevealDelayMs
+            : 0,
         durationMs: TABLE_ANIMATION_DURATIONS.payoutMs,
       });
     }
@@ -944,7 +1011,10 @@ export function planTableAnimations(
     return { eventKey: nextKey, mode: 'none', animations: [], highWater: nextHighWater };
   }
 
-  const bounded = enforceMaxPlanDuration(animations, MAX_PLAN_DURATION_MS);
+  const bounded = enforceMaxPlanDuration(
+    animations,
+    skin.clay && (justSettled || streetAdvanced) ? MAX_STREET_PLAN_DURATION_MS : MAX_PLAN_DURATION_MS,
+  );
   if (!bounded || !isChipPlanReconcilable(nextLive, bounded)) {
     return { eventKey: nextKey, mode: 'snap', animations: [], highWater: nextHighWater };
   }
