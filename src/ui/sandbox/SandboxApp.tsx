@@ -292,11 +292,13 @@ export function SandboxApp({
       lastAudioSessionSeedRef.current = session.sessionSeed;
     }
     const hand = session.hand;
-    if (clay || session.phase !== 'in-hand' || hand === null) {
+    if (session.phase !== 'in-hand' || hand === null) {
       return;
     }
     hand.timeline.forEach((ev, idx) => {
-      engine.playTimelineEventOnce(`${session.handNumber}:${idx}`, ev);
+      const key = `${session.handNumber}:${idx}`;
+      if (clay) engine.skipTimelineEvent(key);
+      else engine.playTimelineEventOnce(key, ev);
     });
   }, [clay, session.sessionSeed, session.phase, session.handNumber, session.hand]);
 

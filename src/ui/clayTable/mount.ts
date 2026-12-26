@@ -9,7 +9,16 @@ import { setSound, setAmbRoom, stopSound, table as snd } from './sound';
 import { closeAudio, setMuted } from './audio';
 import { makeCoach, type CoachDeps } from './coach';
 import { makeCoachUi, type Kind, type Level } from './coachUi';
-import { planNext, planPay, words, type Next, type Pay } from './change';
+import {
+  keepOffer,
+  planNext,
+  planPay,
+  sameHand,
+  samePicture,
+  words,
+  type Next,
+  type Pay,
+} from './change';
 import { SHELL } from './shell';
 import * as G from '../sandbox/controller';
 import { buildSandboxTableView } from '../sandbox/tableView';
@@ -292,8 +301,9 @@ export async function mountClayTable(
     if (next === s) return;
     sent.add(next);
     const had = sum(s.stagedChips) > 0 && sum(next.stagedChips) === 0;
-    const run = runOut(s, next),
-      fresh = s.handNumber !== next.handNumber || !s.hand;
+    const fresh = !s.hand || !sameHand(s, next),
+      run = fresh ? null : runOut(s, next);
+    if (fresh) tellAt = potUntil = 0; // an all-in that was cut off must not keep the next result waiting
     s = next;
     const v = viewOf(s),
       first = fresh ? opening(v) : null;
@@ -502,7 +512,7 @@ export async function mountClayTable(
       thinkUntil = now + 520 + Math.random() * 620;
       if (who === 'hero') {
         if (pick.so !== 'tat') {
-          coachUi.begin(h, G.getHeroActionValidation(s).callAmount ?? 0, potNow());
+          coachTurn(h);
           coach.begin(s, key);
         }
         T.lookAll(T.headOf('hero'), 1500);
@@ -511,6 +521,11 @@ export async function mountClayTable(
       paint();
     }
     if (h.activePlayerId !== 'hero' && now > thinkUntil) set(G.stepOneBotTurn(s));
+  }
+  /** the coach asks about the pot a call can win (D52), the same number the table shows and the grading uses */
+  function coachTurn(h: NonNullable<SandboxSessionState['hand']>) {
+    const v = G.getHeroActionValidation(s);
+    coachUi.begin(h, v.callAmount ?? 0, v.callablePot ?? potNow());
   }
   /** what the button under the result does: deal, rebuy, or swap for a 5 chip. `gate` is the table between hands once you took an offer */
   let gate: SandboxSessionState | null = null,
@@ -524,7 +539,8 @@ export async function mountClayTable(
     }
     return nextPlan;
   }
-  function deal(next: SandboxSessionState) {
+  /** `make` runs after the shuffle, so a setting changed meanwhile is not undone by the new hand */
+  function deal(make: () => SandboxSessionState | null) {
     shuffling = true;
     coach.clear();
     paint();
@@ -533,6 +549,8 @@ export async function mountClayTable(
     T.shuffle(
       () => {
         shuffling = false;
+        const next = make();
+        if (!next) return paint();
         gate = nextFor = nextPlan = null;
         heardHand = -1;
         turnKey = '';
@@ -549,12 +567,16 @@ export async function mountClayTable(
       gate = p.apply();
       p = upNext();
     }
-    if (p.kind === 'go') deal(p.next);
+    if (p.kind === 'go')
+      deal(() => {
+        const q = upNext();
+        return q.kind === 'go' ? q.next : null;
+      });
     else paint();
   }
   /** a new table is a new 500 for everyone, so it only ever comes from its own button */
   function newTable() {
-    if (!shuffling && s.hand?.phase === 'complete') deal(opts.fresh());
+    if (!shuffling && s.hand?.phase === 'complete') deal(opts.fresh);
   }
 
   // ── your turn ────────────────────────────────────────────────
@@ -767,8 +789,9 @@ export async function mountClayTable(
     $('review').hidden = !s.lastHandReview && !s.pendingReview;
     $('peek').style.visibility = h?.phase === 'complete' || shuffling ? 'hidden' : '';
     $('result').hidden = !over || performance.now() < tellAt;
-    if (over && resultFor !== String(s.handNumber)) {
-      resultFor = String(s.handNumber);
+    const handKey = `${s.sessionSeed}:${s.handNumber}`; // a new session starts at hand 1 again
+    if (over && resultFor !== handKey) {
+      resultFor = handKey;
       const o = h.outcome,
         list =
           o?.kind === 'fold-win'
@@ -1238,7 +1261,12 @@ export async function mountClayTable(
     openPanel(!panelOpen());
   };
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-open]'))
-    b.onclick = () => opts.open(b.dataset.open as ClayDialog);
+    b.onclick = () => {
+      const what = b.dataset.open as ClayDialog;
+      // the seat panel goes on from here, so it has to know about the rebuy or swap you already took
+      if (what === 'seats' && gate) opts.commit(gate);
+      opts.open(what);
+    };
   $('review').onclick = () => opts.open('review');
   $('close').onclick = () => {
     snd.playTick();
@@ -1306,7 +1334,7 @@ export async function mountClayTable(
         h?.phase === 'betting' &&
         h.activePlayerId === 'hero'
       ) {
-        coachUi.begin(h, G.getHeroActionValidation(s).callAmount ?? 0, potNow());
+        coachTurn(h);
         coach.begin(s, turnKey);
       }
       if (k === 'so' && user) opts.setLevel(COACH[v as Level]);
@@ -1442,15 +1470,21 @@ export async function mountClayTable(
   return {
     sync(next) {
       if (gone || next === s || sent.has(next)) return;
-      const other = next.sessionSeed !== s.sessionSeed;
-      if (other) {
-        queue = [];
-        coach.clear();
+      if (samePicture(s, next)) {
+        // settings or the hand review came back: whatever is still playing on the table plays on
+        if (gate) gate = keepOffer(gate, next);
+        s = next;
+        paint();
+      } else {
+        if (!sameHand(s, next)) {
+          coach.clear();
+          heardHand = -1;
+          turnKey = '';
+        }
+        // the owner moved the table on, so an offer taken before that is history
         gate = nextFor = nextPlan = null;
-        heardHand = -1;
-        turnKey = '';
+        set(next, false);
       }
-      set(next, false);
       setMuted(next.appliedSettings.audio.muted);
       const level = LEVEL[next.appliedSettings.coachLevel];
       if (level !== pick.so) choose('so', level, false);

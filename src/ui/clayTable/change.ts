@@ -30,6 +30,28 @@ function breaks(d: 10 | 50 | 100): Chips[] {
 }
 const BREAKS = { 10: breaks(10), 50: breaks(50), 100: breaks(100) } as const;
 
+// ── a session handed back by the owner ──
+export const sameHand = (a: SandboxSessionState, b: SandboxSessionState) =>
+  a.sessionSeed === b.sessionSeed && a.handNumber === b.handNumber;
+/** nothing on the table changed: the engine makes a new `hand` for every move, so the same object means no move */
+export const samePicture = (a: SandboxSessionState, b: SandboxSessionState) =>
+  sameHand(a, b) &&
+  a.hand === b.hand &&
+  a.phase === b.phase &&
+  a.boundary === b.boundary &&
+  a.stagedChips === b.stagedChips;
+/** the table between hands after an offer was taken, with the owner's newer settings and review */
+export const keepOffer = (
+  gate: SandboxSessionState,
+  owner: SandboxSessionState,
+): SandboxSessionState => ({
+  ...gate,
+  appliedSettings: owner.appliedSettings,
+  pendingSettings: owner.pendingSettings,
+  lastHandReview: owner.lastHandReview,
+  pendingReview: owner.pendingReview,
+});
+
 // ── the next hand ──
 export type Next =
   | { kind: 'go'; next: SandboxSessionState; paidFor: string | null }
