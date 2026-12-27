@@ -70,6 +70,7 @@ const { createStubCanvas, rendererSpies, tabletopSpies, characterSpies } = vi.ho
     rendererSpies: {
       lastCanvas: null as StubCanvas | null,
       dispose: vi.fn(),
+      releaseShared: vi.fn(),
       render: vi.fn(),
       setSize: vi.fn(),
       setPixelRatio: vi.fn(),
@@ -244,6 +245,7 @@ vi.mock('three', () => {
 vi.mock('../../../src/ui/drill3d/scene/palette', () => ({
   SCENE_COLORS: { roomWall: 0xf3e8d4 },
   disposeObject3DResources: vi.fn(),
+  releaseShared: rendererSpies.releaseShared,
 }));
 
 vi.mock('../../../src/ui/drill3d/scene/buildRoomAndTable', () => ({
@@ -300,6 +302,7 @@ describe('DrillScene WebGL context loss disposal lifecycle', () => {
   beforeEach(() => {
     rendererSpies.lastCanvas = null;
     rendererSpies.dispose.mockReset();
+    rendererSpies.releaseShared.mockReset();
     rendererSpies.render.mockReset();
     rendererSpies.setSize.mockReset();
     rendererSpies.setPixelRatio.mockReset();
@@ -352,6 +355,7 @@ describe('DrillScene WebGL context loss disposal lifecycle', () => {
     expect(onWebglFailed).toHaveBeenCalledTimes(1);
     expect(controllerDisposeSpy).toHaveBeenCalledTimes(1);
     expect(rendererSpies.dispose).toHaveBeenCalledTimes(1);
+    expect(rendererSpies.releaseShared).toHaveBeenCalledTimes(1);
     expect(controllerRef.current).toBeNull();
     expect(container.children).toHaveLength(0);
     expect(canvas!.listeners.get('webglcontextlost')?.size ?? 0).toBe(0);

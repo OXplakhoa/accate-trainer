@@ -1,4 +1,5 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
+import { share } from '../drill3d/scene/palette';
 type X = CanvasRenderingContext2D;
 const W = 512,
   H = 720,
@@ -7,7 +8,6 @@ const grid = (sx: number, sy: number, f: (cx: number, cy: number, odd: boolean) 
   let r = 0;
   for (let y = 0; y <= H + sy; y += sy, r++)
     for (let c = -sx; c <= W + sx; c += sx) f(c + (r % 2 ? sx / 2 : 0), y, r % 2 === 1);
-
 };
 const path = (x: X, p: string, cx: number, cy: number, s = 1, rot = 0) => {
   x.save();
@@ -201,7 +201,7 @@ export function drawBack(id: string): HTMLCanvasElement {
 let shared: CanvasTexture | null = null;
 export function cardBack(): CanvasTexture {
   if (!shared) {
-    shared = new CanvasTexture(drawBack('lounge'));
+    shared = share(new CanvasTexture(drawBack('lounge')));
     shared.colorSpace = SRGBColorSpace;
     shared.anisotropy = 8;
   }

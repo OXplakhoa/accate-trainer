@@ -155,6 +155,21 @@ export function createMatteMaterial(
   return new THREE.MeshStandardMaterial(params);
 }
 
+const shared = new Set<{ dispose(): void }>();
+/** For a geometry, material or texture that lives in a module and is used by one table after another. */
+export function share<T extends { dispose(): void }>(resource: T): T {
+  shared.add(resource);
+  return resource;
+}
+/**
+ * A renderer listens for 'dispose' on everything it uploads, so one shared resource left alone keeps a closed table's
+ * whole WebGL context alive. Disposing only drops the GPU copy; the next table uploads it again.
+ */
+export function releaseShared(): void {
+  for (const resource of shared) resource.dispose();
+  new THREE.Sprite().geometry.dispose(); // Three.js itself shares one geometry between all sprites
+}
+
 export function disposeObject3DResources(
   root: THREE.Object3D,
   preserveTextures?: ReadonlySet<THREE.Texture>,

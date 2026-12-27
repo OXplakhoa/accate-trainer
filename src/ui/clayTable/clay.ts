@@ -1,6 +1,7 @@
 import { THREE } from './rooms/kit';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { rigHand } from './hands';
+import { share } from '../drill3d/scene/palette';
 import type { RivalFigureJoints } from '../drill3d/scene/figures/rivalRig';
 import ban from './assets/models/ban.glb?url';
 import bay from './assets/models/bay.glb?url';
@@ -54,7 +55,7 @@ const lidInfo: Record<
   }
 > = {};
 const loader = new GLTFLoader();
-const NONE = new THREE.BufferGeometry();
+const NONE = share(new THREE.BufferGeometry());
 NONE.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
 NONE.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
 NONE.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
@@ -85,6 +86,7 @@ async function loadModel([id, url]: [string, string]) {
   if (x?.groups)
     for (const [n, gs] of Object.entries(x.groups)) if (out[n]) out[n] = withLook(out[n]!, gs);
   bank[id] = out;
+  Object.values(out).forEach(share);
 }
 /** [roughness, specular strength, own light] for fur, fabric, gloss, eye, eye highlight: the same five surfaces as in Blender. */
 const LOOK = [
@@ -104,7 +106,9 @@ function withLook(g: THREE.BufferGeometry, groups: number[][]) {
   g.setAttribute('look', new THREE.BufferAttribute(a, 3));
   return g;
 }
-const plush = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+const plush = share(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }),
+);
 plush.name = 'plush';
 plush.onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader
@@ -284,11 +288,9 @@ export function dressInstanced(root: THREE.Object3D, id: string, on: boolean) {
     m.material = on ? u.clayMat : u.codeMat;
   });
 }
-const handSkin = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  roughness: 0.84,
-  metalness: 0.02,
-});
+const handSkin = share(
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0.02 }),
+);
 /** Meshes of a model as a ready group: used where the code version is built from many loose parts (the player's hands). */
 export function clayGroup(id: string, names: string[]) {
   const g = new THREE.Group();
@@ -358,7 +360,7 @@ function softChip() {
       });
       return new THREE.BufferAttribute(o, w);
     };
-  chip = new THREE.BufferGeometry();
+  chip = share(new THREE.BufferGeometry());
   chip.setAttribute(
     'position',
     pick((i: number, x: number) => p.getComponent(i, x), 3),

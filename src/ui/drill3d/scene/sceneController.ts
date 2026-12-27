@@ -23,7 +23,7 @@ import {
 } from './motion';
 import type { FigureFrameContext, FigureReactionKind } from './figures/rivalRig';
 import { isRivalId } from '../../../engine';
-import { disposeObject3DResources, SCENE_COLORS } from './palette';
+import { disposeObject3DResources, releaseShared, SCENE_COLORS } from './palette';
 import {
   computeSeatLayouts,
   getTableRivalOrder,
@@ -822,6 +822,7 @@ export class DrillSceneController {
 
     this.characters.dispose?.();
     disposeObject3DResources(this.scene);
+    releaseShared();
     this.renderer.dispose();
 
     if (canvas.parentNode === this.container) {

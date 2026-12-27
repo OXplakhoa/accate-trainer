@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ChipCounts } from '../../../engine';
+import { share } from './palette';
 import { skin } from './skin';
 
 /** The clay table plays the planner's clock slower than the plain one. */
@@ -417,7 +418,7 @@ export function flatCard(w: number, t: number, h: number, oneMat = false) {
     g.rotateX(-Math.PI / 2);
     if (oneMat) g.clearGroups();
     else for (const p of g.groups) if (p.materialIndex! > 3) p.materialIndex! -= 2;
-    return g;
+    return share(g);
   })());
 }
 
