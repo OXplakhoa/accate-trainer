@@ -2231,5 +2231,45 @@
 }
 
 .accate-sandbox--clay .sb-clay-boundary > * {
-  width: min(860px, 100%);
+  width: min(720px, 100%);
+}
+
+.accate-sandbox .sb-boundary-panel:has(> .sb-boundary-panel__close) {
+  position: relative;
+}
+
+.accate-sandbox .sb-boundary-panel__close ~ .sb-boundary-panel__head {
+  padding-right: 48px;
+}
+
+.accate-sandbox .sb-boundary-panel__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.accate-sandbox .sb-boundary-panel__close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .accate-sandbox .sb-boundary-panel__close:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
 }

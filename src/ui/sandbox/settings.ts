@@ -40,6 +40,7 @@ export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = Object.freeze({
   enabledRivalIds: Object.freeze([...RIVAL_IDS]),
   enablePreflopBetting: false,
   preflopCap: STREET_CAP,
+  uncapped: false,
   tieBreakMode: 'bai-cao',
   allowOutOfTurn: true,
   tournamentTimerSeconds: 20,
@@ -176,6 +177,16 @@ export function sanitizeSettings(raw: unknown): {
     }
   }
 
+  // uncapped (D53)
+  let uncapped = DEFAULT_SANDBOX_SETTINGS.uncapped;
+  if (raw['uncapped'] !== undefined) {
+    if (typeof raw['uncapped'] === 'boolean') {
+      uncapped = raw['uncapped'];
+    } else {
+      recovered = true;
+    }
+  }
+
   // tieBreakMode
   let tieBreakMode: TieBreakMode = DEFAULT_SANDBOX_SETTINGS.tieBreakMode;
   if (raw['tieBreakMode'] !== undefined) {
@@ -286,6 +297,7 @@ export function sanitizeSettings(raw: unknown): {
       enabledRivalIds: Object.freeze(enabledRivalIds),
       enablePreflopBetting,
       preflopCap,
+      uncapped,
       tieBreakMode,
       allowOutOfTurn,
       tournamentTimerSeconds,
@@ -364,6 +376,7 @@ export function hasTableRuleChanges(a: SandboxSettings, b: SandboxSettings): boo
     !sameRivalList(a.enabledRivalIds, b.enabledRivalIds) ||
     a.enablePreflopBetting !== b.enablePreflopBetting ||
     a.preflopCap !== b.preflopCap ||
+    a.uncapped !== b.uncapped ||
     a.tieBreakMode !== b.tieBreakMode ||
     a.allowOutOfTurn !== b.allowOutOfTurn ||
     a.tournamentTimerSeconds !== b.tournamentTimerSeconds

@@ -8,8 +8,10 @@ function seatId(id: string): id is TableSeatId {
 }
 
 /** Builds only public information, plus Hero's own cards. */
-export function buildSandboxTableView(session: SandboxSessionState, call: number, reducedMotion: boolean): SandboxTableView {
+export function buildSandboxTableView(session: SandboxSessionState, call: number, reducedMotion: boolean, showRivals = false): SandboxTableView {
   const hand = session.phase === 'in-hand' ? session.hand : null;
+  // R8 holds while hero can still act: rivals' cards may only be shown to a hero who has folded
+  const spectating = showRivals && hand?.seats.find(s => s.playerId === 'hero')?.status === 'folded';
   const actor = hand?.phase === 'betting' ? hand.activePlayerId : null;
   const seats = hand?.seats ?? session.boundary?.seats ?? [];
   const sortedSeats = [...seats].sort((a, b) => a.seatIndex - b.seatIndex);
@@ -67,7 +69,7 @@ export function buildSandboxTableView(session: SandboxSessionState, call: number
         lastAction,
         isActor: actor === seat.playerId,
         isWinner: hand?.outcome?.kind === 'fold-win' ? hand.outcome.winnerId === seat.playerId : (hand?.outcome?.kind === 'showdown' && hand.outcome.resolution.totalPayouts.some(p => p.playerId === seat.playerId && p.amount > 0)),
-        revealedCards: inHand && hand && isSeatCardsRevealed(hand, seat.playerId) ? inHand.holeCards.map(formatCardShort) : null,
+        revealedCards: inHand && hand && (spectating || isSeatCardsRevealed(hand, seat.playerId)) ? inHand.holeCards.map(formatCardShort) : null,
       }];
     }),
     payoutTransfers: (hand?.settledTransfers ?? []).flatMap(t => seatId(t.playerId) ? [{

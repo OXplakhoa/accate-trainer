@@ -10,6 +10,7 @@ import {
 import { formatCard } from '../cards';
 import { analyzeDrillRangeOuts, COUNTED_OUT_RULE_VI } from '../drill/solver';
 import type { HandCategory } from '../handEval';
+import { formatStreetCap } from '../handTypes';
 import { prepareCoachDecision, type CoachDecision } from './decision';
 import { createPreparedCoachEquityJob } from './equity';
 import type { CoachEquity, CoachInput, CoachPublicInput, CoachReport, CoachReportJob } from './types';
@@ -148,7 +149,7 @@ function assembleReport(decision: CoachDecision, equity: CoachEquity): CoachRepo
   const waitingSeatsNote = waitingSeatIds.length === 0 ? null :
     `Người chưa hành động (${waitingSeatIds.join(', ')}) được tính là vẫn còn trong ván nhưng chưa bỏ thêm chip.`;
   const assumptionsVi = [
-    `Số đối thủ còn trong ván: ${snapshot.activeOpponentCount}. Cap street: ${snapshot.streetCap}.`,
+    `Số đối thủ còn trong ván: ${snapshot.activeOpponentCount}. Cap street: ${formatStreetCap(snapshot.streetCap)}.`,
     ...(waitingSeatsNote === null ? [] : [waitingSeatsNote]),
     ...rivals.map((rival) => rival.rangeSummaryVi),
     `Mẫu mô phỏng equity: ${equity.overall.samples} mẫu, seed «${equity.overall.seedLabel}».`,

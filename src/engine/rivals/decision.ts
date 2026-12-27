@@ -1,6 +1,13 @@
 import { takeExactLargeFirst } from '../bank';
 import { chipValue, type ChipCounts } from '../chips';
-import { BET_STEP, type AmountRange, type BettingAction, type LegalActions } from '../handTypes';
+import {
+  BET_STEP,
+  STREET_CAP,
+  isUncappedStreet,
+  type AmountRange,
+  type BettingAction,
+  type LegalActions,
+} from '../handTypes';
 import type { Rng } from '../rng';
 import { evaluateRivalHandProfile, type HandStrengthAssessment } from './handStrength';
 import {
@@ -114,6 +121,37 @@ function selectCallActionWithChips(
     action: Object.freeze({ type: 'call', chips }),
     usedFallback: false,
   };
+}
+
+/**
+ * Without a street cap (D53) a range runs up to the whole stack, so profile sizing ratios are applied
+ * to a pot-sized range instead. A raise is measured on top of the call. Capped streets are unchanged.
+ */
+function sizingRange(range: AmountRange, legal: LegalActions, potValue: number): AmountRange {
+  if (!isUncappedStreet(legal.streetCap)) {
+    return range;
+  }
+  const potSized = Math.max(STREET_CAP, potValue + legal.toCall);
+  const top = Math.ceil((legal.currentBet + potSized) / BET_STEP) * BET_STEP;
+  return { ...range, max: clamp(top, range.min, range.max) };
+}
+
+/**
+ * How much stronger a hand must be to pay. Up to one normal cap it costs at most 0.10; past that, the
+ * price against the pot and the share of the stack at risk add more.
+ */
+function computeBetPressure(legal: LegalActions, potValue: number, stackValue: number): number {
+  if (!isUncappedStreet(legal.streetCap)) {
+    return (legal.toCall / Math.max(legal.streetCap, 1)) * 0.10;
+  }
+  const paid = Math.min(legal.toCall, stackValue);
+  const base = Math.min(1, paid / STREET_CAP) * 0.10;
+  if (paid <= STREET_CAP) {
+    return base;
+  }
+  const price = paid / (potValue + paid);
+  const risk = paid / Math.max(stackValue, 1);
+  return base + price * risk * 0.45;
 }
 
 function computePreferredBetAmount(
@@ -333,7 +371,7 @@ export function decideRivalAction(
 
     if (shouldBet) {
       const preferredAmount = computePreferredBetAmount(
-        legal.betRange,
+        sizingRange(legal.betRange, legal, chipValue(input.pot)),
         params,
         assessment,
         decisionRng.fork('bet-size'),
@@ -365,7 +403,7 @@ export function decideRivalAction(
   ) {
     if (decisionRng.fork('check-raise').next() < params.checkRaiseFreq) {
       const preferredRaiseTo = computePreferredRaiseTo(
-        legal.raiseRange,
+        sizingRange(legal.raiseRange, legal, chipValue(input.pot)),
         params,
         assessment,
         decisionRng.fork('cr-size'),
@@ -405,7 +443,7 @@ export function decideRivalAction(
   }
 
   // 2c. Evaluate general continuation threshold vs bet pressure
-  const betPressure = (legal.toCall / Math.max(legal.streetCap, 1)) * 0.10;
+  const betPressure = computeBetPressure(legal, chipValue(input.pot), chipValue(seat.stack));
   const drawProtection =
     (input.rivalId === 'dai-gia' || tilted) && assessment.drawStrength >= 0.06 ? 0.14 : 0;
   const requiredStrength = Math.max(0.05, params.continueThreshold + betPressure - drawProtection);
@@ -418,7 +456,7 @@ export function decideRivalAction(
       decisionRng.fork('bluff-raise').next() < params.bluffFreq * 0.75
     ) {
       const preferredRaiseTo = computePreferredRaiseTo(
-        legal.raiseRange,
+        sizingRange(legal.raiseRange, legal, chipValue(input.pot)),
         params,
         assessment,
         decisionRng.fork('bluff-raise-size'),
@@ -457,7 +495,7 @@ export function decideRivalAction(
 
     if (decisionRng.fork('raise-vs-bet').next() < raiseProb) {
       const preferredRaiseTo = computePreferredRaiseTo(
-        legal.raiseRange,
+        sizingRange(legal.raiseRange, legal, chipValue(input.pot)),
         params,
         assessment,
         decisionRng.fork('raise-size'),

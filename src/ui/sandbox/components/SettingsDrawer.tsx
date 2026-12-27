@@ -23,6 +23,8 @@ export interface SettingsDrawerProps {
   readonly appliedSettings: SandboxSettings;
   readonly pendingSettings: SandboxSettings | null;
   readonly isInHand: boolean;
+  /** only the Sandbox may play without the street cap */
+  readonly canUncap?: boolean;
   readonly hasPracticeSpotCallback: boolean;
   readonly tableMode?: TableViewMode;
   readonly webglAvailable?: boolean;
@@ -36,6 +38,7 @@ export function SettingsDrawer({
   appliedSettings,
   pendingSettings,
   isInHand,
+  canUncap = false,
   hasPracticeSpotCallback,
   tableMode = '3d',
   webglAvailable = true,
@@ -238,8 +241,21 @@ export function SettingsDrawer({
               </span>
             </label>
 
+            {canUncap && (
+              <label className="sb-check-row">
+                <input
+                  type="checkbox"
+                  checked={draft.uncapped}
+                  onChange={(e) => setDraft({ ...draft, uncapped: e.target.checked })}
+                />
+                <span>
+                  <strong>Bỏ cap 50 mỗi vòng</strong> — từ flop trở đi được raise tới all-in
+                </span>
+              </label>
+            )}
+
             <label className="sb-field">
-              <span>Cap preflop (5–50, bước 5 · cap postflop cố định 50)</span>
+              <span>Cap preflop (5–50, bước 5)</span>
               <select
                 value={draft.preflopCap}
                 disabled={!draft.enablePreflopBetting}

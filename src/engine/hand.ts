@@ -17,6 +17,7 @@ import {
   MAX_PREFLOP_CAP,
   MIN_PREFLOP_CAP,
   STREET_CAP,
+  UNCAPPED_STREET_LIMIT,
   type BettingAction,
   type HandConfig,
   type HandErrorCode,
@@ -517,6 +518,10 @@ export function checkHandInvariants(state: HandState): HandInvariantReport {
   };
 }
 
+function postflopCap(config: HandConfig): number {
+  return config.uncapped ? UNCAPPED_STREET_LIMIT : STREET_CAP;
+}
+
 /**
  * Starts a new Accate hand: validates seats/config/INV-1, collects ante 5 from every seat,
  * deals 2 hole cards per seat clockwise from left of dealer, picks the hand opener once,
@@ -548,6 +553,14 @@ export function startHand(input: StartHandInput): StartHandResult {
       ok: false,
       code: 'invalid-config',
       message: `preflopCap must be a multiple of ${BET_STEP} in [${MIN_PREFLOP_CAP}, ${MAX_PREFLOP_CAP}], received ${String(config.preflopCap)}`,
+    };
+  }
+
+  if (typeof config.uncapped !== 'boolean') {
+    return {
+      ok: false,
+      code: 'invalid-config',
+      message: `uncapped must be a boolean, received ${String(config.uncapped)}`,
     };
   }
 
@@ -734,7 +747,7 @@ export function startHand(input: StartHandInput): StartHandResult {
       openerSeatIndex: seats[openerIndex]!.seatIndex,
       openerPlayerId: seats[openerIndex]!.playerId,
       street: draft.street,
-      streetCap: STREET_CAP,
+      streetCap: postflopCap(config),
       currentBet: 0,
       activePlayerIndex: null,
       activePlayerId: null,
@@ -761,10 +774,10 @@ export function startHand(input: StartHandInput): StartHandResult {
   let streetCap: number;
   if (config.enablePreflopBetting) {
     street = 'preflop';
-    streetCap = config.preflopCap;
+    streetCap = config.uncapped ? UNCAPPED_STREET_LIMIT : config.preflopCap;
   } else {
     street = 'flop';
-    streetCap = STREET_CAP;
+    streetCap = postflopCap(config);
     const flop = deck.slice(deckCursor, deckCursor + 3);
     deckCursor += 3;
     board.push(...flop);
@@ -1368,7 +1381,7 @@ export function applyAction(
         phase: result.phase,
         seats: seats.map(freezeSeat),
         street: draft.street,
-        streetCap: STREET_CAP,
+        streetCap: postflopCap(state.config),
         currentBet: 0,
         activePlayerIndex: null,
         activePlayerId: null,
@@ -1394,7 +1407,7 @@ export function applyAction(
 
     // Deal next street and open betting from hand opener clockwise.
     street = upcomingStreet;
-    streetCap = STREET_CAP;
+    streetCap = postflopCap(state.config);
     currentBet = 0;
     const cardsToDeal = upcomingStreet === 'flop' ? 3 : 1;
     const dealt = state.deck.slice(deckCursor, deckCursor + cardsToDeal);

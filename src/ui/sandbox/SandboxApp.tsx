@@ -13,6 +13,7 @@ import {
   type HandExchangeRequest,
   type SeatState,
   type TableSeat as BoundarySeat,
+  formatStreetCap,
 } from '../../engine';
 import { createChangeGate } from './coach/changeGate';
 import { CoachPanel } from './coach/CoachPanel';
@@ -155,6 +156,8 @@ export function SandboxApp({
         ...loaded.settings.audio,
         ...initialSettings?.audio,
       },
+      // no cap is a Sandbox option only: a tournament always plays the house rule
+      ...(mode === 'tournament' ? { uncapped: false } : {}),
     };
     const created = { ...createSandboxSession({
       seed: initialSeed,
@@ -267,8 +270,13 @@ export function SandboxApp({
       return;
     }
     lastPersistedSettingsRef.current = persistedSettings;
-    saveSandboxSettings(persistedSettings, storage);
-  }, [persistedSettings, storage]);
+    saveSandboxSettings(
+      mode === 'tournament'
+        ? { ...persistedSettings, uncapped: loadSandboxSettings(storage).settings.uncapped }
+        : persistedSettings,
+      storage,
+    );
+  }, [mode, persistedSettings, storage]);
 
   useEffect(() => {
     return () => {
@@ -665,13 +673,27 @@ export function SandboxApp({
   const handleApplySettings = useCallback(
     (next: SandboxSettings, applyMode: 'apply-boundary' | 'new-session') => {
       unlockAudio();
-      const { settings: sanitized } = sanitizeSettings(next);
+      const { settings: sanitized } = sanitizeSettings(
+        mode === 'tournament' ? { ...next, uncapped: false } : next,
+      );
       if (applyMode === 'new-session') leaveSession();
       processedTurnKeyRef.current = null;
       setSession((prev) => applySettingsUpdate(prev, sanitized, applyMode));
     },
-    [unlockAudio, leaveSession],
+    [unlockAudio, leaveSession, mode],
   );
+
+  const handleUncapped = useCallback((uncapped: boolean) => {
+    // the row itself says "Đổi từ ván sau", so a notice over the players' heads would only repeat it
+    setSession((prev) => ({
+      ...applySettingsUpdate(
+        prev,
+        { ...(prev.pendingSettings ?? prev.appliedSettings), uncapped },
+        'apply-boundary',
+      ),
+      statusNotice: prev.statusNotice,
+    }));
+  }, []);
 
   const handleCoachLevel = useCallback((level: CoachLevel) => {
     setSession((prev) => ({
@@ -710,11 +732,44 @@ export function SandboxApp({
     setSession((prev) => startNextHand(prev));
   }, [unlockAudio]);
 
+  // The seat panel over the 3D table can be closed again. If nothing was changed in it, the finished
+  // hand comes back exactly as it was; if something was, the change stays and only the panel goes away.
+  const [seatsClosed, setSeatsClosed] = useState(false);
+  const seatsVisitRef = useRef<{ before: SandboxSessionState; opened: SandboxSessionState } | null>(
+    null,
+  );
+  const seatsOpen = session.phase === 'between-hands' && !seatsClosed;
+
   const handleOpenBoundary = useCallback(() => {
     unlockAudio();
     setReviewOpen(false);
-    setSession((prev) => enterHandBoundary(prev));
+    setSeatsClosed(false);
+    const before = sessionRef.current;
+    if (before.phase === 'between-hands') return;
+    const opened = enterHandBoundary(before);
+    seatsVisitRef.current = { before, opened };
+    setSession(opened);
   }, [unlockAudio]);
+
+  const handleCloseBoundary = useCallback(() => {
+    const visit = seatsVisitRef.current;
+    seatsVisitRef.current = null;
+    if (visit && sessionRef.current === visit.opened) setSession(visit.before);
+    else setSeatsClosed(true);
+  }, []);
+
+  useEffect(() => {
+    if (session.phase !== 'between-hands') setSeatsClosed(false);
+  }, [session.phase]);
+
+  useEffect(() => {
+    if (!clay || !seatsOpen || exchangeOpen || settingsOpen || ledgerOpen || reviewOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') handleCloseBoundary();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [clay, seatsOpen, exchangeOpen, settingsOpen, ledgerOpen, reviewOpen, handleCloseBoundary]);
 
   // Derived table view values
   const heroSeat = activeHand?.seats.find((s) => s.playerId === HERO_PLAYER_ID) ?? null;
@@ -843,7 +898,10 @@ export function SandboxApp({
       onSeatHeroBack={() => setSession((prev) => seatHeroAtBoundary(prev))}
       onOpenExchange={() => setExchangeOpen(true)}
       onStartNextHand={handleNextHand}
-      onOpenReview={session.lastHandReview || session.pendingReview ? () => setReviewOpen(true) : undefined}
+      onOpenReview={
+        session.lastHandReview || session.pendingReview ? () => setReviewOpen(true) : undefined
+      }
+      onClose={clay ? handleCloseBoundary : undefined}
     />
   );
 
@@ -869,6 +927,7 @@ export function SandboxApp({
           appliedSettings={session.appliedSettings}
           pendingSettings={session.pendingSettings}
           isInHand={session.phase === 'in-hand' && session.hand?.phase === 'betting'}
+          canUncap={mode === 'sandbox'}
           hasPracticeSpotCallback={onPracticeSpot !== undefined && !disableMidHandFeedback}
           tableMode={tableMode}
           webglAvailable={webglAvailable}
@@ -931,9 +990,7 @@ export function SandboxApp({
             <LazyClayTable
               session={session}
               reduced={effectiveReducedMotion}
-              paused={
-                exchangeOpen || settingsOpen || ledgerOpen || reviewOpen || session.phase === 'between-hands'
-              }
+              paused={exchangeOpen || settingsOpen || ledgerOpen || reviewOpen || seatsOpen}
               payload={buildPayload}
               graded={(report, grade) => {
                 appendSandboxGrade(buildCoachGradeSummary({ report, grade }));
@@ -945,6 +1002,7 @@ export function SandboxApp({
                 return applySettingsUpdate(sessionRef.current, pendingSettings ?? appliedSettings, 'new-session');
               }}
               setLevel={handleCoachLevel}
+              setUncapped={mode === 'sandbox' ? handleUncapped : undefined}
               webglFailed={() => onWebglFailed?.()}
               open={(what) => {
                 if (what === 'exchange') setExchangeOpen(true);
@@ -958,7 +1016,16 @@ export function SandboxApp({
           </Suspense>
         )}
         {notice}
-        {session.phase === 'between-hands' && <div className="sb-clay-boundary">{boundaryPanel}</div>}
+        {seatsOpen && (
+          <div
+            className="sb-clay-boundary"
+            onPointerDown={(event) => {
+              if (event.target === event.currentTarget) handleCloseBoundary();
+            }}
+          >
+            {boundaryPanel}
+          </div>
+        )}
         {modals}
       </div>
     );
@@ -978,7 +1045,7 @@ export function SandboxApp({
           <span className="sb-pill sb-pill--street sb-num">
             Ván #{session.handNumber}
             {activeHand
-              ? ` · ${formatStreetLabel(activeHand.street, lang)} · ${tTerm('cap', lang)} ${activeHand.streetCap}`
+              ? ` · ${formatStreetLabel(activeHand.street, lang)} · ${tTerm('cap', lang)} ${formatStreetCap(activeHand.streetCap)}`
               : ' · Giữa hai ván'}
           </span>
           {session.pendingSettings !== null && (
@@ -1096,23 +1163,28 @@ export function SandboxApp({
                 </div>}
 
                 <div className="sb-turn-status" aria-live="polite">
-                  {activeHand !== null && activeHand.phase === 'betting' && activeHand.activePlayerId && (
-                    <p className="sb-turn-status__primary">
-                      Lượt hiện tại:{' '}
-                      <strong>{getPlayerName(activeHand.activePlayerId, session.seatProfiles)}</strong>
-                      {activeHand.currentBet > 0 && (
-                        <span className="sb-num">
-                          {' '}
-                          · Mức cược: <strong>{activeHand.currentBet}</strong> / {activeHand.streetCap}
-                        </span>
-                      )}
-                      {heroStagingOutOfTurn && (
-                        <span className="sb-pill sb-pill--pending">
-                          Bot tạm dừng khi bạn đang ghép chip hô sớm
-                        </span>
-                      )}
-                    </p>
-                  )}
+                  {activeHand !== null &&
+                    activeHand.phase === 'betting' &&
+                    activeHand.activePlayerId && (
+                      <p className="sb-turn-status__primary">
+                        Lượt hiện tại:{' '}
+                        <strong>
+                          {getPlayerName(activeHand.activePlayerId, session.seatProfiles)}
+                        </strong>
+                        {activeHand.currentBet > 0 && (
+                          <span className="sb-num">
+                            {' '}
+                            · Mức cược: <strong>{activeHand.currentBet}</strong> /{' '}
+                            {formatStreetCap(activeHand.streetCap)}
+                          </span>
+                        )}
+                        {heroStagingOutOfTurn && (
+                          <span className="sb-pill sb-pill--pending">
+                            Bot tạm dừng khi bạn đang ghép chip hô sớm
+                          </span>
+                        )}
+                      </p>
+                    )}
 
                   {activeHand !== null && activeHand.phase === 'complete' && (
                     <div className="sb-turn-status__complete">

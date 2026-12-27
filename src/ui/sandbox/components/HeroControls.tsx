@@ -5,6 +5,7 @@ import {
   type Card,
   type ChipCounts,
   type Denomination,
+  formatStreetCap,
 } from '../../../engine';
 import { ChipSvg } from '../assets/ChipSvg';
 import { PlayingCard } from '../assets/PlayingCard';
@@ -146,7 +147,7 @@ export function HeroControls({
               <span className="sb-label">
                 {tTerm('cap', terminology)} street:
               </span>
-              <span className="sb-num">{streetCap}</span>
+              <span className="sb-num">{formatStreetCap(streetCap)}</span>
               {requiredEquityPreview !== null && (
                 <span className="sb-odds-chip sb-num">
                   {tTerm('potOdds', terminology)}: {formatPercentVi(requiredEquityPreview)}

@@ -3,6 +3,7 @@ import {
   MAX_PREFLOP_CAP,
   MIN_PREFLOP_CAP,
   STREET_CAP,
+  isUncappedStreet,
   type Street,
 } from '../handTypes';
 import {
@@ -189,6 +190,9 @@ function assertProbability(value: number, name: string): void {
 }
 
 function validateStreetCap(street: Street, streetCap: number): void {
+  if (isUncappedStreet(streetCap)) {
+    return;
+  }
   if (
     !Number.isInteger(streetCap) ||
     streetCap < MIN_PREFLOP_CAP ||

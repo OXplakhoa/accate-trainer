@@ -45,6 +45,8 @@ export interface ClayTableOptions extends Pick<CoachDeps, 'payload' | 'graded'> 
   /** a whole new session with 500 for everyone, on the current settings */
   fresh(): SandboxSessionState;
   setLevel(level: CoachLevel): void;
+  /** play without the 50 cap, from the next hand on; left out where the house rule is fixed */
+  readonly setUncapped?: ((uncapped: boolean) => void) | undefined;
   webglFailed(): void;
   open(what: ClayDialog): void;
 }
@@ -97,8 +99,26 @@ const GROUPS: Record<string, [string, string][]> = {
     ['thuoc', 'Thước'],
     ['phieu', 'Phiếu'],
   ],
+  cap: [
+    ['50', '50'],
+    ['khong', 'Không cap'],
+  ],
+  xem: [
+    ['tat', 'Tắt'],
+    ['bat', 'Bật'],
+  ],
 };
-const TITLE: Record<string, string> = { phong: 'Theme', so: 'Bảng số', bang: 'Kiểu bảng số' };
+const TITLE: Record<string, string> = {
+  phong: 'Theme',
+  so: 'Bảng số',
+  bang: 'Kiểu bảng số',
+  cap: 'Cap mỗi vòng',
+  xem: 'Xem bài người khác sau khi fold',
+};
+/** these live in the session settings, so the browser must not remember a second copy */
+const OWNED = new Set(['so', 'cap']);
+const capOf = (x: SandboxSessionState) =>
+  (x.pendingSettings ?? x.appliedSettings).uncapped ? 'khong' : '50';
 /** each theme has the button material that suits it */
 const SKIN: Record<string, string> = {
   lounge: 'gach',
@@ -150,12 +170,14 @@ export async function mountClayTable(
     am: 'phong',
     so: LEVEL[opts.session.appliedSettings.coachLevel],
     bang: 'thuoc',
+    cap: capOf(opts.session),
+    xem: 'tat',
   };
   try {
     const old = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Record<string, unknown>;
     for (const k in GROUPS) {
       const v = old[k];
-      if (k !== 'so' && typeof v === 'string' && GROUPS[k]!.some(([x]) => x === v)) pick[k] = v;
+      if (!OWNED.has(k) && typeof v === 'string' && GROUPS[k]!.some(([x]) => x === v)) pick[k] = v;
     }
     if (old.am === 'ban') pick.am = 'ban';
   } catch {
@@ -178,10 +200,16 @@ export async function mountClayTable(
     waitUntil = 0,
     dealing = !underWay,
     foldAsk = false,
+    allinAsk = false,
     shuffling = false;
   const viewOf = (x: SandboxSessionState) =>
     toLiveSceneSnapshot(
-      buildSandboxTableView(x, G.getHeroActionValidation(x).callAmount ?? 0, reduced),
+      buildSandboxTableView(
+        x,
+        G.getHeroActionValidation(x).callAmount ?? 0,
+        reduced,
+        pick.xem === 'bat',
+      ),
     ) as Spot;
   const sum = (c?: Partial<ChipCounts> | null) => DENOMS.reduce((n, d) => n + d * (c?.[d] ?? 0), 0);
   const seatOf = (id: string) => s.hand?.seats.find((x) => x.playerId === id);
@@ -597,33 +625,66 @@ export async function mountClayTable(
   };
   function doMain() {
     const v = G.getHeroActionValidation(s);
-    foldAsk = false;
+    foldAsk = allinAsk = false;
     if (v.canCheck) return act(G.performHeroAction(G.clearStagedChips(s), 'check'), 'check');
     const n = v.canConfirmCall ? s : payNow(v.callAmount ?? 0)?.next;
     if (n) act(G.performHeroAction(n, 'call'), 'call');
   }
   function doRaise() {
     const v = G.getHeroActionValidation(s);
-    foldAsk = false;
+    foldAsk = allinAsk = false;
     if (v.canConfirmBet) act(G.performHeroAction(s, 'bet'), 'bet');
     else if (v.canConfirmRaise) act(G.performHeroAction(s, 'raise'), 'raise');
+  }
+  /** the whole stack, if the rules let it go in now: as a call when it is short, else as a bet or raise */
+  const wholeStack = () => {
+    const v = G.getHeroActionValidation(s),
+      st = seatOf('hero'),
+      ra = v.legalActions;
+    if (!st || !ra) return null;
+    if (v.isCallAllIn) return { how: 'call' as const, chips: sum(st.stack) };
+    const top = (st.streetContribution ?? 0) + sum(st.stack),
+      max = ra.canBet ? ra.betRange?.max : ra.canRaise ? ra.raiseRange?.max : null;
+    return max === top
+      ? { how: ra.canBet ? ('bet' as const) : ('raise' as const), chips: sum(st.stack) }
+      : null;
+  };
+  function doAllIn() {
+    const a = wholeStack();
+    if (!a) return;
+    if (a.how === 'call') return doMain();
+    if (!allinAsk) {
+      snd.playTick(0.45);
+      allinAsk = true;
+      foldAsk = false;
+      paint();
+      return;
+    }
+    foldAsk = allinAsk = false;
+    const stack = seatOf('hero')!.stack;
+    let n = G.clearStagedChips(s);
+    for (const d of DENOMS) for (let i = 0; i < stack[d]; i++) n = G.stageChip(n, d);
+    // the chips have to lie on the felt before they are pushed in, or the scene has nothing to move
+    set(n);
+    act(G.performHeroAction(n, a.how), a.how);
   }
   function doFold() {
     const v = G.getHeroActionValidation(s);
     if (v.foldNeedsConfirm && !foldAsk) {
       snd.playTick(0.45);
       foldAsk = true;
+      allinAsk = false;
       paint();
       return;
     }
-    foldAsk = false;
+    foldAsk = allinAsk = false;
     act(G.performHeroAction(G.clearStagedChips(s), 'fold'), 'fold');
   }
 
   /** the wheel adds the chip you used last; it only ever touches the bet you are still preparing */
   let wheelChip: Denomination = 10;
   function addChip(d: Denomination) {
-    foldAsk = false;
+    foldAsk = allinAsk = false;
     const before = sum(s.stagedChips);
     set(G.stageChip(s, d));
     if (sum(s.stagedChips) > before) snd.playChip(d);
@@ -702,7 +763,7 @@ export async function mountClayTable(
   }
   const undo = () => {
     if (!sum(s.stagedChips)) return false;
-    foldAsk = false;
+    foldAsk = allinAsk = false;
     snd.playUndo();
     set(G.unstageLastChip(s));
     return sum(s.stagedChips) > 0;
@@ -710,6 +771,7 @@ export async function mountClayTable(
   repeat($<HTMLButtonElement>('undo'), undo);
   $('main').onclick = doMain;
   $('raise').onclick = doRaise;
+  $('allin').onclick = doAllIn;
   $('fold').onclick = doFold;
   $('next').onclick = nextHand;
   $('new').onclick = newTable;
@@ -779,6 +841,15 @@ export async function mountClayTable(
             : capped
               ? `đã chạm cap ${h.streetCap}`
               : '';
+      const all = wholeStack();
+      $<HTMLButtonElement>('allin').disabled = !all;
+      $('allin').hidden = v.isCallAllIn; // the main button already says it
+      $('allin-t').textContent = allinAsk && all ? 'All-in thật?' : 'All-in';
+      $('allin-n').textContent = all
+        ? String(all.chips)
+        : (st?.streetContribution ?? 0) + sum(st?.stack) > h.streetCap
+          ? `vướng cap ${h.streetCap}`
+          : '';
       $('fold-t').textContent = foldAsk ? 'Fold thật?' : 'Fold';
       $<HTMLButtonElement>('fold').disabled = !v.canFold;
     }
@@ -794,7 +865,8 @@ export async function mountClayTable(
       root.querySelector<HTMLButtonElement>(`[data-open='${k}']`)!.disabled =
         !open[k as keyof typeof open];
     $('review').hidden = !s.lastHandReview && !s.pendingReview;
-    $('peek').style.visibility = h?.phase === 'complete' || shuffling ? 'hidden' : '';
+    $('peek').style.visibility =
+      shuffling || (h?.phase === 'complete' && st?.status !== 'folded') ? 'hidden' : '';
     $('result').hidden = !over || performance.now() < tellAt;
     const handKey = `${s.sessionSeed}:${s.handNumber}`; // a new session starts at hand 1 again
     if (over && resultFor !== handKey) {
@@ -836,8 +908,12 @@ export async function mountClayTable(
             : 'Ván mới';
     }
     for (const [id, el] of plates) plate(id, el);
-    const alive = st && st.status !== 'folded';
-    $('peek').hidden = !alive;
+    $('peek').hidden = !st || !h;
+    $('peek').querySelector('span')!.textContent =
+      st?.status === 'folded' ? 'Giữ để xem lại bài' : 'Giữ để hé bài';
+    const own = spot?.live?.seats.find((x) => x.id === 'hero');
+    $('mine').hidden = !own;
+    $('mine-n').textContent = String(sum(own?.stackChips));
   }
   // ── action labels over heads ─────────────────────────────────────────
   const plates = new Map<string, HTMLElement>();
@@ -888,6 +964,8 @@ export async function mountClayTable(
           : a
             ? VERB[a.type]!
             : '';
+    const tot = String(sum(l.stackChips));
+    if (el.children[1]!.textContent !== tot) el.children[1]!.textContent = tot;
     const act = el.children[0] as HTMLElement;
     if (act.dataset.t !== t) {
       act.dataset.t = t;
@@ -963,7 +1041,7 @@ export async function mountClayTable(
       if (!plates.has(id)) {
         const el = document.createElement('div');
         el.className = 'plate';
-        el.innerHTML = '<em></em>';
+        el.innerHTML = '<em></em><b></b>';
         $('plates').append(el);
         plates.set(id, el);
         plate(id, el);
@@ -1135,9 +1213,8 @@ export async function mountClayTable(
         el.closest?.('input, textarea') ||
         (!byMouse && el.closest?.('#panel, #coach, #toggle')) ||
         !st ||
-        st === 'folded' ||
         shuffling ||
-        s.hand?.phase === 'complete'
+        (s.hand?.phase === 'complete' && st !== 'folded')
       )
         return;
       e.preventDefault();
@@ -1177,7 +1254,7 @@ export async function mountClayTable(
     e.preventDefault();
     lookUp();
     const st = seatOf('hero')?.status,
-      own = st && st !== 'folded' && !shuffling;
+      own = st && !shuffling;
     if (e.button === 1) {
       held = 1;
       T.setGlance('board');
@@ -1277,7 +1354,9 @@ export async function mountClayTable(
   $('toggle').onclick = () => {
     snd.playTick();
     openPanel(!panelOpen());
+    if (panelOpen()) $('panel').focus({ preventScroll: true }); // the button just left, and Escape needs somewhere to land
   };
+  if (!opts.setUncapped) root.querySelector('[data-row=cap]')?.remove(); // Tournament keeps cap 50
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-open]'))
     b.onclick = () => {
       const what = b.dataset.open as ClayDialog;
@@ -1286,11 +1365,15 @@ export async function mountClayTable(
       opts.open(what);
     };
   $('review').onclick = () => opts.open('review');
-  $('close').onclick = () => {
+  const shutPanel = () => {
     snd.playTick();
     openPanel(false);
     $('toggle').focus();
   };
+  $('close').onclick = shutPanel;
+  $('panel').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') shutPanel();
+  });
   addEventListener(
     'resize',
     () => {
@@ -1357,6 +1440,11 @@ export async function mountClayTable(
       }
       if (k === 'so' && user) opts.setLevel(COACH[v as Level]);
     }
+    if (k === 'cap' && user) opts.setUncapped?.(v === 'khong');
+    if (k === 'xem' && user && !queue.length && spot?.live) {
+      spot = viewOf(s);
+      T.update(spot);
+    }
     if (k === 'am') {
       setSound(v === 'phong' ? 'phong' : 'ban');
       setVoices(true);
@@ -1365,8 +1453,8 @@ export async function mountClayTable(
     }
     if (user) {
       try {
-        const { phong, bang, am } = pick;
-        localStorage.setItem(STORE, JSON.stringify({ phong, bang, am }));
+        const { phong, bang, am, xem } = pick;
+        localStorage.setItem(STORE, JSON.stringify({ phong, bang, am, xem }));
       } catch {
         /* private mode */
       }
@@ -1507,6 +1595,7 @@ export async function mountClayTable(
       setMuted(next.appliedSettings.audio.muted);
       const level = LEVEL[next.appliedSettings.coachLevel];
       if (level !== pick.so) choose('so', level, false);
+      if (capOf(next) !== pick.cap) choose('cap', capOf(next), false);
     },
     setPaused(v) {
       paused = v;
