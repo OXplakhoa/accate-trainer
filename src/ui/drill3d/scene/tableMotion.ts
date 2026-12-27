@@ -10,8 +10,12 @@ const boardMs = (count: number, last: number) => (count >= 3 ? 440 : last === 5 
 export const MAX_PLAN_DURATION_MS = 450;
 /** A street change or a showdown: the bets go in, then the cards turn, then the pot moves. */
 export const MAX_STREET_PLAN_DURATION_MS = 660;
-/** Opening of a hand, with the antes sliding in before the deal. */
-export const MAX_OPENING_PLAN_DURATION_MS = 620;
+/** Opening of a hand on the clay table: one ante after another, then the deal, slow enough to follow each chip and card. */
+const OPENING = { anteMs: 280, antesSpreadMs: 160, dealAfterLastAnteMs: 190, cardMs: 210, cardGapMs: 38, dealMs: 660 };
+const anteGapMs = (players: number) => Math.min(30, Math.floor(OPENING.antesSpreadMs / Math.max(1, players - 1)));
+export const MAX_OPENING_PLAN_DURATION_MS = OPENING.antesSpreadMs + OPENING.dealAfterLastAnteMs + OPENING.dealMs;
+/** When the last ante has dropped into the pot, on the planner's clock. */
+export const antesLandMs = (players: number) => (players - 1) * anteGapMs(players) + OPENING.anteMs * 0.75;
 
 export const TABLE_ANIMATION_DURATIONS = {
   dealCardMs: 170,
@@ -537,28 +541,26 @@ function buildOpeningDealAnimations(spot: SceneTableSnapshot): readonly TableAni
         chips: { 5: 1, 10: 0, 50: 0, 100: 0 },
         toPot: true,
         ante: true,
-        delayMs: i * 8,
-        durationMs: 220,
+        delayMs: i * anteGapMs(seatIds.length),
+        durationMs: OPENING.anteMs,
       }),
     );
   }
-  const dealWaitMs = isAnte ? 150 : 0;
+  const dealWaitMs = isAnte ? (seatIds.length - 1) * anteGapMs(seatIds.length) + OPENING.dealAfterLastAnteMs : 0;
   if (seatIds.length > 0) {
     const totalCards = seatIds.length * 2;
-    const maxStagger =
-      totalCards > 1
-        ? Math.floor((MAX_PLAN_DURATION_MS - TABLE_ANIMATION_DURATIONS.dealCardMs) / (totalCards - 1))
-        : TABLE_ANIMATION_DURATIONS.dealStaggerMs;
-    const staggerMs = Math.max(10, Math.min(TABLE_ANIMATION_DURATIONS.dealStaggerMs, maxStagger));
-    const totalDurationMs =
-      TABLE_ANIMATION_DURATIONS.dealCardMs + Math.max(0, totalCards - 1) * staggerMs;
+    const [cardMs, gapMs, dealMs] = skin.clay
+      ? [OPENING.cardMs, OPENING.cardGapMs, OPENING.dealMs]
+      : [TABLE_ANIMATION_DURATIONS.dealCardMs, TABLE_ANIMATION_DURATIONS.dealStaggerMs, MAX_PLAN_DURATION_MS];
+    const staggerMs = Math.max(10, Math.min(gapMs, Math.floor((dealMs - cardMs) / (totalCards - 1))));
+    const totalDurationMs = cardMs + (totalCards - 1) * staggerMs;
     animations.push({
       type: 'deal-hand',
       seatIds,
       dealerSeatId,
       cardsPerSeat: 2,
       delayMs: dealWaitMs,
-      cardDurationMs: TABLE_ANIMATION_DURATIONS.dealCardMs,
+      cardDurationMs: cardMs,
       staggerMs,
       totalDurationMs,
     });
@@ -644,6 +646,13 @@ function enforceMaxPlanDuration(
   return getPlanDurationMs(compressed) <= maxMs ? compressed : null;
 }
 
+/** The first hand and every later one open at the same pace. */
+const planOpening = (spot: SceneTableSnapshot) =>
+  enforceMaxPlanDuration(
+    buildOpeningDealAnimations(spot),
+    skin.clay ? MAX_OPENING_PLAN_DURATION_MS : MAX_PLAN_DURATION_MS,
+  );
+
 /**
  * Pure event-diff animation planner for Live Sandbox 3D.
  *
@@ -654,7 +663,7 @@ function enforceMaxPlanDuration(
  * - Compound closing call + street advance: reconciles per-seat stack drop with pot delta.
  * - Forward gaps (skipped multi-street jumps or mid-hand new-hand snapshots) snap cleanly.
  * - Initial opening deal on mount when motion is enabled.
- * - Total sequenced plan duration always <= 450 ms.
+ * - Total sequenced plan duration always <= 450 ms (the clay table has longer caps for an opening and a street change).
  * - Hidden information: `showdown-reveal` is emitted ONLY for non-hero, non-folded, non-out
  *   seats whose `revealedCards` transitioned from null to non-null.
  */
@@ -711,10 +720,7 @@ export function planTableAnimations(
     if (!isCleanOpeningDeal(next)) {
       return { eventKey: nextKey, mode: 'snap', animations: [], highWater: nextHighWater };
     }
-    const openingAnims = enforceMaxPlanDuration(
-      buildOpeningDealAnimations(next),
-      skin.clay ? MAX_OPENING_PLAN_DURATION_MS : MAX_PLAN_DURATION_MS,
-    );
+    const openingAnims = planOpening(next);
     if (!openingAnims || openingAnims.length === 0) {
       return { eventKey: nextKey, mode: 'snap', animations: [], highWater: nextHighWater };
     }
@@ -735,7 +741,7 @@ export function planTableAnimations(
     if (!isCleanOpeningDeal(next)) {
       return { eventKey: nextKey, mode: 'snap', animations: [], highWater: nextHighWater };
     }
-    const openingAnims = enforceMaxPlanDuration(buildOpeningDealAnimations(next));
+    const openingAnims = planOpening(next);
     if (!openingAnims || openingAnims.length === 0) {
       return { eventKey: nextKey, mode: 'snap', animations: [], highWater: nextHighWater };
     }

@@ -193,6 +193,7 @@ export function makeScene(
     c.scene.environment = env.texture;
     c.scene.environmentIntensity = ENV[id] ?? 0.4;
     old?.dispose();
+    faded.visible = true;
     c.scene.add(r.root);
     c.scene.background = new THREE.Color(r.bg);
     c.scene.fog = new THREE.Fog(r.fog[0], r.fog[1], r.fog[2]);
@@ -267,6 +268,19 @@ export function makeScene(
       rear?.dispose();
     }
   };
+  /* The graphics card needs one more program for a see-through folded card, and another for the ring around whoever is to act. Building one
+     the first time it was needed stopped the game for 45 to 170 ms, so each new room draws both, fully clear, while the cover is still up.
+     The materials stay, and so do their programs. */
+  const faded = new THREE.Group();
+  for (const look of [{ map: back }, { side: THREE.DoubleSide }]) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.01, 0.01),
+      new THREE.MeshStandardMaterial({ ...look, transparent: true, opacity: 0, depthWrite: false }),
+    );
+    m.frustumCulled = false;
+    faded.add(m);
+  }
+  c.scene.add(faded);
   const held = new THREE.Group(),
     pair = [new THREE.Group(), new THREE.Group()];
   pair.forEach((g) => held.add(g));
@@ -923,6 +937,7 @@ export function makeScene(
       if (k >= 1) stagedAt = -1;
     }
     rawRender();
+    faded.visible = false;
   };
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);

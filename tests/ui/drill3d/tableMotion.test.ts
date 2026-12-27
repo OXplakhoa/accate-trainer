@@ -14,17 +14,20 @@ import {
 import { getSceneVisualKey, type SceneMotionState } from '../../../src/ui/drill3d/scene/motion';
 import {
   ALL_SEAT_IDS,
+  antesLandMs,
   classifyLiveProgress,
   computeRestingChipAllocation,
   computeTableChipAllocation,
   getLiveEventKey,
   getLiveProgressMark,
   getPlanDurationMs,
+  MAX_OPENING_PLAN_DURATION_MS,
   MAX_PLAN_DURATION_MS,
   planTableAnimations,
   TABLE_ANIMATION_DURATIONS,
   type LiveProgressMark,
 } from '../../../src/ui/drill3d/scene/tableMotion';
+import { setSkin, skin } from '../../../src/ui/drill3d/scene/skin';
 import { toLiveSceneSnapshot } from '../../../src/ui/liveSandbox3d/snapshot';
 import {
   createSandboxSession,
@@ -157,6 +160,37 @@ describe('tableMotion pure event-diff animation planner', () => {
       expect(dealBoard.totalDurationMs).toBeGreaterThanOrEqual(150);
       expect(dealBoard.totalDurationMs).toBeLessThanOrEqual(450);
     }
+  });
+
+  describe('on the clay table', () => {
+    const plain = skin;
+    afterEach(() => setSkin(null));
+
+    it.each([2, 4, 7, 10])('opens every hand at the same pace with %i players', (count) => {
+      setSkin({ ...plain, clay: true });
+      const seats = ALL_SEAT_IDS.slice(0, count).map((id) => makeSeat(id));
+      const opening = (handNumber: number) =>
+        makeLiveSnapshot({
+          board: [],
+          live: { handNumber, timelineLength: 2, street: 'preflop', potChips: makeChips({ 5: count }), seats },
+        });
+      const idle = makeLiveSnapshot({
+        board: [],
+        live: { handNumber: 1, timelineLength: 0, street: null, potChips: emptyChips(), seats },
+      });
+
+      const first = planTableAnimations(null, opening(1), false).animations;
+      const later = planTableAnimations(idle, opening(2), false).animations;
+      expect(later).toEqual(first);
+
+      const antes = first.filter((a) => a.type === 'bet-chips');
+      const deal = first.find((a) => a.type === 'deal-hand')!;
+      expect(antes).toHaveLength(count);
+      // the last ante is on its way before the first card leaves the deck, and is nearly down by then
+      expect(deal.delayMs).toBeGreaterThan(antes.at(-1)!.delayMs);
+      expect(antesLandMs(count) - deal.delayMs).toBeLessThan(40);
+      expect(getPlanDurationMs(first)).toBeLessThanOrEqual(MAX_OPENING_PLAN_DURATION_MS);
+    });
   });
 
   it('plans street-dealt animations for flop, turn, and river', () => {
