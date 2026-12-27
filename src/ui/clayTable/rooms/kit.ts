@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { share } from '../../drill3d/scene/palette';
 export { THREE };
 export const F = -0.82;
 export type V3 = [number, number, number];
@@ -30,7 +31,7 @@ export function mat(color: number, rough = 0.85, metal = 0.02): THREE.MeshStanda
   const k = `${color}|${rough}|${metal}`;
   let m = cache.get(k);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+    m = share(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
     cache.set(k, m);
   }
   return m;
@@ -183,15 +184,17 @@ export function halo(
   at: V3,
   opacity = 0.6,
 ): THREE.Sprite {
-  glowTex ??= tex(128, 128, (c) => {
-    const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.18, 'rgba(255,255,255,.55)');
-    g.addColorStop(0.45, 'rgba(255,255,255,.16)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, 128, 128);
-  });
+  glowTex ??= share(
+    tex(128, 128, (c) => {
+      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.18, 'rgba(255,255,255,.55)');
+      g.addColorStop(0.45, 'rgba(255,255,255,.16)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+    }),
+  );
   const s = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: glowTex,
@@ -219,20 +222,22 @@ export function contact(
   opacity = 0.55,
   rot: V3 = [-Math.PI / 2, 0, 0],
 ): THREE.Mesh {
-  aoTex ??= tex(128, 128, (c) => {
-    c.clearRect(0, 0, 128, 128);
-    const im = c.createImageData(128, 128);
-    for (let y = 0; y < 128; y++)
-      for (let x = 0; x < 128; x++) {
-        const f = (v: number) => {
-          const u = Math.min(v, 127 - v) / 34;
-          const k = Math.min(1, u);
-          return k * k * (3 - 2 * k);
-        };
-        im.data[(y * 128 + x) * 4 + 3] = 255 * f(x) * f(y);
-      }
-    c.putImageData(im, 0, 0);
-  });
+  aoTex ??= share(
+    tex(128, 128, (c) => {
+      c.clearRect(0, 0, 128, 128);
+      const im = c.createImageData(128, 128);
+      for (let y = 0; y < 128; y++)
+        for (let x = 0; x < 128; x++) {
+          const f = (v: number) => {
+            const u = Math.min(v, 127 - v) / 34;
+            const k = Math.min(1, u);
+            return k * k * (3 - 2 * k);
+          };
+          im.data[(y * 128 + x) * 4 + 3] = 255 * f(x) * f(y);
+        }
+      c.putImageData(im, 0, 0);
+    }),
+  );
   const o = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d),
     new THREE.MeshBasicMaterial({
