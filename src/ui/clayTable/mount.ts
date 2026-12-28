@@ -21,17 +21,12 @@ import {
   type Pay,
 } from './change';
 import { SHELL } from './shell';
+import { winLines } from './winReason';
 import * as G from '../sandbox/controller';
 import { buildSandboxTableView } from '../sandbox/tableView';
 import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
 import type { CoachLevel, SandboxSessionState } from '../sandbox/types';
-import type {
-  ChipCounts,
-  CoachAction,
-  Denomination,
-  HandOutcome,
-  HandTimelineEvent,
-} from '../../engine';
+import type { ChipCounts, CoachAction, Denomination, HandTimelineEvent } from '../../engine';
 import './clayTable.css';
 
 /** the table always draws a live hand, never the drill's bare demo spot */
@@ -871,17 +866,24 @@ export async function mountClayTable(
     const handKey = `${s.sessionSeed}:${s.handNumber}`; // a new session starts at hand 1 again
     if (over && resultFor !== handKey) {
       resultFor = handKey;
-      const o = h.outcome,
-        list =
-          o?.kind === 'fold-win'
-            ? [{ playerId: o.winnerId, amount: o.potAmount }]
-            : (o?.resolution.totalPayouts ?? []).filter((x) => x.amount > 0);
-      $('result-t').textContent =
-        list.length > 1
-          ? `${list.map((x) => NAME[x.playerId]).join(', ')} chia pot${madeOf(o, list[0]!.playerId)}`
-          : list[0]
-            ? `${NAME[list[0].playerId]} thắng ${list[0].amount}${madeOf(o, list[0].playerId)}`
-            : '';
+      $('result-t').replaceChildren(
+        ...winLines(h.outcome).map((w) => {
+          const line = document.createElement('p'),
+            who = document.createElement('b'),
+            won = document.createElement('span'),
+            why = document.createElement('small'),
+            amount = document.createElement('i'),
+            hand = document.createElement('strong');
+          who.textContent = w.playerIds.map((id) => NAME[id] ?? id).join(', ');
+          amount.textContent = String(w.amount);
+          won.append(w.playerIds.length > 1 ? 'mỗi người ' : 'thắng ', amount);
+          hand.textContent = w.key;
+          why.append(hand, w.why.slice(w.key.length));
+          // the spaces are for the screen reader, which reads the line as one text
+          line.append(who, ' ', won, ' ', why);
+          return line;
+        }),
+      );
     }
     if (over && !$('result').hidden) {
       const p = upNext();
@@ -924,23 +926,6 @@ export async function mountClayTable(
     bet: 'Bet',
     raise: 'Raise',
   };
-  const HAND: Record<string, string> = {
-    'high-card': 'High card',
-    pair: 'Pair',
-    'two-pair': 'Two pair',
-    'three-of-a-kind': 'Three of a kind',
-    straight: 'Straight',
-    flush: 'Flush',
-    'full-house': 'Full house',
-    'four-of-a-kind': 'Four of a kind',
-    'straight-flush': 'Straight flush',
-  };
-  /** what the winner won with; nobody shows after a fold, so there is nothing to name */
-  function madeOf(o: HandOutcome | null | undefined, id: string) {
-    if (o?.kind !== 'showdown') return '';
-    const v = o.resolution.potAwards.map((p) => p.evaluatedHands[id]).find(Boolean);
-    return v && HAND[v.category] ? ` · ${HAND[v.category]}` : '';
-  }
   function plate(id: string, el: HTMLElement) {
     const l = spot?.live?.seats.find((x) => x.id === id),
       q = seatOf(id);
@@ -949,9 +934,12 @@ export async function mountClayTable(
     const quiet = performance.now() < tellAt;
     el.dataset.st = l.isWinner && !quiet ? 'win' : l.status;
     const a = q.status === 'folded' ? { type: 'fold', amount: 0 } : l.lastAction;
+    const end = s.hand?.outcome,
+      back = end?.kind === 'showdown' ? end.resolution.uncalledRefund : null; // their own chips, not won
     const won =
         l.isWinner && !quiet
-          ? sum(spot.live.payoutTransfers.find((x) => x.seatId === id)?.chips)
+          ? sum(spot.live.payoutTransfers.find((x) => x.seatId === id)?.chips) -
+            (back?.playerId === id ? back.amount : 0)
           : 0,
       over = s.hand?.phase === 'complete' && q.status !== 'folded';
     el.dataset.act = won ? 'win' : q.status === 'all-in' ? 'allin' : (a?.type ?? '');

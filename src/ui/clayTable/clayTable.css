@@ -369,8 +369,16 @@
   border-radius: var(--r);
   background: var(--surf);
   box-shadow: 0 14px 34px -8px #000a;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100% - 24px);
   animation: up 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* narrow: move over so the chip count does not cover the button */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .clay-table:not([data-panel='open']) #result {
+    left: calc(50% - 95px);
+    max-width: calc(100% - 214px);
+  }
 }
 @keyframes up {
   from {
@@ -378,8 +386,37 @@
     opacity: 0;
   }
 }
-:where(.clay-table) #result b {
+:where(.clay-table) #result-t {
+  display: grid;
+  gap: 10px;
+}
+:where(.clay-table) #result-t p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  font-size: 20px;
+  font-weight: 700;
+}
+/* same colour as the winner's label over their head, so the eye joins the two */
+:where(.clay-table) #result-t b {
+  padding: 3px 12px 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on);
   font-size: 22px;
+  text-shadow: none;
+}
+:where(.clay-table) #result-t small {
+  flex-basis: 100%;
+  margin-top: 5px;
+  font-size: 17px;
+  font-weight: 500;
+}
+:where(.clay-table) #result button {
+  flex: none;
+  white-space: nowrap;
 }
 :where(.clay-table) #next {
   min-height: 52px;
@@ -859,6 +896,7 @@
   }
   .clay-table[data-panel='open'] #result {
     left: calc(50% - 158px);
+    max-width: calc(100% - 340px);
   }
 }
 @media (max-width: 900px) {
@@ -937,7 +975,7 @@
     gap: 12px;
     padding-left: 16px;
   }
-  :where(.clay-table) #result b {
+  :where(.clay-table) #result-t b {
     font-size: 19px;
   }
 }
@@ -1335,12 +1373,13 @@
 :where(.clay-table) .slides {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
   gap: 4px 28px;
 }
 :where(.clay-table) .slide {
   display: grid;
   grid-template-columns: 1fr auto;
+  column-gap: 14px;
   align-items: baseline;
 }
 :where(.clay-table) .slide > span {
@@ -2413,4 +2452,50 @@
   :where(.clay-table) #coach-tip {
     transform: none;
   }
+}
+
+/* ── the numbers to decide by ── one warm colour and more weight; the words around them step back */
+.clay-table.clay-table[data-kinh] {
+  --num: #ffd978;
+}
+.clay-table.clay-table[data-kinh]
+  :is(
+    #pot b,
+    #mine b,
+    #result-t i,
+    #result-t strong,
+    .pub b,
+    .line1 b,
+    .gauge p b,
+    .slide b,
+    .steps .top b,
+    .board dd,
+    .outs h3 b,
+    .duel b
+  ) {
+  color: var(--num);
+  font-style: normal;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.clay-table.clay-table[data-kinh] :is(.pub, .line1, .gauge p, .slide > span, #result-t p, #mine) {
+  font-weight: 500;
+}
+.clay-table.clay-table[data-kinh] :is(.pub, .gauge p, .slide) b {
+  font-size: 21px;
+}
+.clay-table.clay-table[data-kinh] #result-t i {
+  font-size: 24px;
+}
+.clay-table.clay-table[data-kinh] #mine b {
+  font-size: 22px;
+}
+/* not guessed yet: nothing to read there. #coach is needed to beat the id inside :is() above */
+.clay-table.clay-table[data-kinh] #coach .slide:has(input[data-blank]) b {
+  color: inherit;
+  opacity: 0.7;
+}
+/* graded: right and wrong keep their own colours */
+.clay-table.clay-table[data-kinh] #coach :is(.slide, .got):is(.ok, .bad) b {
+  color: inherit;
 }

@@ -4,9 +4,11 @@ import {
   isAppMode,
   isTableViewMode,
   isWebGLAvailable,
+  loadNavHidden,
   loadTableViewMode,
   parseAppUrlParams,
   resolveEffectiveTableMode,
+  saveNavHidden,
   saveTableViewMode,
   TABLE_VIEW_MODE_STORAGE_KEY,
 } from '../../src/ui/tableMode';
@@ -41,6 +43,16 @@ describe('tableMode preference, URL routing & WebGL fallback', () => {
 
     expect(saveTableViewMode('3d', storage)).toBe(true);
     expect(loadTableViewMode(storage)).toBe('3d');
+  });
+
+  it('keeps the top bar visible by default and remembers when it is hidden', () => {
+    const storage = createMemoryStorage();
+    expect(loadNavHidden(null)).toBe(false);
+    expect(loadNavHidden(storage)).toBe(false);
+    expect(saveNavHidden(true, storage)).toBe(true);
+    expect(loadNavHidden(storage)).toBe(true);
+    saveNavHidden(false, storage);
+    expect(loadNavHidden(storage)).toBe(false);
   });
 
   it('normalizes whitespace/case and recovers safely from corrupt or blocked storage', () => {

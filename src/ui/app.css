@@ -55,6 +55,64 @@ body {
   outline-offset: 2px;
 }
 
+.accate-mode-nav .accate-nav-hide {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+
+.accate-nav-show {
+  position: absolute;
+  z-index: 30;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(16, 24, 21, 0.62);
+  color: #f5eee2;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.accate-nav-show:active {
+  transform: scale(0.96);
+}
+
+.accate-nav-show:focus-visible {
+  outline: 2px solid #edc28d;
+  outline-offset: 2px;
+}
+
+/* pages with a title in that corner make room for the button */
+.accate-nav-show ~ * :is(.sb-topbar, .drill-topbar):is(.sb-topbar, .drill-topbar) {
+  padding-left: 60px;
+}
+
+.accate-nav-hide svg,
+.accate-nav-show svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .accate-nav-show:hover {
+    background: rgba(16, 24, 21, 0.9);
+  }
+}
+
 .accate-webgl-note {
   color: #f4c668;
   font-size: 0.82rem;

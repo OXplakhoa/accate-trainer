@@ -9,7 +9,7 @@ export const SHELL = `
   <div id="plates" aria-hidden="true"></div>
   <div id="bets" aria-hidden="true"></div>
   <div id="pot"><span>Pot</span> <b id="pot-n">0</b></div>
-  <div id="result" role="status" hidden><div><b id="result-t"></b><span id="why" hidden></span></div><button id="review" type="button" hidden>Xem lại</button><button id="new" type="button" hidden>Bàn mới</button><button id="next" type="button">Ván mới</button></div>
+  <div id="result" role="status" hidden><div><div id="result-t"></div><span id="why" hidden></span></div><button id="review" type="button" hidden>Xem lại</button><button id="new" type="button" hidden>Bàn mới</button><button id="next" type="button">Ván mới</button></div>
   <section id="dock" aria-label="Lượt của bạn">
     <div id="own"><p id="mine"><span>Chip của bạn </span><b id="mine-n"></b></p><button id="peek" type="button" hidden>${icon('<rect x="4" y="5" width="10" height="14" rx="2"/><path d="M14 7l4.4 1.2a2 2 0 011.4 2.4l-1.9 7a2 2 0 01-2.4 1.4L12 18.4"/>')}<span>Giữ để hé bài</span></button></div>
     <section id="coach" aria-label="Bảng số" hidden></section>
