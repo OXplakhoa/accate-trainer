@@ -159,6 +159,7 @@ export function makeScene(
     o.traverse((x) => {
       const m = x as Part;
       m.geometry?.dispose();
+      if (x instanceof THREE.InstancedMesh) x.dispose(); // its per-copy buffers are not in the geometry
       for (const q of [m.material].flat() as (THREE.MeshStandardMaterial | undefined)[]) {
         q?.map?.dispose();
         q?.dispose();

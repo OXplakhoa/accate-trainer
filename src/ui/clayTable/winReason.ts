@@ -1,5 +1,5 @@
 import { compareHands, type HandValue } from '../../engine/handEval';
-import type { HandOutcome } from '../../engine/handTypes';
+import type { HandOutcome, SeatState } from '../../engine/handTypes';
 import type { PotAward } from '../../engine/showdown';
 import { formatCardRank } from '../sandbox/format';
 
@@ -61,11 +61,39 @@ function whyIn(pot: PotAward, id: string): Why {
   return say(`${me.text}, ${word} ${rank(mine.ranks[at])}`, ` thắng ${rank(next.ranks[at])}`);
 }
 
+type Paid = Pick<SeatState, 'playerId' | 'totalContribution'>;
+
+/**
+ * The part of a bet nobody called: its owner gets it back, so it is not won.
+ * The engine names it at a showdown. When everyone folds it hands over the whole pot,
+ * and what no other seat matched has to be worked out here.
+ */
+export function uncalled(
+  o: HandOutcome | null | undefined,
+  seats: readonly Paid[],
+): { readonly playerId: string; readonly amount: number } | null {
+  if (!o) return null;
+  if (o.kind === 'showdown') return o.resolution.uncalledRefund;
+  const put = (own: boolean) =>
+    Math.max(
+      0,
+      ...seats.filter((s) => (s.playerId === o.winnerId) === own).map((s) => s.totalContribution),
+    );
+  const amount = put(true) - put(false);
+  return amount > 0 ? { playerId: o.winnerId, amount } : null;
+}
+
 /** Who won, how much, and what beat the next best hand. Main pot winner first. */
-export function winLines(o: HandOutcome | null | undefined): WinLine[] {
+export function winLines(o: HandOutcome | null | undefined, seats: readonly Paid[]): WinLine[] {
   if (!o) return [];
   if (o.kind === 'fold-win')
-    return [{ playerIds: [o.winnerId], amount: o.potAmount, ...say('', 'Mọi người đã fold') }];
+    return [
+      {
+        playerIds: [o.winnerId],
+        amount: o.potAmount - (uncalled(o, seats)?.amount ?? 0),
+        ...say('', 'Mọi người đã fold'),
+      },
+    ];
   const lines = new Map<string, WinLine>();
   // from the pots, not totalPayouts: those also hold uncalled chips a player only got back
   for (const pot of o.resolution.potAwards) {

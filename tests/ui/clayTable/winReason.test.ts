@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCards, type Card } from '../../../src/engine/cards';
 import { evaluateHand } from '../../../src/engine/handEval';
 import type { HandOutcome } from '../../../src/engine/handTypes';
-import { winLines } from '../../../src/ui/clayTable/winReason';
+import { uncalled, winLines } from '../../../src/ui/clayTable/winReason';
 
 type Pot = {
   hands: Record<string, string>;
@@ -35,8 +35,10 @@ function showdownWith(back: Record<string, number>, board: string, ...pots: Pot[
     },
   } as unknown as HandOutcome;
 }
+const paid = (put: Record<string, number>) =>
+  Object.entries(put).map(([playerId, totalContribution]) => ({ playerId, totalContribution }));
 const why = (board: string, win: string, lose: string) =>
-  winLines(showdown(board, { hands: { a: win, b: lose }, pays: { a: 480 } }))[0]!.why;
+  winLines(showdown(board, { hands: { a: win, b: lose }, pays: { a: 480 } }), [])[0]!.why;
 
 describe('winLines', () => {
   it('names the pair and the hand it beat', () => {
@@ -58,7 +60,7 @@ describe('winLines', () => {
   });
   it('marks the kicker as part of the winning hand, not what it beat', () => {
     const o = showdown('Ad 9h 7s 4c 2d', { hands: { a: 'Ah Ks', b: 'Ac Qs' }, pays: { a: 480 } });
-    expect(winLines(o)[0]!.key).toBe('Pair A, kicker K');
+    expect(winLines(o, [])[0]!.key).toBe('Pair A, kicker K');
   });
   it('says bài cào settled a tie', () => {
     const o = showdown('Ad Kh Qs Jc Td', {
@@ -66,7 +68,7 @@ describe('winLines', () => {
       pays: { a: 90 },
       tie: 'bai-cao',
     });
-    expect(winLines(o)).toEqual([
+    expect(winLines(o, [])).toEqual([
       {
         playerIds: ['a'],
         key: 'Straight tới A',
@@ -81,7 +83,7 @@ describe('winLines', () => {
       pays: { a: 45, b: 45 },
       tie: 'split',
     });
-    expect(winLines(o)).toEqual([
+    expect(winLines(o, [])).toEqual([
       {
         playerIds: ['a', 'b'],
         key: 'Straight tới A',
@@ -98,7 +100,7 @@ describe('winLines', () => {
       { hands: { a: '9h 9s', b: `${b} Ah`, c: `${c} Kd` }, pays: { a: 90 } },
       { hands: { b: `${b} Ah`, c: `${c} Kd` }, pays: { b: 200 } },
     );
-    expect(winLines(o)).toEqual([
+    expect(winLines(o, [])).toEqual([
       {
         playerIds: ['a'],
         key: 'Three of a kind 9',
@@ -115,7 +117,7 @@ describe('winLines', () => {
       pays: { a: 15, b: 15 },
       tie: 'split' as const,
     };
-    const lines = winLines(showdownWith({ a: 40 }, board, one));
+    const lines = winLines(showdownWith({ a: 40 }, board, one), []);
     expect(lines.map((l) => [l.playerIds, l.amount])).toEqual([[['a', 'b'], 15]]);
   });
   it('keeps a tied main pot apart from the side pot one of them won outright', () => {
@@ -126,7 +128,7 @@ describe('winLines', () => {
       { hands: { a, b, c }, pays: { a: 45, b: 45 }, tie: 'split' },
       { hands: { b, c }, pays: { b: 200 } },
     );
-    expect(winLines(o).map((l) => [l.playerIds, l.amount, l.why])).toEqual([
+    expect(winLines(o, []).map((l) => [l.playerIds, l.amount, l.why])).toEqual([
       [['a', 'b'], 45, 'Pair A, bài bằng nhau'],
       [['b'], 200, 'Pair A thắng Pair Q'],
     ]);
@@ -138,7 +140,7 @@ describe('winLines', () => {
       { hands: { a, b, c }, pays: { a: 90 } },
       { hands: { a, c }, pays: { a: 200 } },
     );
-    expect(winLines(o).map((l) => [l.amount, l.why])).toEqual([[290, 'Pair A thắng Pair K']]);
+    expect(winLines(o, []).map((l) => [l.amount, l.why])).toEqual([[290, 'Pair A thắng Pair K']]);
   });
   it('says nobody was left in a side pot instead of naming the losing hand', () => {
     const o = showdown(
@@ -146,7 +148,7 @@ describe('winLines', () => {
       { hands: { a: 'Ah Ks', c: '7c Qs' }, pays: { a: 60 } },
       { hands: { c: '7c Qs' }, pays: { c: 60 } },
     );
-    expect(winLines(o)[1]).toEqual({
+    expect(winLines(o, [])[1]).toEqual({
       playerIds: ['c'],
       key: '',
       amount: 60,
@@ -154,9 +156,21 @@ describe('winLines', () => {
     });
   });
   it('says everyone folded, and nothing before the hand ends', () => {
-    expect(winLines({ kind: 'fold-win', winnerId: 'a', potAmount: 60 } as HandOutcome)).toEqual([
+    const o = { kind: 'fold-win', winnerId: 'a', potAmount: 60 } as HandOutcome;
+    expect(winLines(o, paid({ a: 20, b: 20, c: 20 }))).toEqual([
       { playerIds: ['a'], key: '', amount: 60, why: 'Mọi người đã fold' },
     ]);
-    expect(winLines(null)).toEqual([]);
+    expect(winLines(null, [])).toEqual([]);
+  });
+  it('leaves out the bet nobody called when everyone folds', () => {
+    // all-in for 500, and the biggest other seat had put in 10: 490 was never matched
+    const o = { kind: 'fold-win', winnerId: 'a', potAmount: 525 } as HandOutcome;
+    const seats = paid({ a: 500, b: 5, c: 5, d: 5, e: 10 });
+    expect(uncalled(o, seats)).toEqual({ playerId: 'a', amount: 490 });
+    expect(winLines(o, seats)[0]!.amount).toBe(35);
+  });
+  it('gives nothing back when a folded player had put in as much', () => {
+    const o = { kind: 'fold-win', winnerId: 'a', potAmount: 60 } as HandOutcome;
+    expect(uncalled(o, paid({ a: 20, b: 40 }))).toBeNull();
   });
 });

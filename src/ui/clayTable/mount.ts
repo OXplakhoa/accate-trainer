@@ -21,7 +21,7 @@ import {
   type Pay,
 } from './change';
 import { SHELL } from './shell';
-import { winLines } from './winReason';
+import { uncalled, winLines } from './winReason';
 import * as G from '../sandbox/controller';
 import { buildSandboxTableView } from '../sandbox/tableView';
 import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
@@ -868,7 +868,7 @@ export async function mountClayTable(
     if (over && resultFor !== handKey) {
       resultFor = handKey;
       $('result-t').replaceChildren(
-        ...winLines(h.outcome).map((w) => {
+        ...winLines(h.outcome, h.seats).map((w) => {
           const line = document.createElement('p'),
             who = document.createElement('b'),
             won = document.createElement('span'),
@@ -935,8 +935,7 @@ export async function mountClayTable(
     const quiet = performance.now() < tellAt;
     el.dataset.st = l.isWinner && !quiet ? 'win' : l.status;
     const a = q.status === 'folded' ? { type: 'fold', amount: 0 } : l.lastAction;
-    const end = s.hand?.outcome,
-      back = end?.kind === 'showdown' ? end.resolution.uncalledRefund : null; // their own chips, not won
+    const back = uncalled(s.hand?.outcome, s.hand?.seats ?? []); // their own chips, not won
     const won =
         l.isWinner && !quiet
           ? sum(spot.live.payoutTransfers.find((x) => x.seatId === id)?.chips) -

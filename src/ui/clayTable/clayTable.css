@@ -2217,11 +2217,16 @@
 }
 
 /* ── own chips: the total sits above the peek button ── */
+/* the empty part of the box lies over the result bar's button, so only the peek button takes the mouse */
 :where(.clay-table) #own {
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
+}
+:where(.clay-table) #own #peek {
+  pointer-events: auto;
 }
 :where(.clay-table) #mine {
   margin: 0;
