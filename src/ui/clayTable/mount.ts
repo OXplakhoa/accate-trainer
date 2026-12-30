@@ -2,6 +2,7 @@ import { loadClay, chipGeo, shX, shY } from './clay';
 import { KNOCK, makeScene } from './scene';
 import { cardBack } from './backs';
 import { setSkin } from '../drill3d/scene/skin';
+import { antesLandMs } from '../drill3d/scene/tableMotion';
 import { rate, onTouch, resetFlights, stage, type Touch } from '../drill3d/scene/flights';
 import type { LiveSceneDetails, SceneTableSnapshot } from '../drill3d/contract';
 import { say, setVoices, speaks, stopVoices } from './voice';
@@ -373,8 +374,9 @@ export async function mountClayTable(
         if (quiet) snd.playChip(5);
         else {
           potWas = 0;
-          potUntil = now + land(190);
-          wait(paint, land(190) + 10);
+          const down = land(antesLandMs(e.playerIds.length));
+          potUntil = now + down;
+          wait(paint, down + 10);
         }
         hold(500);
         break;
@@ -492,7 +494,11 @@ export async function mountClayTable(
   function step(now: number) {
     if (paused || shuffling || root.dataset.gl || document.hidden || coachUi.reading) return;
     const h = s.hand; // the table waits while you read the answer
-    if (dealing && !T.busy()) dealing = false;
+    if (dealing && !T.busy()) {
+      dealing = false;
+      if (peekWaits) lift();
+      paint();
+    }
     if (!h || T.busy() || now < waitUntil) return;
     if (queue.length) {
       show(queue.shift()!);
@@ -719,6 +725,7 @@ export async function mountClayTable(
         h.activePlayerId === 'hero' &&
         !queue.length &&
         !shuffling &&
+        !dealing &&
         !coachUi.reading,
       st = seatOf('hero'),
       over = h?.phase === 'complete' && !shuffling;
@@ -1069,15 +1076,26 @@ export async function mountClayTable(
     el.addEventListener('blur', u);
     return { d, u };
   }
+  /** pressed while the cards are still flying: they are lifted once they have landed */
+  let peekWaits = false;
+  function lift() {
+    peekWaits = false;
+    T.setPeek(true);
+    snd.playPeek();
+    const o = T.rivals;
+    T.look(o[Math.floor(Math.random() * o.length)]!, T.cardsOf('hero'), 1100, 250);
+  }
   const peek = hold(
     $('peek'),
     () => {
-      T.setPeek(true);
-      snd.playPeek();
-      const o = T.rivals;
-      T.look(o[Math.floor(Math.random() * o.length)]!, T.cardsOf('hero'), 1100, 250);
+      if (dealing) peekWaits = true;
+      else lift();
     },
     () => {
+      if (peekWaits) {
+        peekWaits = false;
+        return;
+      }
       T.setPeek(false);
       snd.playPutBack();
     },
@@ -1421,7 +1439,8 @@ export async function mountClayTable(
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
-    const x = c.getContext('2d')!,
+    /* kept in main memory: reading it back from the graphics card would hold up the frame */
+    const x = c.getContext('2d', { willReadFrequently: true })!,
       im = x.createImageData(W, H),
       R = Math.min(28, H / 2),
       rim = 26;
