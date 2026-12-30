@@ -1,4 +1,4 @@
-import { audio, fetchSound } from './audio';
+import { audio, fetchSound, isClosedAudioError } from './audio';
 import FX from './assets/audio/fx.flac';
 import NOTES from './assets/audio/notes.mp3';
 import MAP from './assets/audio/bank.json';
@@ -80,17 +80,26 @@ class Desk {
     this.music.connect(this.duck);
     this.air = g(0);
     this.air.connect(this.duck);
-    this.ready = Promise.all([fetchSound(c, FX), fetchSound(c, NOTES)]).then(([f, m]) => {
-      this.fxBank = { buf: f, at: MAP.fx as unknown as Bank['at'], pitch: {} };
-      // find the marker click: decoders trim an mp3's lead-in differently
-      const d = m.getChannelData(0);
-      let hi = 0;
-      for (let i = 0; i < m.sampleRate * 0.14; i++) if (Math.abs(d[i]!) > Math.abs(d[hi]!)) hi = i;
-      const off = hi / m.sampleRate - MAP.click,
-        at: Bank['at'] = {};
-      for (const [k, l] of Object.entries(MAP.notes)) at[k] = l.map(([a, len]) => [a! + off, len!]);
-      this.notes = { buf: m, at, pitch: MAP.pitch as Bank['pitch'] };
-    });
+    this.ready = Promise.all([fetchSound(c, FX), fetchSound(c, NOTES)]).then(
+      ([f, m]) => {
+        if (c.state === 'closed') return;
+        this.fxBank = { buf: f, at: MAP.fx as unknown as Bank['at'], pitch: {} };
+        // find the marker click: decoders trim an mp3's lead-in differently
+        const d = m.getChannelData(0);
+        let hi = 0;
+        for (let i = 0; i < m.sampleRate * 0.14; i++)
+          if (Math.abs(d[i]!) > Math.abs(d[hi]!)) hi = i;
+        const off = hi / m.sampleRate - MAP.click,
+          at: Bank['at'] = {};
+        for (const [k, l] of Object.entries(MAP.notes))
+          at[k] = l.map(([a, len]) => [a! + off, len!]);
+        this.notes = { buf: m, at, pitch: MAP.pitch as Bank['pitch'] };
+      },
+      (e: unknown) => {
+        if (isClosedAudioError(e)) return;
+        throw e;
+      },
+    );
   }
   hit(name: string, vol: number, pan = 0, delay = 0, rate = 1) {
     const b = this.fxBank;
@@ -139,7 +148,7 @@ class Desk {
   }
 }
 let desk: Desk | null = null;
-const D = () => (mode === 'tat' ? null : desk),
+const D = () => (mode === 'tat' || desk?.c.state === 'closed' ? null : desk),
   key = () => TUNES[room] ?? TUNES.mua!;
 /** every sound the table can make; the names match the game's own TableSounds */
 export const table = {
@@ -310,7 +319,7 @@ function air(d: Desk, id: string): () => void {
   };
 }
 /** starts a room's band on a desk */
-function play(d: Desk, id: string): () => void {
+function play(d: Desk, id: string): (now?: boolean) => void {
   const c = d.c,
     t0 = c.currentTime,
     out = c.createGain();
@@ -337,8 +346,14 @@ function play(d: Desk, id: string): () => void {
     if (next < c.currentTime) next = c.currentTime + 0.05;
     while (next < c.currentTime + 1.2) next += bar(next);
   }, 200);
-  return () => {
+  return (now = false) => {
     clearInterval(iv);
+    if (now || c.state === 'closed') {
+      stopAir();
+      out.disconnect();
+      send.disconnect();
+      return;
+    }
     const t = c.currentTime;
     for (const g of [out, send]) {
       g.gain.cancelScheduledValues(t);
@@ -351,21 +366,22 @@ function play(d: Desk, id: string): () => void {
     }, 1600);
   };
 }
-let playing: { id: string; stop: () => void } | null = null;
+let playing: { id: string; stop: (now?: boolean) => void } | null = null;
 function sync() {
   const want = mode === 'phong';
   if (playing && (!want || playing.id !== room)) {
     playing.stop();
     playing = null;
-    if (!want && desk) desk.air.gain.setTargetAtTime(0, desk.c.currentTime, 0.25);
+    if (!want && desk && desk.c.state !== 'closed')
+      desk.air.gain.setTargetAtTime(0, desk.c.currentTime, 0.25);
   }
-  if (want && !playing && desk) {
+  if (want && !playing && desk && desk.c.state !== 'closed') {
     const me = { id: room, stop: () => {} };
     playing = me;
     const d = desk;
     void d.ready.then(
       () => {
-        if (playing === me) me.stop = play(d, me.id);
+        if (playing === me && d.notes && d.c.state !== 'closed') me.stop = play(d, me.id);
       },
       () => {}, // no sound files: the table plays on in silence
     );
@@ -373,12 +389,13 @@ function sync() {
 }
 export function setSound(m: SoundMode) {
   mode = m;
-  if (m !== 'tat' && !desk) {
+  if (m !== 'tat' && (!desk || desk.c.state === 'closed')) {
     const { c, out } = audio();
     desk = new Desk(c, out);
   }
   // off means off at once, not after the music has faded
-  desk?.master.gain.setTargetAtTime(m === 'tat' ? 0 : 0.9, desk.c.currentTime, 0.04);
+  if (desk && desk.c.state !== 'closed')
+    desk.master.gain.setTargetAtTime(m === 'tat' ? 0 : 0.9, desk.c.currentTime, 0.04);
   sync();
 }
 export function setAmbRoom(r: string) {
@@ -388,7 +405,7 @@ export function setAmbRoom(r: string) {
 /** Before the shared context closes. */
 export function stopSound() {
   mode = 'tat';
-  playing?.stop();
+  playing?.stop(true);
   playing = null;
   desk = null;
 }
