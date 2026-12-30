@@ -849,7 +849,8 @@ export async function mountClayTable(
       $<HTMLButtonElement>('fold').disabled = !v.canFold;
     }
     // your turn: the pot you can win by calling, without the chips that go back to the bettor (D52)
-    $('pot-n').textContent = String(mine && v.callAmount ? v.callablePot : potNow());
+    potCallable = mine && v.callAmount && v.callablePot != null ? v.callablePot : null;
+    syncPotText();
     root.toggleAttribute('data-shuffling', shuffling);
     const open = {
       exchange: h?.phase === 'betting' && !shuffling,
@@ -1101,10 +1102,11 @@ export async function mountClayTable(
     }
     // just right of the pot's chips
     const [px, py, pk] = T.project(-0.5 + 0.19, 0.04, 0.44);
+    const potAmount = syncPotText();
     $('pot').style.transform =
       `translate(${Math.round(Math.max(14, Math.min(W - $('pot').offsetWidth - 14, px)))}px,${Math.round(py)}px) translate(0,-50%)`;
     $('pot').style.visibility =
-      pk && potNow() > 0 && T.peek < 0.05 && T.glance < 0.05 ? 'visible' : 'hidden';
+      pk && potAmount > 0 && T.peek < 0.05 && T.glance < 0.05 ? 'visible' : 'hidden';
     T.setDealing(dealing);
   });
 
@@ -1372,11 +1374,22 @@ export async function mountClayTable(
   );
   /** lifts the cover only once the new room's shaders are built and frames come quickly again */
   let potWas = 0,
-    potUntil = 0;
+    potUntil = 0,
+    potCallable: number | null = null;
   const potNow = () =>
     performance.now() < potUntil
       ? potWas
       : (spot?.pot ?? 0); /* the number stays on the pile until the pile leaves */
+  function syncPotText(): number {
+    const amount = potCallable ?? potNow();
+    if (amount > 0) {
+      const text = String(amount);
+      if ($('pot-n').textContent !== text) $('pot-n').textContent = text;
+    } else {
+      $('pot').style.visibility = 'hidden';
+    }
+    return amount;
+  }
   let tellAt = 0;
   T.setHush(() => performance.now() < tellAt); // the cards speak first, then the ring and the result line
   function settle() {
