@@ -17,6 +17,8 @@ import {
   type OutOfTurnCancelReason,
   type PublicTimelineEvent,
   type Rng,
+  formatStreetCap,
+  isUncappedStreet,
 } from '../../engine';
 import {
   formatBettingActionShort,
@@ -283,7 +285,7 @@ function* evaluateHeroDecisionSteps(
       ? 'Hô trước lượt'
       : 'Đúng lượt';
   const assumptionsVi: string[] = [
-    `Street: ${formatStreetLabel(snapshot.street, lang)} · Cap street: ${snapshot.streetCap} điểm.`,
+    `Street: ${formatStreetLabel(snapshot.street, lang)} · Cap street: ${formatStreetCap(snapshot.streetCap)}${isUncappedStreet(snapshot.streetCap) ? '' : ' điểm'}.`,
     isCancelledOot
       ? `Thời điểm quyết định: Hô sớm · đã hủy (${formatCancelReasonVi(record.cancelReason)}; lời hô không được thực hiện, chip đã trả về stack và không làm thay đổi pot thật — chấm theo thông tin công khai lúc hô trước khi reserve chip).`
       : isExecutedOot

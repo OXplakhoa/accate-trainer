@@ -6,6 +6,21 @@ import type { ShowdownResolution, TieBreakMode } from './showdown';
 
 export const ANTE = 5;
 export const STREET_CAP = 50;
+/**
+ * Street limit when `HandConfig.uncapped` is on (D53): the value of the whole 6,500-point chip set,
+ * so only a player's own stack limits a bet.
+ */
+export const UNCAPPED_STREET_LIMIT = 6500;
+
+export function isUncappedStreet(streetCap: number): boolean {
+  return streetCap === UNCAPPED_STREET_LIMIT;
+}
+
+/** what a person reads: the uncapped limit is only the size of the chip set, not a rule */
+export function formatStreetCap(streetCap: number): string {
+  return isUncappedStreet(streetCap) ? 'không cap' : String(streetCap);
+}
+
 export const BET_STEP = 5;
 export const MIN_PREFLOP_CAP = 5;
 export const MAX_PREFLOP_CAP = 50;
@@ -17,6 +32,8 @@ export type PlayerStatus = 'active' | 'folded' | 'all-in';
 export interface HandConfig {
   readonly enablePreflopBetting: boolean;
   readonly preflopCap: number;
+  /** D53: opt-in, no street limit on any betting street (preflop included). */
+  readonly uncapped: boolean;
   readonly tieBreakMode: TieBreakMode;
   readonly allowOutOfTurn: boolean;
   readonly dealerIndex: number;
@@ -25,6 +42,7 @@ export interface HandConfig {
 export const DEFAULT_HAND_CONFIG: HandConfig = Object.freeze({
   enablePreflopBetting: false,
   preflopCap: STREET_CAP,
+  uncapped: false,
   tieBreakMode: 'bai-cao',
   allowOutOfTurn: true,
   dealerIndex: 0,

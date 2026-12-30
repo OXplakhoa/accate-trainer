@@ -17,14 +17,16 @@ let now: { src: AudioBufferSourceNode; g: GainNode; rank: number; end: number } 
 const last: Record<string, number> = {};
 export const speaks = (who: string) => who in AT;
 function load() {
-  loading ??= fetchSound(audio().c, CLIPS).then(
+  if (buf || loading) return;
+  const p = fetchSound(audio().c, CLIPS).then(
     (b) => {
       buf = b;
     },
     () => {
-      loading = null; // the table plays on without voices; the next switch tries again
+      if (loading === p) loading = null; // the table plays on without voices; the next switch tries again
     },
   );
+  loading = p;
 }
 export function setVoices(v: boolean) {
   on = v;
@@ -36,10 +38,15 @@ function hush() {
   waiting = 0;
   if (!now) return;
   const { src, g } = now,
-    c = audio().c;
+    c = src.context;
   now = null;
+  if (c.state === 'closed') return;
   g.gain.setTargetAtTime(0, c.currentTime, 0.025);
-  src.stop(c.currentTime + 0.15);
+  try {
+    src.stop(c.currentTime + 0.15);
+  } catch {
+    /* already ended */
+  }
 }
 function play(who: string, mood: Mood, pan: number) {
   const { c, out } = audio();
@@ -83,6 +90,7 @@ export function say(who: string, mood: Mood, pan = 0, delay = 0) {
 }
 /** Before the shared context closes. */
 export function stopVoices() {
-  if (on) hush();
+  hush();
   on = false;
+  if (!buf) loading = null;
 }

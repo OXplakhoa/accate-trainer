@@ -159,6 +159,7 @@ export function makeScene(
     o.traverse((x) => {
       const m = x as Part;
       m.geometry?.dispose();
+      if (x instanceof THREE.InstancedMesh) x.dispose(); // its per-copy buffers are not in the geometry
       for (const q of [m.material].flat() as (THREE.MeshStandardMaterial | undefined)[]) {
         q?.map?.dispose();
         q?.dispose();
@@ -896,9 +897,10 @@ export function makeScene(
     room?.cam?.(c.camera);
     const folded = c.lastState.spot.live?.seats.find((x) => x.id === 'hero')?.status === 'folded',
       dealt = !!c.scene.userData.dealing && !!c.tabletop.hasActiveAnimations?.();
-    const mine = heldKey !== '' && c.lastState.spot.heroCards.length > 0 && !folded && !dealt;
+    const mine =
+      heldKey !== '' && c.lastState.spot.heroCards.length > 0 && !dealt && (!folded || peekP > 0);
     held.visible = mine && !hid.length;
-    if (!folded || hid.length) heroCards.visible = false;
+    if (!folded || mine || hid.length) heroCards.visible = false;
     else if (heldKey !== '') heroCards.visible = c.lastState.spot.heroCards.length > 0;
     stepOwn(dealt, folded);
     stage.fp = true;

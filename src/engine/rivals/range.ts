@@ -1,5 +1,5 @@
 import { createDeck, type Card, type Suit } from '../cards';
-import { STREET_CAP, type Street } from '../handTypes';
+import { STREET_CAP, isUncappedStreet, type Street } from '../handTypes';
 import { evaluateRivalHandProfile, type HandStrengthAssessment } from './handStrength';
 import {
   getActiveBehaviorParams,
@@ -132,13 +132,15 @@ function computeComboWeight(
     return clamp(Number(base.toFixed(4)), 0, 1);
   }
 
+  // Without a cap rivals size by the pot, so 50 and above all read as a full-size bet (D53).
+  const sizingCap = isUncappedStreet(streetCap) ? STREET_CAP : streetCap;
   const sizingAmount =
     action.type === 'bet'
-      ? (action.amount ?? streetCap * params.preferredSizingCapRatio)
+      ? (action.amount ?? sizingCap * params.preferredSizingCapRatio)
       : action.type === 'raise'
-        ? (action.raiseTo ?? streetCap * params.preferredSizingCapRatio)
+        ? (action.raiseTo ?? sizingCap * params.preferredSizingCapRatio)
         : 0;
-  const sizingRatio = clamp(sizingAmount / Math.max(streetCap, 1), 0.1, 1.0);
+  const sizingRatio = clamp(sizingAmount / Math.max(sizingCap, 1), 0.1, 1.0);
 
   switch (action.type) {
     case 'check': {

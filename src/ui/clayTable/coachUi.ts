@@ -13,6 +13,10 @@ const LABEL: Record<CoachField, string> = {
   toRiverPercent: 'Tới river',
   potOddsPercent: 'Pot odds',
 };
+type Term = CoachField | 'equity' | 'ev' | 'price' | 'range' | 'dirty' | 'chop' | 'duel';
+/** a poker word you can point at; what it means is written once, in `meaning` below */
+const term = (k: Term, label: string) =>
+  `<button type="button" class="term" data-term="${k}" aria-describedby="coach-tip">${label}</button>`;
 const n1 = (n: number) => Number(n.toFixed(1)).toLocaleString('vi-VN');
 const pc = (n: number | null | undefined) => (n == null ? '—' : `${n1(n)}%`);
 const unit = (f: CoachField) => (f === 'outs' ? '' : '%');
@@ -48,16 +52,45 @@ export function makeCoachUi(o: {
     pot = 0;
   const R = o.root;
   const names = (line: string, r: CoachReport) =>
-    r.equity.perRival
-      .reduce(
-        (v, x) =>
-          v.replace(
-            new RegExp(`(?<![\\p{L}\\p{N}_-])${x.playerId}(?![\\p{L}\\p{N}_-])`, 'gu'),
-            o.name(x.playerId),
-          ),
-        line,
-      )
-      .replace(/seed «([^»]+)»/g, (_, x: string) => `seed «…${x.slice(-18)}»`);
+    r.equity.perRival.reduce(
+      (v, x) =>
+        v.replace(
+          new RegExp(`(?<![\\p{L}\\p{N}_-])${x.playerId}(?![\\p{L}\\p{N}_-])`, 'gu'),
+          o.name(x.playerId),
+        ),
+      line,
+    );
+  /** what a word means, with this hand's own numbers once they may be shown */
+  const meaning = (k: Term): string => {
+    const t = o.turn(),
+      r = t?.report && (t.action || level === 'hien') ? t.report : null,
+      p = r?.potOdds,
+      ev = r?.ev.call ?? r?.ev.check;
+    switch (k) {
+      case 'outs':
+        return 'Những lá chưa mở mà nếu ra thì bạn từ thua thành thắng.';
+      case 'nextCardPercent':
+        return 'Khả năng lá mở kế tiếp là một trong các outs của bạn.';
+      case 'toRiverPercent':
+        return 'Khả năng trúng ít nhất một out khi mở hết các lá còn lại, tới river.';
+      case 'potOddsPercent':
+        return `Mức thắng tối thiểu để call không bị lỗ.${p ? ` Bạn trả ${p.callAmount} để giành pot ${p.potBeforeCall}, nên cần thắng từ ${pc(p.requiredEquityPercent)} trở lên.` : ''}`;
+      case 'equity':
+        return `Cơ hội thắng của bạn nếu đi tới lúc lật bài.${r ? ` ${pc(r.equity.effectiveEquity * 100)} nghĩa là chơi lại 100 lần, bạn ăn được khoảng ${Math.round(r.equity.effectiveEquity * 100)} lần.` : ''}`;
+      case 'ev':
+        return `Số chip lời hoặc lỗ trung bình nếu gặp lại đúng tình huống này nhiều lần.${ev ? ` Ở đây là ${ev.ev < 0 ? 'lỗ' : 'lời'} khoảng ${n1(Math.abs(ev.ev))} chip mỗi lần.` : ''}`;
+      case 'price':
+        return 'Pot đang lớn gấp mấy lần số chip bạn phải trả. Càng lớn thì call càng rẻ.';
+      case 'range':
+        return 'Tất cả những bài đối thủ có thể đang cầm, đoán từ cách họ vừa đánh.';
+      case 'dirty':
+        return 'Lá này giúp bạn thắng vài bài của đối thủ nhưng vẫn thua nhiều bài khác, nên không tính vào outs.';
+      case 'chop':
+        return 'Lá này làm hai bên bằng bài, pot chia đều.';
+      case 'duel':
+        return 'Cơ hội thắng của bạn nếu chỉ đấu với một mình người đó.';
+    }
+  };
 
   const verdict = (t: Turn) => {
     const c = t.report!.clearSpot,
@@ -72,46 +105,45 @@ export function makeCoachUi(o: {
     if (!c.isClearSpot) return '<strong>Sát nút</strong>';
     return `<strong>Nên ${ACT[c.recommendedAction ?? ''] ?? c.recommendedAction}</strong>`;
   };
+  const row = (k: string, v: string, note = '') =>
+    `<div><dt>${k}</dt><dd>${v}${note ? `<small>${note}</small>` : ''}</dd></div>`;
+  const evRow = (r: CoachReport) => {
+    const x = r.ev.call ?? r.ev.check;
+    return row(
+      term('ev', r.ev.check && !r.ev.call ? 'EV check' : 'EV call'),
+      x ? `${x.ev > 0 ? '+' : ''}${n1(x.ev)} chip` : '—',
+    );
+  };
   /** every number of the old panel, grouped by the question it answers */
   const board = (t: Turn) => {
     const r = t.report!,
       h = r.hitPercent,
       p = r.potOdds,
       e = r.equity,
-      u = r.outs,
-      call = r.ev.call,
-      check = r.ev.check;
-    const row = (k: string, v: string, note = '') =>
-      `<div><dt>${k}</dt><dd>${v}${note ? `<small>${note}</small>` : ''}</dd></div>`;
+      u = r.outs;
     const out: string[] = [],
       seen = level === 'tu' ? fields : []; // already marked in the strip above: do not say it twice
 
     if (!seen.includes('potOddsPercent'))
       out.push(
         row(
-          'Pot odds',
+          term('potOddsPercent', 'Pot odds'),
           p ? pc(p.requiredEquityPercent) : '—',
           p ? p.potToCallLabel.replace('.', ',') : 'Không phải trả gì',
         ),
       );
     out.push(
       row(
-        'Equity',
+        term('equity', 'Equity'),
         pc(e.effectiveEquity * 100),
         e.pots.length > 1 ? `pot chính ${pc(e.overall.equity * 100)}` : '',
       ),
     );
-    out.push(
-      row(
-        check && !call ? 'EV check' : 'EV call',
-        call ? n1(call.ev) : check ? n1(check.ev) : '—',
-        `ước tính, fold = ${n1(r.ev.fold.ev)}`,
-      ),
-    );
+    out.push(evRow(r));
     if (h && !seen.length) {
       out.push(
         row(
-          'Trúng 1 lá',
+          term('nextCardPercent', 'Trúng 1 lá'),
           pc(h.nextCardPercent),
           h.ruleOf2Percent == null ? '' : `nhẩm ×2: ${pc(h.ruleOf2Percent)}`,
         ),
@@ -119,7 +151,7 @@ export function makeCoachUi(o: {
       if (h.toRiverPercent != null)
         out.push(
           row(
-            'Tới river',
+            term('toRiverPercent', 'Tới river'),
             pc(h.toRiverPercent),
             h.ruleOf4Percent == null
               ? ''
@@ -139,27 +171,31 @@ export function makeCoachUi(o: {
       : '';
     if (quick) out.push(row('Nhẩm nhanh', `<span class="quick">${quick}</span>`));
     if (p && seen.includes('potOddsPercent'))
-      out.push(row('Pot : trả', p.potToCallLabel.replace('.', ',')));
+      out.push(row(term('price', 'Pot : trả'), p.potToCallLabel.replace('.', ',')));
     const q = parts(t),
       outs = u
-        ? `<section class="outs"><h3>Outs <b>${u.count}</b></h3>${u.cards.length ? `<p class="cards">${u.cards.map(card).join('')}</p>` : ''}${q.weak}</section>`
+        ? `<section class="outs"><h3>${term('outs', 'Outs')} <b>${u.count}</b></h3>${u.cards.length ? `<p class="cards">${u.cards.map(card).join('')}</p>` : ''}${q.weak}</section>`
         : '';
-    return `<dl>${out.join('')}</dl>${outs}${q.duel}<details><summary>Giả định</summary>${q.notes}</details>`;
+    return `<dl>${out.join('')}</dl>${outs}${q.duel}<details><summary>Cách tính</summary>${q.notes}</details>`;
   };
   const parts = (t: Turn) => {
     const r = t.report!,
       e = r.equity,
       u = r.outs;
     const weak = u
-      ? `${u.dirty.length ? `<p class="cards dim"><span>Bẩn ${u.dirty.length}</span>${few(u.dirty)}</p>` : ''}${u.chop.length ? `<p class="cards dim"><span>Chia pot ${u.chop.length}</span>${few(u.chop)}</p>` : ''}`
+      ? `${u.dirty.length ? `<p class="cards dim"><span>${term('dirty', 'Outs bẩn')} ${u.dirty.length}</span>${few(u.dirty)}</p>` : ''}${u.chop.length ? `<p class="cards dim"><span>${term('chop', 'Chia pot')} ${u.chop.length}</span>${few(u.chop)}</p>` : ''}`
       : '';
     const duel = e.perRival.length
-      ? `<section class="duel"><h3>Đấu riêng từng người</h3>${e.perRival.map((x) => `<p><span>${o.name(x.playerId)}</span><u><s style="transform:scaleX(${x.equity.toFixed(3)})"></s></u><b>${pc(x.equity * 100)}</b></p>`).join('')}</section>`
+      ? `<section class="duel"><h3>${term('duel', 'Đấu riêng từng người')}</h3>${e.perRival.map((x) => `<p><span>${o.name(x.playerId)}</span><u><s style="transform:scaleX(${x.equity.toFixed(3)})"></s></u><b>${pc(x.equity * 100)}</b></p>`).join('')}</section>`
       : '';
+    // the report also carries sample counts, seeds and method names for tests; none of that helps at the table
+    const all = [
+        ...e.overall.notesVi,
+        ...e.perRival.flatMap((x) => x.notesVi),
+        ...e.pots.flatMap((x) => x.estimate?.notesVi ?? []),
+      ],
+      shaky = all.some((x) => /^(Không đạt|Không lấy|Các range xung đột)/.test(x));
     const notes = uniq([
-      ...e.overall.notesVi,
-      ...e.perRival.flatMap((x) => x.notesVi),
-      ...e.pots.flatMap((x) => x.estimate?.notesVi ?? []),
       ...(e.pots.length > 1
         ? [
             `Equity là trung bình theo từng pot: ${e.pots
@@ -168,11 +204,16 @@ export function makeCoachUi(o: {
               .join(', ')}.`,
           ]
         : []),
-      `${e.overall.samples} mẫu.`,
-      ...(u?.assumptionsVi ?? []),
-      ...r.assumptionsVi,
+      ...r.assumptionsVi.filter((x) => x.startsWith('Người chưa hành động')),
+      ...(shaky ? ['Lượt này khó đoán bài đối thủ, nên các số trên chỉ gần đúng.'] : []),
     ]);
-    return { weak, duel, notes: notes.map((x) => `<p>${esc(names(x, r))}</p>`).join('') };
+    return {
+      weak,
+      duel,
+      notes:
+        `<p>Máy đoán ${term('range', 'range')} của từng người rồi chia thử bài ${e.overall.samples} lần, nên các số là ước tính.</p>` +
+        notes.map((x) => `<p>${esc(names(x, r))}</p>`).join(''),
+    };
   };
 
   /** the worked answer, in the order the lessons teach it: outs, chance to hit, price, share, compare */
@@ -198,7 +239,7 @@ export function makeCoachUi(o: {
     if (u)
       out.push(
         step(
-          'Outs',
+          term('outs', 'Outs'),
           String(u.count),
           u.cards.length && u.cards.length <= 15
             ? `<p class="cards">${u.cards.map(card).join('')}</p>`
@@ -211,7 +252,7 @@ export function makeCoachUi(o: {
         four = h.ruleOf4Percent;
       out.push(
         step(
-          'Trúng 1 lá',
+          term('nextCardPercent', 'Trúng 1 lá'),
           pc(h.nextCardPercent),
           h.ruleOf2Percent == null || !u.count
             ? ''
@@ -222,7 +263,7 @@ export function makeCoachUi(o: {
       if (h.toRiverPercent != null)
         out.push(
           step(
-            'Tới river',
+            term('toRiverPercent', 'Tới river'),
             pc(h.toRiverPercent),
             four == null || !u.count
               ? ''
@@ -236,14 +277,16 @@ export function makeCoachUi(o: {
     if (p && need !== null)
       out.push(
         step(
-          'Pot odds',
+          term('potOddsPercent', 'Pot odds'),
           pc(need),
           how(`cần thắng ít nhất: ${p.callAmount} / (${p.potBeforeCall} + ${p.callAmount})`) +
             bar(need, 'need'),
           'potOddsPercent',
         ),
       );
-    out.push(step('Equity', pc(have), how('phần pot bạn đang có') + bar(have, 'have')));
+    out.push(
+      step(term('equity', 'Equity'), pc(have), how('cơ hội thắng của bạn') + bar(have, 'have')),
+    );
     const c = r.clearSpot,
       win = need !== null && have > need;
     const end =
@@ -255,11 +298,9 @@ export function makeCoachUi(o: {
   const more = (t: Turn) => {
     const r = t.report!,
       u = r.outs,
-      call = r.ev.call,
-      check = r.ev.check,
       e = r.equity;
     const p = parts(t);
-    return `<details><summary>Chi tiết</summary><dl><div><dt>${check && !call ? 'EV check' : 'EV call'}</dt><dd>${call ? n1(call.ev) : check ? n1(check.ev) : '—'}<small>ước tính, fold = ${n1(r.ev.fold.ev)}</small></dd></div>${r.potOdds ? `<div><dt>Pot : trả</dt><dd>${r.potOdds.potToCallLabel.replace('.', ',')}</dd></div>` : ''}${e.pots.length > 1 ? `<div><dt>Pot chính</dt><dd>${pc(e.overall.equity * 100)}</dd></div>` : ''}</dl>${u && (u.dirty.length || u.chop.length) ? `<section class="outs">${p.weak}</section>` : ''}${p.duel}${p.notes}</details>`;
+    return `<details><summary>Chi tiết</summary><dl>${evRow(r)}${r.potOdds ? row(term('price', 'Pot : trả'), r.potOdds.potToCallLabel.replace('.', ',')) : ''}${e.pots.length > 1 ? row('Pot chính', pc(e.overall.equity * 100)) : ''}</dl>${u && (u.dirty.length || u.chop.length) ? `<section class="outs">${p.weak}</section>` : ''}${p.duel}${p.notes}</details>`;
   };
 
   const mark = (t: Turn, f: CoachField) => {
@@ -270,7 +311,7 @@ export function makeCoachUi(o: {
     return `<div class="got ${skip ? 'skip' : good ? 'ok' : 'bad'}"><span>${LABEL[f]}</span><b>${skip ? '' : `<em>${good ? '✓' : '✗'}</em> `}${n1(g.expected)}${unit(f)}</b>${skip || g.delta === 0 ? '' : `<small>lệch ${n1(Math.abs(g.delta!))}${f === 'outs' ? '' : ' điểm'}</small>`}</div>`;
   };
   const box = (f: CoachField) =>
-    `<label class="ask"><span>${LABEL[f]}</span><span class="in"><input id="c-${f}" data-f="${f}" type="text" inputmode="${f === 'outs' ? 'numeric' : 'decimal'}" autocomplete="off" maxlength="5" value="${esc(text[f] ?? '')}">${unit(f)}</span></label>`;
+    `<label class="ask"><span class="term" data-term="${f}">${LABEL[f]}</span><span class="in"><input id="c-${f}" data-f="${f}" type="text" inputmode="${f === 'outs' ? 'numeric' : 'decimal'}" autocomplete="off" maxlength="5" value="${esc(text[f] ?? '')}">${unit(f)}</span></label>`;
   const TOP: Record<CoachField, number> = {
     outs: 20,
     nextCardPercent: 60,
@@ -278,7 +319,7 @@ export function makeCoachUi(o: {
     potOddsPercent: 60,
   };
   const slider = (f: CoachField) =>
-    `<label class="slide"><span>${LABEL[f]}</span><b id="v-${f}">${text[f] ? text[f] + unit(f) : '?'}</b><input id="c-${f}" data-f="${f}" type="range" min="0" max="${TOP[f]}" step="1" value="${text[f] ?? 0}"${text[f] ? '' : ' data-blank'} aria-valuetext="${text[f] ? text[f] + unit(f) : 'chưa đoán'}"></label>`;
+    `<label class="slide"><span class="term" data-term="${f}">${LABEL[f]}</span><b id="v-${f}">${text[f] ? text[f] + unit(f) : '?'}</b><input id="c-${f}" data-f="${f}" type="range" min="0" max="${TOP[f]}" step="1" value="${text[f] ?? 0}"${text[f] ? '' : ' data-blank'} aria-valuetext="${text[f] ? text[f] + unit(f) : 'chưa đoán'}"></label>`;
   /** the same scale after you act: your guess is the hollow ring, the answer is the solid mark, the gap is the miss */
   const scale = (t: Turn, f: CoachField) => {
     const g = t.grade!.fields[f];
@@ -338,6 +379,81 @@ export function makeCoachUi(o: {
       : '';
     return `${body}<div class="head">${head}${btn}</div>`;
   }
+  /* One card for every word, kept outside R because each draw replaces what is inside R.
+     The first one waits, so crossing the slip shows nothing; the next word answers at once. */
+  const tip = document.createElement('div');
+  tip.id = 'coach-tip';
+  tip.setAttribute('role', 'tooltip');
+  R.after(tip);
+  let at: HTMLElement | null = null,
+    wait = 0,
+    left = -Infinity;
+  const showTip = (el: HTMLElement, now: boolean) => {
+    window.clearTimeout(wait);
+    if (el === at) return;
+    const next = !!at || performance.now() - left < 300;
+    const go = () => {
+      if (!el.isConnected) return;
+      at = el;
+      tip.textContent = meaning(el.dataset.term as Term);
+      tip.toggleAttribute('data-instant', next || now);
+      const a = el.getBoundingClientRect(),
+        b = R.getBoundingClientRect(),
+        w = tip.offsetWidth,
+        h = tip.offsetHeight,
+        gap = 10,
+        right = b.right + gap + w <= innerWidth - 8,
+        side = right || b.left - gap - w >= 8;
+      // beside the slip when there is room, so the numbers being explained stay readable
+      const x = side
+          ? right
+            ? b.right + gap
+            : b.left - gap - w
+          : Math.min(Math.max(8, a.left), innerWidth - w - 8),
+        below = a.bottom + gap + h <= innerHeight - 8,
+        y = side
+          ? Math.min(Math.max(8, a.top - 12), innerHeight - h - 8)
+          : below
+            ? a.bottom + gap
+            : a.top - gap - h;
+      tip.style.left = `${x}px`;
+      tip.style.top = `${y}px`;
+      tip.style.transformOrigin = side
+        ? `${right ? 'left' : 'right'} 22px`
+        : below
+          ? 'top left'
+          : 'bottom left';
+      tip.dataset.on = '';
+    };
+    if (now || next) go();
+    else wait = window.setTimeout(go, 300);
+  };
+  function hideTip() {
+    window.clearTimeout(wait);
+    if (!at) return;
+    at = null;
+    left = performance.now();
+    delete tip.dataset.on;
+  }
+  const termAt = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('[data-term]');
+  R.addEventListener('pointerover', (e) => {
+    const el = termAt(e);
+    if (el && e.pointerType !== 'touch') showTip(el, false);
+  });
+  R.addEventListener('pointerout', (e) => {
+    const el = termAt(e);
+    if (el && !el.contains(e.relatedTarget as Node | null)) hideTip();
+  });
+  R.addEventListener('focusin', (e) => {
+    const el = termAt(e);
+    if (el?.matches(':focus-visible')) showTip(el, true);
+  });
+  R.addEventListener('focusout', hideTip);
+  R.addEventListener('scroll', hideTip, true);
+  /* a click on a word must not take the keyboard away from the table */
+  R.addEventListener('mousedown', (e) => {
+    if (termAt(e)) e.preventDefault();
+  });
   function draw() {
     const t = o.turn(),
       out = t && level !== 'tat' ? html(t) : '';
@@ -350,6 +466,7 @@ export function makeCoachUi(o: {
       top = R.querySelector('.board')?.scrollTop ?? 0,
       notes = R.querySelector('details')?.open;
     drawn = out;
+    hideTip();
     R.innerHTML = out;
     if (notes) R.querySelector('details')?.setAttribute('open', '');
     const b = R.querySelector('.board');
@@ -397,9 +514,10 @@ export function makeCoachUi(o: {
       if (l[i + 1]) l[i + 1]!.focus();
       else el.blur();
     }
-    if (e.key === 'Escape' && open) {
-      toggle();
-    }
+    if (e.key === 'Escape' && at) {
+      e.stopPropagation();
+      hideTip();
+    } else if (e.key === 'Escape' && open) toggle();
   });
   const toggle = () => {
     open = !open;
@@ -407,8 +525,10 @@ export function makeCoachUi(o: {
     draw();
   };
   R.addEventListener('click', (e) => {
-    const el = e.target as HTMLElement;
-    if (el.closest('#c-see')) {
+    const el = e.target as HTMLElement,
+      word = termAt(e);
+    if (word) showTip(word, true);
+    else if (el.closest('#c-see')) {
       seen = true;
       o.tick();
       draw();

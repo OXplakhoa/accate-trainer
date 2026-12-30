@@ -42,6 +42,8 @@ export interface SandboxSettings {
   readonly enabledRivalIds: readonly RivalId[];
   readonly enablePreflopBetting: boolean;
   readonly preflopCap: number;
+  /** D53: no street cap from the next hand on */
+  readonly uncapped: boolean;
   readonly tieBreakMode: TieBreakMode;
   readonly allowOutOfTurn: boolean;
   readonly tournamentTimerSeconds: TournamentTimerSeconds;

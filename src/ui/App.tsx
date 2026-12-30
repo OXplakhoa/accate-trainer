@@ -1,10 +1,12 @@
-import { Activity, lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { Activity, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { HandState } from '../engine';
 import {
   isWebGLAvailable,
+  loadNavHidden,
   loadTableViewMode,
   parseAppUrlParams,
   resolveEffectiveTableMode,
+  saveNavHidden,
   saveTableViewMode,
   type AppMode,
   type TableViewMode,
@@ -34,6 +36,23 @@ export function App() {
   const [preferredTableMode, setPreferredTableMode] = useState<TableViewMode>(
     () => urlParams.tableOverride ?? loadTableViewMode(),
   );
+
+  const [navHidden, setNavHidden] = useState(() => loadNavHidden());
+  const navToggleRef = useRef<HTMLButtonElement>(null);
+  const navToggledRef = useRef(false);
+
+  const toggleNav = (hidden: boolean) => {
+    navToggledRef.current = true;
+    setNavHidden(hidden);
+    saveNavHidden(hidden);
+  };
+
+  // the pressed button is gone after a toggle, so keyboard focus moves to the one that undoes it
+  useEffect(() => {
+    if (navToggledRef.current) {
+      navToggleRef.current?.focus();
+    }
+  }, [navHidden]);
 
   const webglSupported = webglAvailable && !runtimeWebglFailed;
   const effectiveTableMode = resolveEffectiveTableMode({
@@ -99,50 +118,77 @@ export function App() {
 
   return (
     <>
-      <nav
-        className="accate-mode-nav"
-        aria-label="Chế độ chơi"
-        data-table-mode={effectiveTableMode}
-      >
-        <div className="accate-mode-nav__tabs">
-          <button type="button" aria-pressed={mode === 'drill'} onClick={openDrill}>
-            Luyện tập
-          </button>
-          <button type="button" aria-pressed={mode === 'sandbox'} onClick={openSandbox}>
-            Bàn Sandbox
-          </button>
-          <button type="button" aria-pressed={mode === 'tournament'} onClick={openTournament}>
-            Tournament
-          </button>
-        </div>
-
-        <div className="accate-mode-nav__table">
-          <div className="accate-table-toggle" role="group" aria-label="Kiểu bàn hiển thị">
-            <button
-              type="button"
-              data-table-toggle="3d"
-              aria-pressed={effectiveTableMode === '3d'}
-              disabled={!webglSupported}
-              onClick={() => handleTableModeChange('3d')}
-            >
-              Bàn 3D
+      {navHidden ? (
+        <button
+          ref={navToggleRef}
+          type="button"
+          className="accate-nav-show"
+          aria-label="Hiện thanh chọn chế độ"
+          title="Hiện thanh chọn chế độ"
+          onClick={() => toggleNav(false)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      ) : (
+        <nav
+          className="accate-mode-nav"
+          aria-label="Chế độ chơi"
+          data-table-mode={effectiveTableMode}
+        >
+          <div className="accate-mode-nav__tabs">
+            <button type="button" aria-pressed={mode === 'drill'} onClick={openDrill}>
+              Luyện tập
             </button>
-            <button
-              type="button"
-              data-table-toggle="2d"
-              aria-pressed={effectiveTableMode === '2d'}
-              onClick={() => handleTableModeChange('2d')}
-            >
-              Bàn 2D (nhẹ máy)
+            <button type="button" aria-pressed={mode === 'sandbox'} onClick={openSandbox}>
+              Bàn Sandbox
+            </button>
+            <button type="button" aria-pressed={mode === 'tournament'} onClick={openTournament}>
+              Tournament
             </button>
           </div>
-          {!webglSupported && (
-            <span className="accate-webgl-note" role="status">
-              Trình duyệt không hỗ trợ WebGL — đang dùng bàn 2D nhẹ máy
-            </span>
-          )}
-        </div>
-      </nav>
+
+          <div className="accate-mode-nav__table">
+            <div className="accate-table-toggle" role="group" aria-label="Kiểu bàn hiển thị">
+              <button
+                type="button"
+                data-table-toggle="3d"
+                aria-pressed={effectiveTableMode === '3d'}
+                disabled={!webglSupported}
+                onClick={() => handleTableModeChange('3d')}
+              >
+                Bàn 3D
+              </button>
+              <button
+                type="button"
+                data-table-toggle="2d"
+                aria-pressed={effectiveTableMode === '2d'}
+                onClick={() => handleTableModeChange('2d')}
+              >
+                Bàn 2D (nhẹ máy)
+              </button>
+            </div>
+            {!webglSupported && (
+              <span className="accate-webgl-note" role="status">
+                Trình duyệt không hỗ trợ WebGL — đang dùng bàn 2D nhẹ máy
+              </span>
+            )}
+            <button
+              ref={navToggleRef}
+              type="button"
+              className="accate-nav-hide"
+              aria-label="Ẩn thanh này"
+              title="Ẩn thanh này"
+              onClick={() => toggleNav(true)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 15l6-6 6 6" />
+              </svg>
+            </button>
+          </div>
+        </nav>
+      )}
 
       <Suspense fallback={<p className="accate-app-status" role="status">Đang mở chế độ chơi…</p>}>
         {openedDrill && (

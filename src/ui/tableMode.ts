@@ -3,6 +3,7 @@ export type AppMode = 'drill' | 'sandbox' | 'tournament';
 
 export const DEFAULT_TABLE_VIEW_MODE: TableViewMode = '3d';
 export const TABLE_VIEW_MODE_STORAGE_KEY = 'accate-trainer:table-view-mode:v1';
+export const NAV_HIDDEN_STORAGE_KEY = 'accate-trainer:nav-hidden:v1';
 
 export interface AppUrlParams {
   readonly mode: AppMode;
@@ -58,6 +59,31 @@ export function saveTableViewMode(
   }
   try {
     target.setItem(TABLE_VIEW_MODE_STORAGE_KEY, mode);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadNavHidden(storage?: Pick<Storage, 'getItem'> | null): boolean {
+  const target = storage === undefined ? getDefaultStorage() : storage;
+  try {
+    return target?.getItem(NAV_HIDDEN_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveNavHidden(
+  hidden: boolean,
+  storage?: Pick<Storage, 'setItem'> | null,
+): boolean {
+  const target = storage === undefined ? getDefaultStorage() : storage;
+  if (!target) {
+    return false;
+  }
+  try {
+    target.setItem(NAV_HIDDEN_STORAGE_KEY, hidden ? '1' : '0');
     return true;
   } catch {
     return false;

@@ -30,6 +30,7 @@ export function ClayTableView(props: ClayTableViewProps): ReactNode {
         commit: (next) => now().commit(next),
         fresh: () => now().fresh(),
         setLevel: (level) => now().setLevel(level),
+        setUncapped: now().setUncapped && ((uncapped) => now().setUncapped?.(uncapped)),
         webglFailed: () => now().webglFailed(),
         open: (what) => now().open(what),
       },

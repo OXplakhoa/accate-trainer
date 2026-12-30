@@ -55,6 +55,7 @@ import {
   type RivalId,
   type RivalSeatMetadata,
   type TableBoundaryState,
+  formatStreetCap,
 } from '../../engine';
 import {
   formatChipBreakdown,
@@ -116,6 +117,7 @@ function buildHandConfigFromSettings(settings: SandboxSettings, dealerIndex: num
   return {
     enablePreflopBetting: settings.enablePreflopBetting,
     preflopCap: settings.preflopCap,
+    uncapped: settings.uncapped,
     tieBreakMode: settings.tieBreakMode,
     allowOutOfTurn: settings.allowOutOfTurn,
     dealerIndex,
@@ -548,7 +550,7 @@ export function getHeroActionValidation(session: SandboxSessionState): HeroActio
   let validationHintVi: string | null = null;
   if (stagedValue > 0 && !canConfirmCall && !canConfirmBet && !canConfirmRaise) {
     if (legalActions.canCall && legalActions.callAmount !== null && !legalActions.canRaise) {
-      validationHintVi = `Đã chọn ${stagedValue} điểm — cần chọn đúng ${legalActions.callAmount} điểm để Call (đã chạm cap ${legalActions.streetCap} hoặc không thể raise).`;
+      validationHintVi = `Đã chọn ${stagedValue} điểm — cần chọn đúng ${legalActions.callAmount} điểm để Call (đã chạm cap ${formatStreetCap(legalActions.streetCap)} hoặc không thể raise).`;
     } else if (legalActions.canCall && legalActions.callAmount !== null && legalActions.raiseRange !== null) {
       validationHintVi = `Đã chọn ${stagedValue} điểm — chọn đúng ${legalActions.callAmount} để Call, hoặc chọn thêm để Raise lên ${legalActions.raiseRange.min}–${legalActions.raiseRange.max} (bội số 5).`;
     } else if (legalActions.canBet && legalActions.betRange !== null) {
@@ -1469,7 +1471,7 @@ function reconcilePendingSettingsAtBoundary(session: SandboxSessionState): Sandb
     ...current,
     statusNotice: {
       tone: 'info',
-      message: 'Đã áp dụng thay đổi cài đặt bàn ở ranh giới ván.',
+      message: 'Đã áp dụng cài đặt mới.',
     },
   };
 }
@@ -1868,7 +1870,7 @@ export function applySettingsUpdate(
       pendingSettings: settings,
       statusNotice: {
         tone: 'info',
-        message: 'Thay đổi luật/bàn đã được lưu và sẽ áp dụng ở ranh giới ván tiếp theo.',
+        message: 'Đã lưu, ván sau mới áp dụng.',
       },
     };
   }

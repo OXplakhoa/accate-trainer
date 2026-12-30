@@ -68,6 +68,8 @@
 | D50 | Âm thanh tự tổng hợp, không dùng file âm thanh của bên ngoài. Bàn mới trong Sandbox phát tiếng bàn và giọng nhân vật đã render sẵn, đóng gói trong repo; nhạc và tiếng phòng tạo bằng code khi chơi. Chủ sản phẩm duyệt bằng tai | ✅ (kế hoạch v2, câu 4; người dùng chốt sửa 2026-12-25) |
 | D51 | Tournament: Bảng số luôn tắt trong ván, chỉ xem lại đầy đủ sau ván (giữ mục 8) | ✅ (kế hoạch v2, câu 5) |
 | D52 | Pot odds trong mọi mode tính theo phần pot gọi được (bỏ chip sẽ trả lại), khớp với coach | ✅ (người dùng chốt 2026-11-24) |
+| D53 | Sandbox có tùy chọn **"Không cap"**: bỏ cap 50 ở mọi vòng cược, chỉ còn stack của mỗi người giới hạn. Mặc định vẫn cap 50 (D9, D13b giữ nguyên), đổi thì áp dụng từ ván sau. Tournament và Luyện tập luôn cap 50 | ✅ (người dùng yêu cầu 2026-12-27) |
+| D54 | Sandbox: hero đã fold thì xem lại được bài của mình. Tùy chọn **"Xem bài mọi người"** (mặc định tắt) lật bài các rival, chỉ sau khi hero đã fold | ✅ (người dùng yêu cầu 2026-12-27) |
 
 ## 2. Câu hỏi còn mở
 

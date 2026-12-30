@@ -369,8 +369,16 @@
   border-radius: var(--r);
   background: var(--surf);
   box-shadow: 0 14px 34px -8px #000a;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100% - 24px);
   animation: up 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* narrow: move over so the chip count does not cover the button */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .clay-table:not([data-panel='open']) #result {
+    left: calc(50% - 95px);
+    max-width: calc(100% - 214px);
+  }
 }
 @keyframes up {
   from {
@@ -378,8 +386,37 @@
     opacity: 0;
   }
 }
-:where(.clay-table) #result b {
+:where(.clay-table) #result-t {
+  display: grid;
+  gap: 10px;
+}
+:where(.clay-table) #result-t p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  font-size: 20px;
+  font-weight: 700;
+}
+/* same colour as the winner's label over their head, so the eye joins the two */
+:where(.clay-table) #result-t b {
+  padding: 3px 12px 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on);
   font-size: 22px;
+  text-shadow: none;
+}
+:where(.clay-table) #result-t small {
+  flex-basis: 100%;
+  margin-top: 5px;
+  font-size: 17px;
+  font-weight: 500;
+}
+:where(.clay-table) #result button {
+  flex: none;
+  white-space: nowrap;
 }
 :where(.clay-table) #next {
   min-height: 52px;
@@ -845,10 +882,12 @@
   resize: none;
 }
 @media (min-width: 901px) {
-  :where(.clay-table) #peek {
+  :where(.clay-table) #own {
     position: absolute;
     right: 16px;
     bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  :where(.clay-table) #peek {
     min-height: 60px;
     box-shadow: 0 10px 24px -6px #000a;
   }
@@ -857,6 +896,7 @@
   }
   .clay-table[data-panel='open'] #result {
     left: calc(50% - 158px);
+    max-width: calc(100% - 340px);
   }
 }
 @media (max-width: 900px) {
@@ -888,8 +928,9 @@
     flex: 1;
     padding: 0 8px;
   }
-  :where(.clay-table) #peek {
+  :where(.clay-table) #own {
     align-self: flex-start;
+    align-items: flex-start;
   }
   :where(.clay-table) #undo {
     position: absolute;
@@ -934,7 +975,7 @@
     gap: 12px;
     padding-left: 16px;
   }
-  :where(.clay-table) #result b {
+  :where(.clay-table) #result-t b {
     font-size: 19px;
   }
 }
@@ -960,10 +1001,13 @@
   :where(.clay-table) #panel {
     max-height: 80%;
   }
-  :where(.clay-table) #peek {
+  :where(.clay-table) #own {
     position: absolute;
     right: 12px;
     bottom: 92px;
+    align-items: flex-end;
+  }
+  :where(.clay-table) #peek {
     min-height: 48px;
     padding: 0 12px;
     gap: 8px;
@@ -971,7 +1015,7 @@
   }
 }
 @media (max-height: 520px) and (min-width: 820px) {
-  :where(.clay-table) #peek {
+  :where(.clay-table) #own {
     bottom: calc(20px + env(safe-area-inset-bottom));
   }
 }
@@ -1023,7 +1067,7 @@
   :where(.clay-table) #moves {
     width: auto;
   }
-  :where(.clay-table) #peek {
+  :where(.clay-table) #own {
     align-self: auto;
     bottom: 84px;
   }
@@ -1033,7 +1077,7 @@
   text-shadow: 0 2px 5px #000c;
 }
 @media (max-height: 520px) and (min-width: 560px) and (max-width: 760px) {
-  [data-ui='phan'] #peek {
+  [data-ui='phan'] #own {
     bottom: 118px;
   }
 }
@@ -1329,12 +1373,13 @@
 :where(.clay-table) .slides {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
   gap: 4px 28px;
 }
 :where(.clay-table) .slide {
   display: grid;
   grid-template-columns: 1fr auto;
+  column-gap: 14px;
   align-items: baseline;
 }
 :where(.clay-table) .slide > span {
@@ -1810,10 +1855,6 @@
   background: #ffffff2e;
 }
 @media (hover: hover) and (pointer: fine) {
-  .clay-table.clay-table[data-kinh] #moves button:hover:not(:disabled):not(#main),
-  .clay-table.clay-table[data-kinh] #undo:hover:not(:disabled) {
-    background: #ffffff24;
-  }
 }
 .clay-table[data-turn='no'] #actions {
   transform: translateY(16px) scale(0.97);
@@ -2064,6 +2105,9 @@
     padding: 0;
     justify-content: center;
   }
+  .clay-table[data-panel='open'] #mine span {
+    display: none;
+  }
 }
 
 /* ── how much is in: the pot, and what each player put in on this street ── */
@@ -2152,23 +2196,6 @@
 }
 
 /* pages of the game itself: they sit under the styles in the same panel */
-:where(.clay-table) #tools {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-:where(.clay-table) #tools button {
-  min-height: 44px;
-  padding: 0 10px;
-  border-radius: var(--r);
-  background: var(--up);
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 16px;
-}
-:where(.clay-table) #tools button:last-child {
-  grid-column: 1 / -1;
-}
 :where(.clay-table) #tools button:disabled {
   opacity: 0.45;
   cursor: default;
@@ -2182,6 +2209,298 @@
 }
 @media (hover: hover) and (pointer: fine) {
   :where(.clay-table) #tools button:enabled:hover {
-    background: var(--line);
+    background: var(--up);
   }
+  :where(.clay-table) #tools button:enabled:hover .chevron {
+    transform: translateX(3px);
+  }
+}
+
+/* ── own chips: the total sits above the peek button ── */
+/* the empty part of the box lies over the result bar's button, so only the peek button takes the mouse */
+:where(.clay-table) #own {
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+:where(.clay-table) #own #peek {
+  pointer-events: auto;
+}
+:where(.clay-table) #mine {
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #17110fd1;
+  color: #fff;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
+:where(.clay-table) #mine b {
+  font-weight: 700;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+/* a player's chips behind the bet: quieter than what they just did */
+.clay-table.clay-table #plates .plate b {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #17110fa6;
+  color: #ffffffe6;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.clay-table.clay-table #plates .plate b:empty {
+  display: none;
+}
+.clay-table.clay-table[data-kinh] #allin {
+  min-width: 118px;
+}
+
+/* ── options: settings in one group, pages in another, one rhythm ── */
+.clay-table.clay-table #rows {
+  justify-content: flex-start;
+  gap: 16px;
+}
+:where(.clay-table) #panel:focus {
+  outline: none;
+}
+:where(.clay-table) .group {
+  flex: none;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #00000038;
+}
+:where(.clay-table) .group > * + * {
+  border-top: 1px solid #ffffff1f;
+}
+.clay-table.clay-table .group .line {
+  min-height: 60px;
+  padding: 8px 8px 8px 14px;
+  gap: 12px;
+}
+.clay-table.clay-table .group .line h2 {
+  display: block;
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.clay-table.clay-table .group .line .seg {
+  flex: none;
+  min-width: 108px;
+}
+:where(.clay-table) .group small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 13px;
+}
+:where(.clay-table) #tools button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 14px;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 16px;
+  text-align: left;
+  transition: background-color 160ms ease;
+}
+:where(.clay-table) #tools button:active:not(:disabled) {
+  background: var(--line);
+}
+:where(.clay-table) #tools svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+:where(.clay-table) #tools span {
+  flex: 1;
+}
+:where(.clay-table) #tools .chevron {
+  width: 16px;
+  height: 16px;
+  opacity: 0.6;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+:where(.clay-table) #tools button:focus-visible {
+  outline-offset: -3px;
+}
+
+.clay-table.clay-table[data-kinh] :is(#moves button, #peek, #next, #new) {
+  position: relative;
+}
+
+/* ── glass answers the pointer: light runs across it and the edge brightens ──
+   The light is a pseudo-element that only moves and fades, so the blur behind the glass is never
+   painted again for a hover. */
+.clay-table.clay-table[data-kinh]
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new) {
+  transition:
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.clay-table.clay-table[data-kinh]
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(120% 95% at 50% 0%, #ffffff57, #ffffff14 55%, #fff0 78%);
+  box-shadow:
+    inset 0 1px 0 #ffffffb3,
+    inset 0 0 0 1px #ffffff47;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  pointer-events: none;
+}
+.clay-table.clay-table[data-kinh]
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new):active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .clay-table.clay-table[data-kinh]
+    :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new):hover:not(:disabled)::after {
+    opacity: 1;
+  }
+  .clay-table.clay-table[data-kinh]
+    :is(#moves button, #next, #new):hover:not(:disabled):not(:active) {
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clay-table.clay-table[data-kinh]
+    :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new) {
+    transform: none !important;
+  }
+}
+
+/* ── words you can point at in the coach ── */
+.clay-table.clay-table #coach .term {
+  display: inline;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  text-decoration: underline dotted 1.5px;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  text-underline-offset: 4px;
+  cursor: help;
+}
+.clay-table.clay-table #coach .term:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .clay-table.clay-table #coach .term:hover {
+    text-decoration-color: currentColor;
+  }
+}
+:where(.clay-table) #coach-tip {
+  position: fixed;
+  z-index: 60;
+  width: max-content;
+  max-width: min(270px, calc(100vw - 16px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  /* solid in every theme: on glass --up is a see-through white, and cards showed behind the words */
+  background: #1b1214;
+  color: #fff6ee;
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.4;
+  text-wrap: pretty;
+  box-shadow: 0 10px 28px #0000006b;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.97);
+  transition:
+    opacity 90ms ease,
+    transform 90ms ease,
+    visibility 0s 90ms;
+  pointer-events: none;
+}
+:where(.clay-table) #coach-tip[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 125ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 125ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+:where(.clay-table) #coach-tip[data-instant] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.clay-table) #coach-tip {
+    transform: none;
+  }
+}
+
+/* ── the numbers to decide by ── one warm colour and more weight; the words around them step back */
+.clay-table.clay-table[data-kinh] {
+  --num: #ffd978;
+}
+.clay-table.clay-table[data-kinh]
+  :is(
+    #pot b,
+    #mine b,
+    #result-t i,
+    #result-t strong,
+    .pub b,
+    .line1 b,
+    .gauge p b,
+    .slide b,
+    .steps .top b,
+    .board dd,
+    .outs h3 b,
+    .duel b
+  ) {
+  color: var(--num);
+  font-style: normal;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.clay-table.clay-table[data-kinh] :is(.pub, .line1, .gauge p, .slide > span, #result-t p, #mine) {
+  font-weight: 500;
+}
+.clay-table.clay-table[data-kinh] :is(.pub, .gauge p, .slide) b {
+  font-size: 21px;
+}
+.clay-table.clay-table[data-kinh] #result-t i {
+  font-size: 24px;
+}
+.clay-table.clay-table[data-kinh] #mine b {
+  font-size: 22px;
+}
+/* not guessed yet: nothing to read there. #coach is needed to beat the id inside :is() above */
+.clay-table.clay-table[data-kinh] #coach .slide:has(input[data-blank]) b {
+  color: inherit;
+  opacity: 0.7;
+}
+/* graded: right and wrong keep their own colours */
+.clay-table.clay-table[data-kinh] #coach :is(.slide, .got):is(.ok, .bad) b {
+  color: inherit;
 }

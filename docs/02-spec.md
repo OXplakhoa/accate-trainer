@@ -94,6 +94,7 @@ Có trong bản giao, **tắt mặc định**, bật/tuỳ chỉnh trong Cài đ
 - Vòng cược kết thúc khi mọi người chưa fold và chưa all-in đã hành động ít nhất một lần **và** góp-trong-street bằng mức cược hiện hành (✅ D7). Khi đã có bet, không ai được check.
 - Hiển thị: **"Raise lên X (+Y)"** — X là góp-trong-street sau khi raise, Y là phần bỏ thêm (🟡 D10).
 - Cap vẫn áp dụng khi all-in: không ai bỏ quá 50 trong một street (✅ D13b).
+- **Tùy chọn "Không cap"** (chỉ Sandbox, mặc định tắt, ✅ D53): bỏ giới hạn 50 (và cap preflop), mức bet/raise tối đa là stack còn lại. Áp dụng từ ván sau.
 
 ### 3.4 Hành động trước lượt (✅ D39)
 Ở bàn thật, người chơi hô/quăng chip trước lượt và **hành động đó có hiệu lực**. App tái hiện:
