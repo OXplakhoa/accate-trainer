@@ -435,6 +435,22 @@ export function makePanel(root: HTMLElement, tune: Tune, actions: PanelActions):
   bluffBtn.textContent = 'Thử khoe bài bluff';
   bluffBtn.addEventListener('click', () => actions.bluff());
   box.appendChild(bluffBtn);
+  const more = (label: string, run: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'proto-panel-btn proto-panel-btn-full';
+    b.textContent = label;
+    b.addEventListener('click', run);
+    box.appendChild(b);
+  };
+  more('Cả bàn nổi điên lần lượt', () => actions.rageAll());
+  more('Đại chiến đậu phộng', () => actions.war());
+  more('Hai con chọc nhau', () => actions.rivalThrow());
+  more('Một con ăn vụng', () => actions.snack());
+  more('Một con lắc chip', () => actions.riffle());
+  more('Cả bàn thù dai', () => actions.grudge());
+  for (const [kind, label] of actions.nights) more(`Đêm lạ: ${label}`, () => actions.night(kind));
+  more('Đêm bình thường', () => actions.night(''));
 
   wrap.append(toggleBtn, box);
   root.appendChild(wrap);

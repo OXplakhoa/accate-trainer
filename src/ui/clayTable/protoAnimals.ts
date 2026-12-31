@@ -1,10 +1,13 @@
 /* PROTOTYPE (branch proto/animals): throwaway code, in memory only.
    Stare at a rival, throw peanuts at it, show a bluff. It changes faces and looks only: never a decision,
    and it never reads a rival's hidden cards, so a reaction cannot give them away. */
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { Card } from '../../engine/cards';
 import { evaluateHand } from '../../engine/handEval';
 import { makeMarks } from './protoMarks';
+import { makeChips } from './protoChips';
+import { makeNights, NIGHTS, type Night } from './protoNights';
+import { makeRage } from './protoRage';
 import { makePanel } from './protoPanel';
 import { makePeanuts } from './protoPeanuts';
 import type { makeScene } from './scene';
@@ -53,6 +56,11 @@ export interface AnimalsHost {
   /** the voice of the ones that have one */
   grumble(id: string): void;
   knock(pan: number, vol: number, rate: number): void;
+  hiss(pan: number, ms: number, vol: number, whistle: boolean): void;
+  clack(vol: number, pan: number): void;
+  riffle(n: number, pan: number): void;
+  /** changes when a new hand is dealt; empty when there is none */
+  hand(): string;
   flip(): void;
   /** the player's own cards and the board, once everyone else has folded to the player; null otherwise */
   wonByFold(): { mine: readonly Card[]; board: readonly Card[]; folded: readonly string[] } | null;
@@ -80,12 +88,16 @@ export function makeAnimals(h: AnimalsHost) {
     rounds: number;
     /** the heat bar eases towards the real heat */
     bar: number;
+    /** what it still holds against you from earlier hands, 0..1 */
+    grudge: number;
+    /** it already ducked from the peanut you are holding */
+    ducked: boolean;
   }
   const moods = new Map<string, Mood>();
   const mood = (id: string) => {
     let m = moods.get(id);
     if (!m)
-      moods.set(id, (m = { heat: 0, doing: '', until: 0, kick: 0, kv: 0, side: 1, sulk: 0, combo: 0, comboAt: 0, busy: 0, rounds: 0, bar: 0 }));
+      moods.set(id, (m = { heat: 0, doing: '', until: 0, kick: 0, kv: 0, side: 1, sulk: 0, combo: 0, comboAt: 0, busy: 0, rounds: 0, bar: 0, grudge: 0, ducked: false }));
     return m;
   };
   // clips what follows a head out of the frame: a transform still counts as scrollable overflow, even at opacity 0
@@ -110,6 +122,10 @@ export function makeAnimals(h: AnimalsHost) {
     if (!tune.throwBack || now < m.busy) return;
     const n = Math.min(3, ++m.rounds);
     m.combo = 0;
+    if (n >= 2 || m.heat > 0.95) {
+      explode(id, n);
+      return;
+    }
     m.busy = now + 1100 + n * 170;
     m.heat = Math.min(m.heat, 0.7);
     T.look(id, T.headOf('hero'), 2200);
@@ -119,6 +135,71 @@ export function makeAnimals(h: AnimalsHost) {
     if (!h.reduced) m.kv -= 4; // leans back before the throw
     for (let i = 0; i < n; i++)
       setTimeout(() => !signal.aborted && nuts.throwBack(id), 380 + i * 170);
+  };
+
+  /** the outburst of its own kind, and the peanuts fly when it is over */
+  const explode = (id: string, n: number) => {
+    const m = mood(id);
+    if (!rage.blow(id, () => {
+      m.heat = Math.min(m.heat, 0.55);
+      m.busy = performance.now() + 700 + n * 170;
+      if (war || !tune.throwBack) return;
+      T.look(id, T.headOf('hero'), 1600);
+      for (let i = 0; i < n; i++) setTimeout(() => !signal.aborted && nuts.throwBack(id), 120 + i * 170);
+    })) return;
+    m.busy = performance.now() + 6000;
+    m.combo = 0;
+    T.face(id, id === 'dien' ? 'happy' : 'angry', 2600, 1.8);
+    T.look(id, T.headOf('hero'), 2600);
+    marks.show(id, id === 'dien' ? 'laugh' : 'anger', 1500);
+    does(id, 'nổi điên', 3000);
+    h.grumble(id);
+  };
+
+  // ── everyone against everyone ──
+  let war = 0,
+    warShot = 0,
+    warAgain = 0;
+  const startWar = () => {
+    const now = performance.now();
+    if (war || T.rivals.length < 2) return;
+    war = now + 8000;
+    warShot = now + 500;
+    warAgain = now + 90000;
+    for (const id of T.rivals) {
+      T.face(id, id === 'da' || id === 'tho' ? 'scared' : 'happy', 1600, 1.5);
+      does(id, 'nhập cuộc', 8000);
+    }
+    T.lookAll(T.headOf(other('hero')), 700, '', 40);
+  };
+  const stepWar = (now: number) => {
+    if (!war) return;
+    if (now > war) {
+      war = 0;
+      // it got it out of its system: everybody laughs and the table is cool again
+      for (const id of T.rivals) {
+        const m = mood(id);
+        m.heat = Math.min(m.heat, 0.2);
+        m.grudge *= 0.4;
+        m.combo = m.rounds = 0;
+        setTimeout(() => {
+          if (signal.aborted) return;
+          T.face(id, 'happy', 2200, 1.6);
+          marks.show(id, 'laugh', 1500);
+        }, 350 + Math.random() * 500);
+      }
+      return;
+    }
+    if (now < warShot || war - now < 700) return;
+    warShot = now + 210 + Math.random() * 260;
+    const free = T.rivals.filter((x) => !rage.busy(x)),
+      from = free[Math.floor(Math.random() * free.length)];
+    if (!from) return;
+    const to = Math.random() < 0.22 ? 'hero' : other(from);
+    T.look(from, T.headOf(to), 700);
+    if (!h.reduced) mood(from).kv -= 2.5;
+    if (to === 'hero') nuts.throwBack(from);
+    else nuts.flickAt(from, to);
   };
 
   // ── peanuts ──
@@ -141,13 +222,46 @@ export function makeAnimals(h: AnimalsHost) {
       marks.show(from, 'laugh', 1500);
       does(from, 'trả đũa xong, hả dạ');
     },
-    onHit(id, force) {
+    onPick: () => h.knock(0.1, 0.12, 1.9),
+    onSnack(id, miss) {
+      if (miss) {
+        T.face(id, 'scared', 900, 1.3);
+        marks.show(id, 'question', 900);
+      } else {
+        T.face(id, 'happy', 1200, 1.3);
+        h.knock(h.pan(id), 0.2, 2.1);
+      }
+      does(id, miss ? 'ăn hụt' : 'nhóp nhép', 1500);
+    },
+    onHit(id, force, from) {
+      if (from) {
+        // another animal did it: that is between the two of them, you only get to watch
+        const m = mood(id);
+        if (!h.reduced) {
+          m.kv += 3 + force * 4;
+          m.side = Math.random() < 0.5 ? -1 : 1;
+        }
+        h.knock(h.pan(id), 0.35 + force * 0.3, 1.5);
+        if (rage.busy(id)) return;
+        T.face(id, id === 'dien' ? 'happy' : 'annoyed', 1500, 1.5);
+        T.look(id, T.headOf(from), 1500, 220);
+        does(id, 'bị ' + h.name(from) + ' chọc');
+        if (war) return;
+        T.face(from, 'happy', 1500, 1.4);
+        marks.show(from, 'laugh', 1100);
+        if (Math.random() < 0.65 && feud < 3) {
+          feud++;
+          setTimeout(() => !signal.aborted && nuts.flickAt(id, from), 900);
+        } else feud = 0;
+        return;
+      }
       const m = mood(id),
         t = temper(id),
         hitAt = performance.now();
       m.combo = hitAt - m.comboAt < 4000 ? m.combo + 1 : 1;
       m.comboAt = hitAt;
       m.heat = clamp(m.heat + (0.14 + force * 0.24) * t.fuse * tune.heat);
+      m.grudge = clamp(m.grudge + 0.1 * t.fuse);
       if (!h.reduced) {
         m.kv += 3.5 + force * 6;
         m.side = Math.random() < 0.5 ? -1 : 1;
@@ -175,11 +289,115 @@ export function makeAnimals(h: AnimalsHost) {
     },
   });
 
+  let feud = 0;
+
+  // ── chips to play with, the outbursts and the strange nights ──
+  const chips = makeChips({
+    scene: proto.scene,
+    camera: proto.camera,
+    el: stage,
+    reduced: h.reduced,
+    signal,
+    blocked: () => nuts.holding() || nuts.over(),
+    project: (x, y, z) => T.project(x, y, z),
+    clack: (vol, x) => h.clack(vol, x / 2),
+    riffle: (n, x) => h.riffle(n, x / 2),
+    floaty: () => nights.kind() === 'bay',
+  });
+  const rage = makeRage({
+    scene: proto.scene,
+    reduced: h.reduced,
+    rivals: () => T.rivals,
+    fig: (id) => proto.fig(id),
+    headOf: (id) => T.headOf(id),
+    hiss: (id, ms, vol, whistle) => h.hiss(h.pan(id), ms, vol, whistle),
+    onSlam(id, force) {
+      const p = T.headOf(id),
+        r = Math.hypot(p.x, p.z) || 1;
+      h.knock(h.pan(id), 0.5 + force * 0.5, 0.62);
+      h.clack(0.3 + force * 0.4, h.pan(id));
+      chips.hop(force, [...T.rivals, 'hero'], id);
+      rage.crumbs(new THREE.Vector3(p.x - (p.x / r) * 0.42, 0.05, p.z - (p.z / r) * 0.42), force);
+      if (force < 0.5) return;
+      T.nudge();
+      for (const x of T.rivals) {
+        if (x === id || rage.busy(x)) continue;
+        T.look(x, p, 1400, 60 + Math.random() * 120);
+        T.face(x, 'scared', 900, 1.3);
+        if (!h.reduced) mood(x).kv += 1.6;
+      }
+    },
+  });
+  const calmGravity = tune.gravity;
+  const nights = makeNights({
+    scene: proto.scene,
+    renderer: proto.renderer,
+    reduced: h.reduced,
+    onStart(n) {
+      tune.gravity = n === 'bay' ? 1.5 : calmGravity;
+      if (n === 'cup-dien') h.knock(0, 0.5, 0.5);
+      if (n === 'suong') h.hiss(0, 1600, 0.2, false);
+      for (const id of T.rivals) {
+        const wait = 250 + Math.random() * 450;
+        setTimeout(() => {
+          if (signal.aborted) return;
+          T.face(id, id === 'dien' ? 'happy' : id === 'da' ? 'neutral' : 'scared', 1800, 1.5);
+          marks.show(id, id === 'dien' ? 'laugh' : 'question', 1200);
+          T.look(id, new THREE.Vector3((Math.random() - 0.5) * 3, 1.8, -1), 1300);
+        }, wait);
+      }
+      if (n === 'bay') chips.hop(0.8, [...T.rivals, 'hero'], '');
+    },
+    onEnd: () => (tune.gravity = calmGravity),
+  });
+
+  // ── what is carried over from hand to hand ──
+  let hand = h.hand(),
+    strangeIn = 5 + Math.floor(Math.random() * 4);
+  const newHand = () => {
+    strangeIn--;
+    if (strangeIn === 0) nights.start(NIGHTS[Math.floor(Math.random() * NIGHTS.length)]![0]);
+    else if (strangeIn === -2) {
+      nights.start('');
+      strangeIn = 6 + Math.floor(Math.random() * 4);
+    }
+    let angriest = '';
+    for (const id of T.rivals) {
+      const m = mood(id);
+      if (m.grudge > 0.3) {
+        // it sat there thinking about it the whole time
+        m.heat = Math.max(m.heat, m.grudge * 0.55);
+        T.face(id, id === 'dien' ? 'happy' : 'annoyed', 2600, 1.5);
+        T.look(id, T.headOf('hero'), 2400, 300);
+        marks.show(id, 'dots', 1600);
+        does(id, 'vẫn còn nhớ', 2600);
+        if (!angriest || m.grudge > mood(angriest).grudge) angriest = id;
+      }
+      m.grudge = m.grudge < 0.05 ? 0 : m.grudge * 0.72;
+    }
+    // only the one that minds most says it with a peanut
+    if (angriest && mood(angriest).grudge > 0.42 && tune.throwBack)
+      setTimeout(() => !signal.aborted && !nuts.holding() && nuts.throwBack(angriest), 2600);
+  };
+
+  let lifeAt = performance.now() + 25000 + Math.random() * 25000;
+  /** left alone, they find something to do */
+  const life = () => {
+    const id = T.rivals[Math.floor(Math.random() * T.rivals.length)];
+    if (!id) return;
+    const x = Math.random();
+    if (x < 0.35) nuts.snack(id);
+    else if (x < 0.75 || T.rivals.length < 2) chips.riffle(id);
+    else {
+      const to = other(id);
+      T.look(id, T.headOf(to), 900);
+      setTimeout(() => !signal.aborted && nuts.flickAt(id, to), 420);
+    }
+  };
+
   // ── stare: press on a head and stay still ──
   let press: { id: string; x: number; y: number; at: number } | null = null,
     stare: { id: string; k: number; told: number; auto: boolean } | null = null;
-  let stared = false,
-    overHead = '';
   const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   ring.setAttribute('viewBox', '0 0 48 48');
   ring.setAttribute('aria-hidden', 'true');
@@ -236,11 +454,8 @@ export function makeAnimals(h: AnimalsHost) {
   stage.addEventListener(
     'pointermove',
     (ev) => {
+      if (!press) return;
       const [x, y] = at(ev);
-      if (!press) {
-        if (!stared) overHead = ev.buttons ? '' : headAt(x, y);
-        return;
-      }
       if (Math.hypot(x - press.x, y - press.y) > (stare ? 60 : 10)) end(); // that is a camera drag
     },
     { signal },
@@ -284,7 +499,6 @@ export function makeAnimals(h: AnimalsHost) {
         does(id, 'bắt đầu nao', 9000);
       }
       if (stare.k >= 1) {
-        stared = true;
         crack(id);
         if (stare.auto) setTimeout(() => stare?.auto && end(), 700);
       }
@@ -353,20 +567,39 @@ export function makeAnimals(h: AnimalsHost) {
     { signal },
   );
 
+  (window as unknown as { __proto3: unknown }).__proto3 = { T, proto, moods, nuts, tune, chips, rage, nights, mood, newHand, startWar, explode, war: () => war }; // PROTOTYPE: for the test scripts
+
   // ── tuning panel ──
   const panel = makePanel(root, tune, {
     throwAt: (id) => nuts.throwAt(id),
     stareAt: (id) => begin(id, true),
     bluff: () => react(T.rivals, true),
+    rage: (id) => explode(id, 0),
+    rageAll: () => T.rivals.forEach((id, i) => setTimeout(() => !signal.aborted && explode(id, 0), i * 1700)),
+    rivalThrow() {
+      const id = T.rivals[Math.floor(Math.random() * T.rivals.length)];
+      if (id && T.rivals.length > 1) nuts.flickAt(id, other(id));
+    },
+    snack: () => T.rivals.length && nuts.snack(T.rivals[Math.floor(Math.random() * T.rivals.length)]!),
+    riffle: () => void T.rivals.slice().sort(() => Math.random() - 0.5).some((id) => chips.riffle(id)),
+    grudge() {
+      for (const id of T.rivals) mood(id).grudge = 0.8;
+      newHand();
+    },
+    war: startWar,
+    night: (n) => nights.start(n as Night),
+    nights: NIGHTS,
     calm() {
+      rage.calm();
+      war = 0;
       for (const [id, m] of moods) {
-        m.heat = 0;
+        m.heat = m.grudge = m.rounds = m.combo = m.busy = 0;
         T.face(id, 'neutral', 300);
       }
     },
   });
 
-  // ── heat bar beside each head, and one short hint at a time ──
+  // ── heat bar beside each head ──
   const bars = new Map<string, { box: HTMLElement; fill: HTMLElement }>();
   const makeBar = (id: string) => {
     const box = document.createElement('div'),
@@ -382,29 +615,7 @@ export function makeAnimals(h: AnimalsHost) {
     bars.set(id, b);
     return b;
   };
-  const hint = document.createElement('div');
-  hint.className = 'proto-hint';
-  hint.style.cssText =
-    'position:absolute;left:0;top:0;padding:5px 10px;border-radius:9px;background:#140d09e0;color:#ffeecb;font-size:13px;line-height:1.3;font-weight:600;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 160ms cubic-bezier(0.23,1,0.32,1);z-index:7';
-  over.append(hint);
-  let picked = false;
-  const drawHint = (u: ReturnType<typeof nuts.hud>) => {
-    let words = '',
-      x = u.x,
-      y = u.y - 16;
-    if (stare || root.dataset.load) words = '';
-    else if (u.hand) words = 'Click để ném, click tô để cất';
-    else if (!stared && overHead) {
-      const p = T.headOf(overHead);
-      words = 'Giữ chuột để nhìn chằm';
-      [x, y] = T.project(p.x, p.y + 0.3, p.z);
-    } else if (u.hover || !picked) words = 'Click để cầm đậu';
-    hint.style.opacity = words ? '1' : '0';
-    if (!words) return;
-    if (hint.textContent !== words) hint.textContent = words;
-    hint.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-100%)`;
-  };
-
+  const p0 = (id: string) => id.length * 1.7 + id.charCodeAt(0);
   let last = performance.now(),
     drawAt = 0;
   proto.after((now) => {
@@ -412,13 +623,44 @@ export function makeAnimals(h: AnimalsHost) {
     last = now;
     stepStare(now, dt);
     nuts.step(now, dt);
-    const hud = nuts.hud();
-    if (hud.hand) picked = true;
-    drawHint(hud);
+    chips.step(now, dt);
+    nights.step(now, dt);
+    rage.step(now, dt, (id) => mood(id).heat);
+    stepWar(now);
+    const hud = nuts.hud(),
+      key = h.hand();
+    if (key !== hand) {
+      if (hand && key) newHand();
+      hand = key;
+    }
+    if (now > lifeAt) {
+      lifeAt = now + 40000 + Math.random() * 50000;
+      if (!war && !stare && !hud && !chips.holding()) life();
+    }
+    if (!war && now > warAgain && T.rivals.filter((id) => mood(id).heat > 0.55).length >= Math.max(2, Math.min(3, T.rivals.length))) startWar();
+    const floats = nights.kind() === 'bay' && !h.reduced;
     for (const id of T.rivals) {
       const m = mood(id);
       m.heat = Math.max(0, m.heat - tune.cool * dt);
       if (m.heat < 0.15) m.rounds = 0;
+      if (m.heat >= 0.985 && now > m.busy && !rage.busy(id)) explode(id, Math.max(1, m.rounds));
+      if (hud && !rage.busy(id)) {
+        T.look(id, hud.at, 260);
+        if (hud.aim !== id) m.ducked = false;
+        else if (!m.ducked) {
+          m.ducked = true;
+          T.face(id, id === 'dien' ? 'happy' : 'scared', 900, 1.3);
+          marks.show(id, 'sweat', 900);
+          if (!h.reduced) m.kv += 1.8;
+        }
+      } else if (!hud) m.ducked = false;
+      if (floats) {
+        const j = proto.fig(id)?.joints;
+        if (j) {
+          j.hips.position.y += 0.05 + 0.045 * Math.sin(now * 0.0013 + p0(id));
+          j.spine.rotation.z += 0.05 * Math.sin(now * 0.0009 + p0(id) * 2);
+        }
+      }
       if (m.heat > 0.5 && now > m.sulk && stare?.id !== id) {
         m.sulk = now + 3200 + Math.random() * 2500;
         T.face(id, 'annoyed', 2600);
@@ -443,7 +685,7 @@ export function makeAnimals(h: AnimalsHost) {
       // beside the head, on the side facing the middle for the last seat: the top right has buttons
       const b = bars.get(id) ?? makeBar(id);
       m.bar += (m.heat - m.bar) * (h.reduced ? 1 : 1 - Math.exp(-dt * 12));
-      b.box.style.opacity = ok && !stare && (m.bar > 0.03 || hud.aim === id) ? '1' : ok && stare?.id === id ? '1' : '0';
+      b.box.style.opacity = ok && !stare && (m.bar > 0.03 || hud?.aim === id) ? '1' : ok && stare?.id === id ? '1' : '0';
       b.box.style.transform = `translate3d(${x - 1.25 * r - 10}px,${y - 26}px,0)`;
       b.fill.style.transform = `scaleY(${m.bar.toFixed(3)})`;
       b.fill.style.backgroundColor = `hsl(${Math.round(46 - 42 * m.bar)} 92% 58%)`;
@@ -469,6 +711,10 @@ export function makeAnimals(h: AnimalsHost) {
       panel.dispose();
       marks.dispose();
       nuts.dispose();
+      chips.dispose();
+      rage.dispose();
+      nights.dispose();
+      tune.gravity = calmGravity;
       over.remove();
       show.remove();
     },

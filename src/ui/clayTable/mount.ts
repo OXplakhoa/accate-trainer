@@ -1048,6 +1048,10 @@ export async function mountClayTable(
     grumble: (id) => say(id, 'spied', pan(id), 200),
     knock: (p, vol, r) => snd.playNut(p, vol, r),
     flip: () => snd.playPeek(),
+    hiss: (p, ms, vol, whistle) => snd.playHiss(p, ms, vol, whistle),
+    clack: (vol, p) => snd.playChip(vol, p),
+    riffle: (n, p) => snd.playChipStack(n, p),
+    hand: () => (s.hand ? `${s.sessionSeed}:${s.handNumber}` : ''),
     wonByFold() {
       const o = s.hand?.outcome,
         me = seatOf('hero');

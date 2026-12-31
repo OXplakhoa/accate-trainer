@@ -49,8 +49,11 @@ export interface PeanutHost {
   rivals(): readonly string[];
   /** centre of a head in world metres; 'hero' is the player's own eyes */
   headOf(id: string): THREE.Vector3;
-  /** a peanut touched a rival's head; force 0..1 */
-  onHit(id: string, force: number): void;
+  /** a peanut touched a rival's head; force 0..1; from = the rival who threw it, '' for the player */
+  onHit(id: string, force: number, from: string): void;
+  /** a rival tossed one at its own mouth */
+  onSnack(id: string, miss: boolean): void;
+  onPick(): void;
   /** a peanut from a rival reached the player */
   onHero(from: string): void;
   /** a peanut knocked on wood or felt; force 0..1, x in world metres */
@@ -64,8 +67,14 @@ export interface Peanuts {
   throwBack(id: string): void;
   /** true while the player has a peanut in hand */
   holding(): boolean;
-  /** for the hints: hand state, the head under the pointer, and the bowl in px of the stage */
-  hud(): { hand: boolean; hover: boolean; aim: string; x: number; y: number };
+  /** true while the pointer is on something that can be picked up, or holds it */
+  over(): boolean;
+  /** the held nut: where it is, and the head behind it; null with empty hands */
+  hud(): { aim: string; at: THREE.Vector3 } | null;
+  /** one rival flicks a nut at another */
+  flickAt(from: string, to: string): void;
+  /** a rival tosses a nut into its own mouth */
+  snack(id: string): void;
   /** throw one at a rival without a gesture (panel button) */
   throwAt(id: string, power?: number): void;
   dispose(): void;
@@ -85,6 +94,17 @@ export interface PanelActions {
   calm(): void;
   /** plays the table's reaction to a shown bluff, without needing to win one */
   bluff(): void;
+  /** the outburst of one animal, or of the whole table one after the other */
+  rage(id: string): void;
+  rageAll(): void;
+  rivalThrow(): void;
+  snack(): void;
+  riffle(): void;
+  /** everyone remembers something: see how they start the next hand */
+  grudge(): void;
+  war(): void;
+  night(kind: string): void;
+  nights: readonly (readonly [string, string])[];
 }
 export interface Panel {
   /** called about 5 times a second */

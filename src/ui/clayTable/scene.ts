@@ -1037,6 +1037,7 @@ export function makeScene(
     proto: {
       scene: c.scene,
       camera: c.camera,
+      renderer: c.renderer,
       fig,
       /** after the pose and the camera of this frame, before it is drawn */
       after: (f: (n: number) => void) => after.push(f),
