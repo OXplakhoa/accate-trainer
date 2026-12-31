@@ -428,6 +428,13 @@ export function makePanel(root: HTMLElement, tune: Tune, actions: PanelActions):
   });
   box.appendChild(calmBtn);
 
+  const bluffBtn = document.createElement('button');
+  bluffBtn.type = 'button';
+  bluffBtn.className = 'proto-panel-btn proto-panel-btn-full';
+  bluffBtn.textContent = 'Thử khoe bài bluff';
+  bluffBtn.addEventListener('click', () => actions.bluff());
+  box.appendChild(bluffBtn);
+
   wrap.append(toggleBtn, box);
   root.appendChild(wrap);
 

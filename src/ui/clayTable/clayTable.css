@@ -2504,3 +2504,11 @@
 .clay-table.clay-table[data-kinh] #coach :is(.slide, .got):is(.ok, .bad) b {
   color: inherit;
 }
+
+/* PROTOTYPE: showing the cards is the fun option after everyone folds, so it looks like one */
+.clay-table #khoe,
+#khoe {
+  background: #e9b949;
+  color: #2a1a08;
+  border-color: #f6d583;
+}

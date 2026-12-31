@@ -25,7 +25,7 @@ export interface Tune {
 export const TUNE: Tune = {
   heat: 1,
   cool: 0.04,
-  stareMs: 2600,
+  stareMs: 1400,
   lean: 0.55,
   power: 1,
   assist: 0.6,
@@ -60,8 +60,10 @@ export interface Peanuts {
   step(now: number, dt: number): void;
   /** a rival throws one at the player */
   throwBack(id: string): void;
-  /** true from pointer-down on the bowl until release */
+  /** true while the player has a peanut in hand */
   holding(): boolean;
+  /** for the hints: hand state, the head under the pointer, and the bowl in px of the stage */
+  hud(): { hand: boolean; hover: boolean; aim: string; x: number; y: number };
   /** throw one at a rival without a gesture (panel button) */
   throwAt(id: string, power?: number): void;
   dispose(): void;
@@ -79,6 +81,8 @@ export interface PanelActions {
   throwAt(id: string): void;
   stareAt(id: string): void;
   calm(): void;
+  /** plays the table's reaction to a shown bluff, without needing to win one */
+  bluff(): void;
 }
 export interface Panel {
   /** called about 5 times a second */

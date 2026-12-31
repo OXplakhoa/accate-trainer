@@ -866,7 +866,7 @@ export function makeScene(
     push += (pushT - push) * s(1.6);
 
     gl = reduced ? glT : clamp(gl + (glT ? dt / 0.34 : -dt / 0.28), 0, 1);
-    starU += (starT - starU) * s(5);
+    starU += (starT - starU) * s(10);
     curX += (shiftX - curX) * s(7);
     curY += (shiftY - curY) * s(7);
     peekP = reduced ? peekT : clamp(peekP + (peekT ? dt / 0.62 : -dt / 0.5), 0, 1);

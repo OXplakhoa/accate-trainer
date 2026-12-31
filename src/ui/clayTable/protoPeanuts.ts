@@ -37,6 +37,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   const bowlMesh = new THREE.Mesh(bowlGeo, clayMat);
   bowlMesh.castShadow = bowlMesh.receiveShadow = true;
   bowl.add(bowlMesh);
+  bowlGeo.computeBoundingBox(); const bowlR = bowlGeo.boundingBox!.max.x;
 
   // 9 peanuts in the bowl; the top one lifts on hover
   let seed = 42;
@@ -64,8 +65,10 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   const hist: { x: number; y: number; t: number }[] = [];
   const ret = { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0 };
   let heldId = -1, ptrX = 0, ptrY = 0, hovered = false, hoverLift = 0, refill = 1, cursorMine = false;
+  // Hand mode: a click on the bowl picks a nut up for good, then every click throws one.
+  let hand = false, aim = '', pop = 1, downX = 0, downY = 0;
 
-  const setCursor = (c: '' | 'grab' | 'grabbing') => {
+  const setCursor = (c: '' | 'grab' | 'grabbing' | 'crosshair') => {
     if (c) { host.el.style.cursor = c; cursorMine = true; }
     else if (cursorMine) { host.el.style.cursor = ''; cursorMine = false; }
   };
@@ -76,8 +79,18 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   const nearBowl = (px: number, py: number, w: number, h: number) => {
     if (w < 2 || h < 2) return false;
     const [bx, by, vis] = projectPx(BOWL.x, BOWL.y + 0.045, BOWL.z, w, h);
-    return vis && Math.hypot(px - bx, py - by) <= GRAB_PX;
+    const [ex] = projectPx(BOWL.x + bowlR, BOWL.y + 0.045, BOWL.z, w, h); // the whole bowl counts, at any camera distance
+    return vis && Math.hypot(px - bx, py - by) <= Math.max(GRAB_PX, Math.abs(ex - bx) + 12);
   };
+  const headUnder = (px: number, py: number, w: number, h: number) => {
+    let id = '', best = Math.max(46, 62 * (Math.min(w, h) / 720));
+    for (const r of host.rivals()) {
+      const hd = host.headOf(r), [hx, hy, vis] = projectPx(hd.x, hd.y, hd.z, w, h), d = Math.hypot(px - hx, py - hy);
+      if (vis && d < best) { best = d; id = r; }
+    }
+    return id;
+  };
+  const onUi = (ev: Event) => ev.target instanceof Element && !!ev.target.closest('button,input,select,a,label,.proto-panel');
   const placeHeld = () => {
     const r = host.el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
@@ -113,7 +126,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   };
 
   const putBack = (keepHover = false) => {
-    const id = heldId; heldId = -1; hist.length = 0; heldMesh.visible = false;
+    const id = heldId; heldId = -1; hand = false; aim = ''; hist.length = 0; heldMesh.visible = false;
     if (!keepHover) hovered = false;
     setCursor(hovered ? 'grab' : ''); dropCapture(id);
     if (host.reduced) { topNut.visible = true; return; }
@@ -122,9 +135,23 @@ export function makePeanuts(host: PeanutHost): Peanuts {
     retMesh.position.copy(heldMesh.position); retMesh.rotation.copy(heldMesh.rotation); retMesh.visible = true;
   };
 
+  const launchTo = (tx: number, ty: number, tz: number, eff: number) => {
+    const p = heldMesh.position, dist = Math.hypot(tx - p.x, ty - p.y, tz - p.z);
+    spawnArc(p.x, p.y, p.z, tx, ty, tz, clamp(dist / (4.2 + eff * 4.5), 0.22, 0.95), 'player', '');
+  };
+  const throwPower = () => clamp(0.8 * Math.max(0.2, host.tune.power), 0.25, 2.2);
+  const launchAtHead = (id: string) => { const hd = host.headOf(id); launchTo(hd.x, hd.y, hd.z, throwPower()); };
+  /** A click on empty space: land on the felt under the pointer, else fly out along its ray. */
+  const launchAtSpot = (px: number, py: number, w: number, h: number) => {
+    const o = host.camera.position;
+    v1.set((px / w) * 2 - 1, -(py / h) * 2 + 1, 0.5).unproject(host.camera).sub(o).normalize();
+    const k = v1.y < -0.01 ? (NUT_R - o.y) / v1.y : -1, fx = o.x + v1.x * k, fz = o.z + v1.z * k;
+    if (k > 0 && (fx / TABLE_RX) ** 2 + (fz / TABLE_RZ) ** 2 <= 1) launchTo(fx, NUT_R, fz, throwPower());
+    else launchTo(o.x + v1.x * 3.2, Math.max(0.08, o.y + v1.y * 3.2), o.z + v1.z * 3.2, throwPower());
+  };
+
   const launchFlick = (px: number, py: number, vxPx: number, vyPx: number, w: number, h: number) => {
     const spd = Math.hypot(vxPx, vyPx), ux = vxPx / spd, uy = vyPx / spd;
-    const sx = heldMesh.position.x, sy = heldMesh.position.y, sz = heldMesh.position.z;
     const assist = clamp(host.tune.assist, 0, 1);
     const reach = assist > 0 ? (18 + assist * 195) * (Math.min(w, h) / 720) : 0;
     let bestId = '', bestPerp = reach, btx = 0, bty = 0, btz = 0;
@@ -147,17 +174,25 @@ export function makePeanuts(host: PeanutHost): Peanuts {
       v0.copy(host.camera.position).addScaledVector(v1, HOLD_DIST + 2.0);
       tx = v0.x; ty = Math.max(0.08, v0.y); tz = v0.z;
     }
-    const dist = Math.hypot(tx - sx, ty - sy, tz - sz), eff = clamp((spd / 1200) * Math.max(0.2, host.tune.power), 0.25, 2.2);
-    spawnArc(sx, sy, sz, tx, ty, tz, clamp(dist / (4.2 + eff * 4.5), 0.22, 0.95), 'player', '');
+    launchTo(tx, ty, tz, clamp((spd / 1200) * Math.max(0.2, host.tune.power), 0.25, 2.2));
   };
 
   const onDown = (ev: PointerEvent) => {
     if (ev.button !== 0 || heldId >= 0) return;
     const r = host.el.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
-    if (!nearBowl(px, py, r.width, r.height)) return;
+    const bowl = nearBowl(px, py, r.width, r.height);
+    if (hand) {
+      if (onUi(ev)) return;
+      ev.stopImmediatePropagation(); ev.preventDefault(); ptrX = px; ptrY = py; placeHeld();
+      if (bowl) { hovered = true; putBack(true); return; }
+      const id = headUnder(px, py, r.width, r.height);
+      if (id) launchAtHead(id); else launchAtSpot(px, py, r.width, r.height);
+      pop = 0; return; // the next nut is in hand at once
+    }
+    if (!bowl) return;
     ev.stopImmediatePropagation(); ev.preventDefault();
     try { host.el.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
-    heldId = ev.pointerId; ptrX = px; ptrY = py; ret.on = false; retMesh.visible = false; topNut.visible = false;
+    heldId = ev.pointerId; ptrX = downX = px; ptrY = downY = py; pop = 1; ret.on = false; retMesh.visible = false; topNut.visible = false;
     hist.length = 0; hist.push({ x: px, y: py, t: performance.now() });
     placeHeld(); heldMesh.visible = true; setCursor('grabbing');
   };
@@ -169,6 +204,12 @@ export function makePeanuts(host: PeanutHost): Peanuts {
       const now = performance.now(); hist.push({ x: px, y: py, t: now });
       while (hist.length > 2 && now - hist[0]!.t > HIST_MS + 40) hist.shift();
       placeHeld(); return;
+    }
+    if (hand) {
+      ptrX = px; ptrY = py; const ui = onUi(ev);
+      heldMesh.visible = !ui; aim = ui ? '' : headUnder(px, py, r.width, r.height);
+      hovered = !ui && nearBowl(px, py, r.width, r.height);
+      setCursor(ui ? '' : hovered ? 'grab' : aim ? 'crosshair' : 'grabbing'); return;
     }
     if (ev.buttons !== 0) return;
     const hit = nearBowl(px, py, r.width, r.height);
@@ -183,14 +224,19 @@ export function makePeanuts(host: PeanutHost): Peanuts {
     for (let i = hist.length - 1; i >= 0; i--) { if (now - hist[i]!.t <= HIST_MS) first = hist[i]!; else break; }
     const span = Math.max(0.016, (now - first.t) / 1000), vx = (px - first.x) / span, vy = (py - first.y) / span;
     hovered = nearBowl(px, py, r.width, r.height);
-    if (Math.hypot(vx, vy) < MIN_FLICK) { putBack(true); return; }
-    const id = heldId; heldId = -1; hist.length = 0; heldMesh.visible = false;
-    setCursor(hovered ? 'grab' : ''); dropCapture(id);
+    const id = heldId, tap = Math.hypot(px - downX, py - downY) < 10, slow = Math.hypot(vx, vy) < MIN_FLICK;
+    const under = tap ? '' : headUnder(px, py, r.width, r.height);
+    heldId = -1; hist.length = 0;
+    if (tap || (slow && !under)) { // no throw meant: the nut stays in the hand
+      hand = true; topNut.visible = true; topNut.scale.setScalar(1); setCursor('grabbing'); dropCapture(id); return;
+    }
+    heldMesh.visible = false; setCursor(hovered ? 'grab' : ''); dropCapture(id);
+    if (under) { launchAtHead(under); return; }
     launchFlick(px, py, vx, vy, r.width, r.height);
   };
   const onCancel = (ev: PointerEvent) => { if (heldId >= 0 && ev.pointerId === heldId) putBack(); };
-  const onLeave = () => { if (heldId < 0 && hovered) { hovered = false; setCursor(''); } };
-  const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && heldId >= 0) putBack(); };
+  const onLeave = () => { if (hand) { heldMesh.visible = false; aim = ''; return; } if (heldId < 0 && hovered) { hovered = false; setCursor(''); } };
+  const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && (hand || heldId >= 0)) putBack(); };
 
   const opts: AddEventListenerOptions = { capture: true, signal: host.signal };
   const listeners: [EventTarget, string, EventListener][] = [
@@ -252,11 +298,13 @@ export function makePeanuts(host: PeanutHost): Peanuts {
 
   return {
     step(now: number, rawDt: number) {
-      const dt = clamp(rawDt, 0.0001, 0.05), liftT = hovered && heldId < 0 && !ret.on ? 1 : 0;
+      const dt = clamp(rawDt, 0.0001, 0.05), liftT = hovered && !hand && heldId < 0 && !ret.on ? 1 : 0;
       hoverLift = host.reduced ? liftT : hoverLift + (liftT - hoverLift) * (1 - Math.exp(-dt * 14));
       if (refill < 1) { refill = host.reduced ? 1 : Math.min(1, refill + dt / 0.18); topNut.scale.setScalar(0.9 + 0.1 * refill); }
       topNut.position.y = TOP_Y + hoverLift * (0.024 + (host.reduced ? 0 : Math.sin(now * 0.006) * 0.002));
-      if (heldId >= 0) placeHeld();
+      if (pop < 1) { pop = host.reduced ? 1 : Math.min(1, pop + dt / 0.14); }
+      heldMesh.scale.setScalar(0.9 + 0.1 * pop);
+      if (hand || heldId >= 0) placeHeld();
       const ids = host.rivals(); heads.length = ids.length;
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i]!, p = host.headOf(id), e = (heads[i] ??= { id, x: 0, y: 0, z: 0 });
@@ -291,7 +339,11 @@ export function makePeanuts(host: PeanutHost): Peanuts {
       v0.set(eye.x - hd.x, eye.y - hd.y, eye.z - hd.z).normalize();
       spawnArc(hd.x + v0.x * 0.18, hd.y - 0.14, hd.z + v0.z * 0.18, eye.x, eye.y, eye.z, 0.65, 'back', id);
     },
-    holding() { return heldId >= 0; },
+    holding() { return hand || heldId >= 0; },
+    hud() {
+      const r = host.el.getBoundingClientRect(), [x, y] = projectPx(BOWL.x, BOWL.y + 0.1, BOWL.z, r.width, r.height);
+      return { hand, hover: hovered, aim, x, y };
+    },
     throwAt(id: string, power = 0.8) {
       const hd = host.headOf(id), sx = BOWL.x, sy = BOWL.y + 0.12, sz = BOWL.z;
       const dist = Math.hypot(hd.x - sx, hd.y - sy, hd.z - sz), eff = clamp(power * Math.max(0.2, host.tune.power), 0.25, 2.2);
