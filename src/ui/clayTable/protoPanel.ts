@@ -2,7 +2,7 @@
 import type { Panel, PanelActions, RivalMood, Tune } from './protoTypes';
 
 interface SliderSpec {
-  readonly key: 'heat' | 'cool' | 'stareMs' | 'lean' | 'power' | 'assist' | 'gravity';
+  readonly key: 'heat' | 'cool' | 'stareMs' | 'lean' | 'power' | 'assist' | 'juice' | 'gravity';
   readonly label: string;
   readonly min: number;
   readonly max: number;
@@ -48,6 +48,7 @@ const SLIDERS: readonly SliderSpec[] = [
   { key: 'lean', label: 'Chồm tới', min: 0, max: 1, step: 0.05, format: (v) => v.toFixed(2) },
   { key: 'power', label: 'Lực ném', min: 0.4, max: 2, step: 0.05, format: (v) => v.toFixed(2) },
   { key: 'assist', label: 'Hỗ trợ ngắm', min: 0, max: 1, step: 0.05, format: (v) => v.toFixed(2) },
+  { key: 'juice', label: 'Độ dẻo cú ném', min: 0, max: 1.5, step: 0.1, format: (v) => v.toFixed(1) },
   { key: 'gravity', label: 'Độ rơi', min: 2, max: 14, step: 0.5, format: (v) => v.toFixed(1) },
 ];
 

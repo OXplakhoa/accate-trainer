@@ -15,6 +15,7 @@ export interface Tune {
   power: number;
   /** aim help, 0 = none, 1 = a flick roughly towards a head always hits it */
   assist: number;
+  juice: number; // stretch in flight, squash and freeze on contact, swing in the hand
   /** m/s², positive */
   gravity: number;
   /** the small drawn marks above the heads */
@@ -29,6 +30,7 @@ export const TUNE: Tune = {
   lean: 0.55,
   power: 1,
   assist: 0.6,
+  juice: 1,
   gravity: 6,
   marks: true,
   throwBack: true,
