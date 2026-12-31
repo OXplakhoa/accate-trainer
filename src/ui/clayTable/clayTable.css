@@ -436,7 +436,7 @@
 :where(.clay-table) #why[hidden] {
   display: none;
 }
-:where(.clay-table) #new {
+:where(.clay-table) :is(#new, #khoe) {
   min-height: 52px;
   padding: 0 20px;
   border-radius: calc(var(--r) - 2px);
@@ -445,7 +445,7 @@
   font-weight: 700;
   font-size: 18px;
 }
-[data-ui='phan'] #new {
+[data-ui='phan'] :is(#new, #khoe) {
   border-radius: 999px;
 }
 :where(.clay-table) #swap {
@@ -1900,7 +1900,7 @@
 .clay-table.clay-table[data-kinh] #result {
   border-radius: 26px;
 }
-.clay-table.clay-table[data-kinh] #result :is(#next, #new) {
+.clay-table.clay-table[data-kinh] #result :is(#next, #new, #khoe) {
   border-radius: 999px;
   text-shadow: none;
 }
@@ -2338,7 +2338,7 @@
   outline-offset: -3px;
 }
 
-.clay-table.clay-table[data-kinh] :is(#moves button, #peek, #next, #new) {
+.clay-table.clay-table[data-kinh] :is(#moves button, #peek, #next, #new, #khoe) {
   position: relative;
 }
 
@@ -2346,14 +2346,14 @@
    The light is a pseudo-element that only moves and fades, so the blur behind the glass is never
    painted again for a hover. */
 .clay-table.clay-table[data-kinh]
-  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new) {
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new, #khoe) {
   transition:
     transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 160ms ease,
     color 160ms ease;
 }
 .clay-table.clay-table[data-kinh]
-  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new)::after {
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new, #khoe)::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -2367,22 +2367,22 @@
   pointer-events: none;
 }
 .clay-table.clay-table[data-kinh]
-  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new):active:not(:disabled) {
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new, #khoe):active:not(:disabled) {
   transform: scale(0.97);
 }
 @media (hover: hover) and (pointer: fine) {
   .clay-table.clay-table[data-kinh]
-    :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new):hover:not(:disabled)::after {
+    :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new, #khoe):hover:not(:disabled)::after {
     opacity: 1;
   }
   .clay-table.clay-table[data-kinh]
-    :is(#moves button, #next, #new):hover:not(:disabled):not(:active) {
+    :is(#moves button, #next, #new, #khoe):hover:not(:disabled):not(:active) {
     transform: translateY(-2px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .clay-table.clay-table[data-kinh]
-    :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new) {
+    :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new, #khoe) {
     transform: none !important;
   }
 }

@@ -1,0 +1,306 @@
+/* PROTOTYPE (branch proto/animals): throwaway code, in memory only. */
+import * as THREE from 'three';
+import { clayGeo } from './clay';
+import type { PeanutHost, Peanuts } from './protoTypes';
+
+/** Bowl position on the felt (metres, y = 0 tabletop); clear of staged chips, cards and hero stack. */
+export const BOWL = { x: 0.94, y: 0, z: 0.86 };
+
+const TABLE_RX = 2.22, TABLE_RZ = 1.44, FLOOR_Y = -0.82; // from TABLE_METRICS
+const HEAD_R = 0.17, NUT_R = 0.019, GRAB_PX = 46, HOLD_DIST = 0.75;
+const MIN_FLICK = 250, HIST_MS = 80, MAX_SUB = 1 / 120, MAX_LIVE = 14, SHRINK_S = 0.25, TOP_Y = 0.068;
+
+interface Nut {
+  mesh: THREE.Mesh;
+  kind: 'player' | 'back';
+  from: string;
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  rx: number; ry: number; rz: number;
+  wx: number; wy: number; wz: number;
+  hit: boolean; rest: boolean; shrink: number; age: number;
+}
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const flat = (a: number) => Math.round(a / Math.PI) * Math.PI;
+
+export function makePeanuts(host: PeanutHost): Peanuts {
+  // Modelled in Blender with the animals' clay kit; colour and soft shading are baked into the vertices
+  const nutGeo = clayGeo('dau', 'Peanut'), bowlGeo = clayGeo('dau', 'Bowl');
+  const clayMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 });
+
+  const root = new THREE.Group();
+  root.name = 'ProtoPeanuts';
+  host.scene.add(root);
+  const bowl = new THREE.Group();
+  bowl.position.set(BOWL.x, BOWL.y, BOWL.z);
+  const bowlMesh = new THREE.Mesh(bowlGeo, clayMat);
+  bowlMesh.castShadow = bowlMesh.receiveShadow = true;
+  bowl.add(bowlMesh);
+
+  // 9 peanuts in the bowl; the top one lifts on hover
+  let seed = 42;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  let topNut!: THREE.Mesh;
+  for (let i = 0; i < 9; i++) {
+    const m = new THREE.Mesh(nutGeo, clayMat);
+    m.castShadow = m.receiveShadow = true;
+    if (i < 8) {
+      const low = i < 5, a = ((low ? i : i - 5) / (low ? 5 : 3)) * Math.PI * 2 + (low ? 0.3 : 0.9);
+      const r = (low ? 0.038 : 0.026) + rnd() * 0.014;
+      m.position.set(Math.cos(a) * r, (low ? 0.03 : 0.05) + rnd() * 0.008, Math.sin(a) * r);
+    } else { m.position.set(0.004, TOP_Y, 0.006); topNut = m; }
+    m.rotation.set((rnd() - 0.5) * 0.35, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.35);
+    bowl.add(m);
+  }
+  const heldMesh = new THREE.Mesh(nutGeo, clayMat), retMesh = new THREE.Mesh(nutGeo, clayMat);
+  heldMesh.castShadow = retMesh.castShadow = true; heldMesh.visible = retMesh.visible = false;
+  root.add(bowl, heldMesh, retMesh);
+
+  // Scratch vectors & caches — zero Vector3 allocations per frame
+  const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
+  const heads: { id: string; x: number; y: number; z: number }[] = [];
+  const live: Nut[] = [];
+  const hist: { x: number; y: number; t: number }[] = [];
+  const ret = { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0 };
+  let heldId = -1, ptrX = 0, ptrY = 0, hovered = false, hoverLift = 0, refill = 1, cursorMine = false;
+
+  const setCursor = (c: '' | 'grab' | 'grabbing') => {
+    if (c) { host.el.style.cursor = c; cursorMine = true; }
+    else if (cursorMine) { host.el.style.cursor = ''; cursorMine = false; }
+  };
+  const projectPx = (wx: number, wy: number, wz: number, w: number, h: number): [number, number, boolean] => {
+    v0.set(wx, wy, wz).project(host.camera);
+    return [(v0.x * 0.5 + 0.5) * w, (-v0.y * 0.5 + 0.5) * h, v0.z >= -1 && v0.z <= 1];
+  };
+  const nearBowl = (px: number, py: number, w: number, h: number) => {
+    if (w < 2 || h < 2) return false;
+    const [bx, by, vis] = projectPx(BOWL.x, BOWL.y + 0.045, BOWL.z, w, h);
+    return vis && Math.hypot(px - bx, py - by) <= GRAB_PX;
+  };
+  const placeHeld = () => {
+    const r = host.el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
+    v0.set((ptrX / r.width) * 2 - 1, -(ptrY / r.height) * 2 + 1, 0.5)
+      .unproject(host.camera).sub(host.camera.position).normalize();
+    heldMesh.position.copy(host.camera.position).addScaledVector(v0, HOLD_DIST);
+    heldMesh.lookAt(host.camera.position); heldMesh.rotateY(0.5);
+  };
+  const dropCapture = (id: number) => {
+    if (id >= 0 && host.el.hasPointerCapture(id)) { try { host.el.releasePointerCapture(id); } catch { /* ignore */ } }
+  };
+
+  const spawnArc = (
+    sx: number, sy: number, sz: number, tx: number, ty: number, tz: number,
+    flightT: number, kind: 'player' | 'back', from: string,
+  ) => {
+    let active = 0; let oldest: Nut | null = null;
+    for (const n of live) if (n.shrink < 0) { active++; if (!oldest) oldest = n; }
+    if (active >= MAX_LIVE && oldest) oldest.shrink = host.reduced ? 0 : SHRINK_S;
+    const g = Math.max(0.5, host.tune.gravity), t = Math.max(0.14, flightT);
+    const vx = (tx - sx) / t, vz = (tz - sz) / t, vy = (ty - sy + 0.5 * g * t * t) / t;
+    const mesh = new THREE.Mesh(nutGeo, clayMat), yaw = Math.atan2(vx, vz), s = host.reduced ? 0 : 1;
+    mesh.castShadow = mesh.receiveShadow = true; mesh.position.set(sx, sy, sz); mesh.rotation.set(0, yaw, 0);
+    root.add(mesh);
+    live.push({
+      mesh, kind, from, x: sx, y: sy, z: sz, vx, vy, vz, rx: 0, ry: yaw, rz: 0,
+      wx: s * (9 + Math.random() * 10) * (Math.random() < 0.5 ? 1 : -1),
+      wy: s * (Math.random() - 0.5) * 12,
+      wz: s * (6 + Math.random() * 8) * (Math.random() < 0.5 ? 1 : -1),
+      hit: false, rest: false, shrink: -1, age: 0,
+    });
+    if (kind === 'player') { refill = 0; topNut.visible = true; topNut.scale.setScalar(host.reduced ? 1 : 0.9); host.onThrow(); }
+  };
+
+  const putBack = (keepHover = false) => {
+    const id = heldId; heldId = -1; hist.length = 0; heldMesh.visible = false;
+    if (!keepHover) hovered = false;
+    setCursor(hovered ? 'grab' : ''); dropCapture(id);
+    if (host.reduced) { topNut.visible = true; return; }
+    ret.on = true; ret.t = 0; ret.vx = ret.vy = ret.vz = 0;
+    ret.x = heldMesh.position.x; ret.y = heldMesh.position.y; ret.z = heldMesh.position.z;
+    retMesh.position.copy(heldMesh.position); retMesh.rotation.copy(heldMesh.rotation); retMesh.visible = true;
+  };
+
+  const launchFlick = (px: number, py: number, vxPx: number, vyPx: number, w: number, h: number) => {
+    const spd = Math.hypot(vxPx, vyPx), ux = vxPx / spd, uy = vyPx / spd;
+    const sx = heldMesh.position.x, sy = heldMesh.position.y, sz = heldMesh.position.z;
+    const assist = clamp(host.tune.assist, 0, 1);
+    const reach = assist > 0 ? (18 + assist * 195) * (Math.min(w, h) / 720) : 0;
+    let bestId = '', bestPerp = reach, btx = 0, bty = 0, btz = 0;
+    if (reach > 0) {
+      for (const id of host.rivals()) {
+        const hd = host.headOf(id), [hx, hy, vis] = projectPx(hd.x, hd.y, hd.z, w, h);
+        if (!vis) continue;
+        const dx = hx - px, dy = hy - py, along = dx * ux + dy * uy, perp = Math.abs(dx * uy - dy * ux);
+        if (along > 15 && perp <= bestPerp) { bestPerp = perp; bestId = id; btx = hd.x; bty = hd.y; btz = hd.z; }
+      }
+    }
+    let tx: number, ty: number, tz: number;
+    if (bestId) {
+      const err = (1 - assist) * 0.22;
+      tx = btx + (Math.random() - 0.5) * 2 * err; ty = bty + (Math.random() - 0.5) * 1.4 * err; tz = btz + (Math.random() - 0.5) * 0.8 * err;
+    } else {
+      const span = Math.min(w, h), lead = clamp(spd * 0.24 * Math.max(0.4, host.tune.power), span * 0.14, span * 0.62);
+      const lx = clamp(px + ux * lead, w * 0.04, w * 0.96), ly = clamp(py + uy * lead, h * 0.04, h * 0.96);
+      v1.set((lx / w) * 2 - 1, -(ly / h) * 2 + 1, 0.5).unproject(host.camera).sub(host.camera.position).normalize();
+      v0.copy(host.camera.position).addScaledVector(v1, HOLD_DIST + 2.0);
+      tx = v0.x; ty = Math.max(0.08, v0.y); tz = v0.z;
+    }
+    const dist = Math.hypot(tx - sx, ty - sy, tz - sz), eff = clamp((spd / 1200) * Math.max(0.2, host.tune.power), 0.25, 2.2);
+    spawnArc(sx, sy, sz, tx, ty, tz, clamp(dist / (4.2 + eff * 4.5), 0.22, 0.95), 'player', '');
+  };
+
+  const onDown = (ev: PointerEvent) => {
+    if (ev.button !== 0 || heldId >= 0) return;
+    const r = host.el.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+    if (!nearBowl(px, py, r.width, r.height)) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    try { host.el.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+    heldId = ev.pointerId; ptrX = px; ptrY = py; ret.on = false; retMesh.visible = false; topNut.visible = false;
+    hist.length = 0; hist.push({ x: px, y: py, t: performance.now() });
+    placeHeld(); heldMesh.visible = true; setCursor('grabbing');
+  };
+  const onMove = (ev: PointerEvent) => {
+    const r = host.el.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+    if (heldId >= 0) {
+      if (ev.pointerId !== heldId) return;
+      ev.stopImmediatePropagation(); ptrX = px; ptrY = py;
+      const now = performance.now(); hist.push({ x: px, y: py, t: now });
+      while (hist.length > 2 && now - hist[0]!.t > HIST_MS + 40) hist.shift();
+      placeHeld(); return;
+    }
+    if (ev.buttons !== 0) return;
+    const hit = nearBowl(px, py, r.width, r.height);
+    if (hit !== hovered) { hovered = hit; setCursor(hit ? 'grab' : ''); }
+  };
+  const onUp = (ev: PointerEvent) => {
+    if (heldId < 0 || ev.pointerId !== heldId) return;
+    ev.stopImmediatePropagation();
+    const r = host.el.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top, now = performance.now();
+    hist.push({ x: px, y: py, t: now });
+    let first = hist[hist.length - 1]!;
+    for (let i = hist.length - 1; i >= 0; i--) { if (now - hist[i]!.t <= HIST_MS) first = hist[i]!; else break; }
+    const span = Math.max(0.016, (now - first.t) / 1000), vx = (px - first.x) / span, vy = (py - first.y) / span;
+    hovered = nearBowl(px, py, r.width, r.height);
+    if (Math.hypot(vx, vy) < MIN_FLICK) { putBack(true); return; }
+    const id = heldId; heldId = -1; hist.length = 0; heldMesh.visible = false;
+    setCursor(hovered ? 'grab' : ''); dropCapture(id);
+    launchFlick(px, py, vx, vy, r.width, r.height);
+  };
+  const onCancel = (ev: PointerEvent) => { if (heldId >= 0 && ev.pointerId === heldId) putBack(); };
+  const onLeave = () => { if (heldId < 0 && hovered) { hovered = false; setCursor(''); } };
+  const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && heldId >= 0) putBack(); };
+
+  const opts: AddEventListenerOptions = { capture: true, signal: host.signal };
+  const listeners: [EventTarget, string, EventListener][] = [
+    [host.el, 'pointerdown', onDown as EventListener], [host.el, 'pointermove', onMove as EventListener],
+    [host.el, 'pointerup', onUp as EventListener], [host.el, 'pointercancel', onCancel as EventListener],
+    [host.el, 'lostpointercapture', onCancel as EventListener], [host.el, 'pointerleave', onLeave as EventListener],
+    [window, 'keydown', onKey as EventListener],
+  ];
+  for (const [t, k, fn] of listeners) t.addEventListener(k, fn, opts);
+
+  const settle = (n: Nut, h: number, bounce: number, fric: number, drag: number) => {
+    const imp = -n.vy;
+    if (host.reduced) { n.vx = n.vy = n.vz = 0; n.rx = n.rz = 0; n.rest = true; return; }
+    if (imp * bounce >= 0.22) {
+      n.vy = imp * bounce; n.vx *= fric; n.vz *= fric; n.wx *= 0.5; n.wy *= 0.5; n.wz *= 0.5; return;
+    }
+    n.vy = 0; const d = Math.exp(-h * drag), k = Math.min(1, h * 16);
+    n.vx *= d; n.vz *= d; n.wx *= d; n.wy *= d; n.wz *= d;
+    n.rx += (flat(n.rx) - n.rx) * k; n.rz += (flat(n.rz) - n.rz) * k;
+    if (n.vx * n.vx + n.vz * n.vz < 0.002) { n.vx = n.vz = n.wx = n.wy = n.wz = 0; n.rx = flat(n.rx); n.rz = flat(n.rz); n.rest = true; }
+  };
+
+  const stepNut = (n: Nut, h: number, g: number, ex: number, ey: number, ez: number) => {
+    if (n.rest) return;
+    n.age += h; const prevY = n.y;
+    n.vy -= g * h; n.x += n.vx * h; n.y += n.vy * h; n.z += n.vz * h;
+    if (!host.reduced) { n.rx += n.wx * h; n.ry += n.wy * h; n.rz += n.wz * h; }
+    if (n.kind === 'back') {
+      if (!n.hit && (n.x - ex) ** 2 + (n.y - ey) ** 2 + (n.z - ez) ** 2 <= 0.35 * 0.35) {
+        n.hit = true; host.onHero(n.from); n.vx *= 0.2; n.vz *= 0.12; n.vy = -2.4;
+      } else if ((n.hit && (n.y < FLOOR_Y - 0.5 || n.age > 1.4)) || n.age > 1.8) { n.rest = true; if (n.shrink < 0) n.shrink = 0; }
+      return;
+    }
+    if (!n.hit) {
+      for (let i = 0; i < heads.length; i++) {
+        const hd = heads[i]!, dx = n.x - hd.x, dy = n.y - hd.y, dz = n.z - hd.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 <= HEAD_R * HEAD_R) {
+          n.hit = true; host.onHit(hd.id, clamp((Math.hypot(n.vx, n.vy, n.vz) - 1.5) / 10, 0.1, 1));
+          if (host.reduced) { n.vx *= 0.15; n.vz *= 0.15; n.vy = -0.5; }
+          else {
+            const d = Math.sqrt(d2) || 1, nx = dx / d, ny = dy / d, nz = dz / d, vn = n.vx * nx + n.vy * ny + n.vz * nz;
+            n.x = hd.x + nx * (HEAD_R + 0.005); n.y = hd.y + ny * (HEAD_R + 0.005); n.z = hd.z + nz * (HEAD_R + 0.005);
+            if (vn < 0) {
+              n.vx = (n.vx - vn * nx) * 0.45 - vn * nx * 0.28; n.vy = (n.vy - vn * ny) * 0.45 - vn * ny * 0.28 + 0.25;
+              n.vz = (n.vz - vn * nz) * 0.45 - vn * nz * 0.28;
+            }
+            n.wx *= 0.6; n.wz *= 0.6;
+          }
+          break;
+        }
+      }
+    }
+    if ((n.x / TABLE_RX) ** 2 + (n.z / TABLE_RZ) ** 2 <= 1 && prevY >= NUT_R - 0.04 && n.y <= NUT_R) {
+      n.y = NUT_R; if (-n.vy > 0.35) host.onKnock(clamp((-n.vy - 0.35) / 6, 0.08, 1), n.x);
+      settle(n, h, 0.35, 0.64, 9); return;
+    }
+    if (n.y <= FLOOR_Y + NUT_R) { n.y = FLOOR_Y + NUT_R; settle(n, h, 0.28, 0.6, 10); }
+  };
+
+  return {
+    step(now: number, rawDt: number) {
+      const dt = clamp(rawDt, 0.0001, 0.05), liftT = hovered && heldId < 0 && !ret.on ? 1 : 0;
+      hoverLift = host.reduced ? liftT : hoverLift + (liftT - hoverLift) * (1 - Math.exp(-dt * 14));
+      if (refill < 1) { refill = host.reduced ? 1 : Math.min(1, refill + dt / 0.18); topNut.scale.setScalar(0.9 + 0.1 * refill); }
+      topNut.position.y = TOP_Y + hoverLift * (0.024 + (host.reduced ? 0 : Math.sin(now * 0.006) * 0.002));
+      if (heldId >= 0) placeHeld();
+      const ids = host.rivals(); heads.length = ids.length;
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i]!, p = host.headOf(id), e = (heads[i] ??= { id, x: 0, y: 0, z: 0 });
+        e.id = id; e.x = p.x; e.y = p.y; e.z = p.z;
+      }
+      const eye = host.headOf('hero'), g = Math.max(0.5, host.tune.gravity);
+      const sub = Math.max(1, Math.ceil(dt / MAX_SUB)), h = dt / sub;
+      for (let s = 0; s < sub; s++) {
+        if (ret.on) {
+          ret.t += h;
+          const tx = BOWL.x + 0.004, ty = BOWL.y + TOP_Y, tz = BOWL.z + 0.006;
+          ret.vx += ((tx - ret.x) * 480 - ret.vx * 38) * h; ret.vy += ((ty - ret.y) * 480 - ret.vy * 38) * h;
+          ret.vz += ((tz - ret.z) * 480 - ret.vz * 38) * h;
+          ret.x += ret.vx * h; ret.y += ret.vy * h; ret.z += ret.vz * h;
+          if (((tx - ret.x) ** 2 + (ty - ret.y) ** 2 + (tz - ret.z) ** 2 < 1e-4 && ret.vx ** 2 + ret.vy ** 2 + ret.vz ** 2 < 0.01) || ret.t > 0.45) {
+            ret.on = false; retMesh.visible = false; topNut.visible = true;
+          }
+        }
+        for (let i = 0; i < live.length; i++) stepNut(live[i]!, h, g, eye.x, eye.y, eye.z);
+      }
+      if (ret.on) retMesh.position.set(ret.x, ret.y, ret.z);
+      for (let i = live.length - 1; i >= 0; i--) {
+        const n = live[i]!; n.mesh.position.set(n.x, n.y, n.z); n.mesh.rotation.set(n.rx, n.ry, n.rz);
+        if (n.shrink >= 0) {
+          n.shrink -= dt;
+          if (n.shrink <= 0) { root.remove(n.mesh); live.splice(i, 1); } else n.mesh.scale.setScalar(n.shrink / SHRINK_S);
+        }
+      }
+    },
+    throwBack(id: string) {
+      const hd = host.headOf(id), eye = host.headOf('hero');
+      v0.set(eye.x - hd.x, eye.y - hd.y, eye.z - hd.z).normalize();
+      spawnArc(hd.x + v0.x * 0.18, hd.y - 0.14, hd.z + v0.z * 0.18, eye.x, eye.y, eye.z, 0.65, 'back', id);
+    },
+    holding() { return heldId >= 0; },
+    throwAt(id: string, power = 0.8) {
+      const hd = host.headOf(id), sx = BOWL.x, sy = BOWL.y + 0.12, sz = BOWL.z;
+      const dist = Math.hypot(hd.x - sx, hd.y - sy, hd.z - sz), eff = clamp(power * Math.max(0.2, host.tune.power), 0.25, 2.2);
+      spawnArc(sx, sy, sz, hd.x, hd.y, hd.z, clamp(dist / (4.2 + eff * 4.5), 0.22, 0.95), 'player', '');
+    },
+    dispose() {
+      for (const [t, k, fn] of listeners) t.removeEventListener(k, fn, true);
+      setCursor(''); host.scene.remove(root); live.length = 0;
+      clayMat.dispose(); // the geometries stay in the shared model bank
+    },
+  };
+}

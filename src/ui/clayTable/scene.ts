@@ -594,8 +594,19 @@ export function makeScene(
       t.lerp(b.set(...n.t), u);
       fov += ((wide ? 74 : n.fov) - fov) * u;
     }
+    if (starU > 0.001) {
+      t.lerp(starAt, starU * 0.85);
+      p.lerp(b.copy(starAt), starU * starLean * 0.3);
+      fov *= 1 - starU * starLean * 0.42;
+    }
     return { p, t, fov };
   };
+  /* PROTOTYPE: the camera leans towards the one you stare at */
+  const starAt = V();
+  let starU = 0,
+    starT = 0,
+    starLean = 0;
+  const after: ((now: number) => void)[] = [];
   /** hold to look closer: at your own two cards, or at the board */
   const GLANCE: Record<'own' | 'board', Cam> = {
     own: { p: [0, 0.98, 1.72], t: [0, 0.1, 0.9], fov: 44 },
@@ -855,6 +866,7 @@ export function makeScene(
     push += (pushT - push) * s(1.6);
 
     gl = reduced ? glT : clamp(gl + (glT ? dt / 0.34 : -dt / 0.28), 0, 1);
+    starU += (starT - starU) * s(5);
     curX += (shiftX - curX) * s(7);
     curY += (shiftY - curY) * s(7);
     peekP = reduced ? peekT : clamp(peekP + (peekT ? dt / 0.62 : -dt / 0.5), 0, 1);
@@ -895,6 +907,7 @@ export function makeScene(
     } // one small dip when a whole stack lands
     c.applyCameraState();
     room?.cam?.(c.camera);
+    for (const f of after) f(now); // PROTOTYPE
     const folded = c.lastState.spot.live?.seats.find((x) => x.id === 'hero')?.status === 'folded',
       dealt = !!c.scene.userData.dealing && !!c.tabletop.hasActiveAnimations?.();
     const mine =
@@ -1020,6 +1033,20 @@ export function makeScene(
       c.dispose();
     },
     onFrame: (f: (n: number) => void) => frame.push(f),
+    /* PROTOTYPE */
+    proto: {
+      scene: c.scene,
+      camera: c.camera,
+      fig,
+      /** after the pose and the camera of this frame, before it is drawn */
+      after: (f: (n: number) => void) => after.push(f),
+      stare(at: THREE.Vector3 | null, lean: number) {
+        starT = at ? 1 : 0;
+        if (!at) return;
+        starAt.copy(at);
+        starLean = lean;
+      },
+    },
 
     get rivals() {
       return c.currentRivalOrder;

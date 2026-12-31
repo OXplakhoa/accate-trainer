@@ -21,6 +21,7 @@ import {
   type Pay,
 } from './change';
 import { SHELL } from './shell';
+import { makeAnimals } from './protoAnimals'; // PROTOTYPE
 import { uncalled, winLines } from './winReason';
 import * as G from '../sandbox/controller';
 import { buildSandboxTableView } from '../sandbox/tableView';
@@ -1035,6 +1036,29 @@ export async function mountClayTable(
         plate(id, el);
       }
   }
+  /* PROTOTYPE: stare, peanuts, showing a bluff */
+  const animals = makeAnimals({
+    T,
+    root,
+    stage: $('stage'),
+    reduced,
+    signal,
+    name: (id) => NAME[id] ?? id,
+    pan,
+    grumble: (id) => say(id, 'spied', pan(id), 200),
+    knock: (p, vol, r) => snd.playNut(p, vol, r),
+    flip: () => snd.playPeek(),
+    wonByFold() {
+      const o = s.hand?.outcome,
+        me = seatOf('hero');
+      if (o?.kind !== 'fold-win' || o.winnerId !== 'hero' || !me || $('result').hidden) return null;
+      return {
+        mine: me.holeCards,
+        board: s.hand!.board,
+        folded: s.hand!.seats.filter((x) => x.status === 'folded').map((x) => x.playerId),
+      };
+    },
+  });
   T.onFrame((now) => {
     step(now);
     syncPlates();
@@ -1614,6 +1638,7 @@ export async function mountClayTable(
       lensWatch.disconnect();
       coach.clear();
       onTouch(() => {});
+      animals.dispose();
       T.dispose();
       stopVoices();
       stopSound();

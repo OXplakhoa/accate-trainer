@@ -227,6 +227,11 @@ export const table = {
   playShuffle() {
     D()?.hit('shuffle', 0.75, 0.2);
   },
+  /** PROTOTYPE: a peanut on wood or on a head */
+  playNut(pan = 0, vol = 0.5, rate = 1.6) {
+    D()?.hit('tick', vol, pan, 0, rate);
+    D()?.hit('knock', vol * 0.5, pan, 0, rate);
+  },
   playCheck(pan = 0) {
     D()?.hit('knock', 0.8, pan);
   },
