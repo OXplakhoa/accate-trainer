@@ -1,6 +1,7 @@
 import type { RivalId } from '../../engine';
 import { formatHandEvaluationVi, type BotStyle, type DealerMode, type SeatId } from '../../xidach';
-import { closeAudio, setMuted } from '../clayTable/audio';
+import { audio, closeAudio, setMuted } from '../clayTable/audio';
+import { loadSandboxSettings } from '../sandbox/settings';
 import { cardBack } from '../clayTable/backs';
 import { chipGeo, loadClay, shX, shY } from '../clayTable/clay';
 import { setAmbRoom, setSound, stopSound, table as snd } from '../clayTable/sound';
@@ -100,7 +101,9 @@ export async function mountXidachTable(
   let gone = false;
   let reduced = options.reduced;
   let roomId = 'lounge';
-  let roomSoundOn = true;
+  // The app's own mute setting counts here too.
+  const savedMute = loadSandboxSettings().settings.audio.muted;
+  let roomSoundOn = !savedMute;
   let oddsOpen = false;
   let shuffling = false;
   let lastFeedbackId = 0;
@@ -121,7 +124,7 @@ export async function mountXidachTable(
 
   // Install shared clay skin before building the 3D scene and piles.
   setSkin({ clay: true, cardBack, chip: chipGeo, shoulderX: shX, shoulderY: shY });
-  setMuted(false);
+  setMuted(savedMute);
 
   const rivalsOf = (st: XidachDisplayState): RivalId[] =>
     st.seats.filter((s) => !s.isHero).map((s) => s.seatId as RivalId);
@@ -170,21 +173,26 @@ export async function mountXidachTable(
   window.addEventListener('resize', updateCameraShift, { signal });
 
   // --- Sound activation on first gesture ---
+  // Load and decode now, without music: starting this on the first click left the first cards silent.
+  setSound('ban');
+  setVoices(true);
   for (const ev of ['pointerdown', 'keydown'] as const) {
     window.addEventListener(
       ev,
       () => {
+        audio(); // a context made before any gesture stays suspended until it is resumed inside one
         setSound(roomSoundOn ? 'phong' : 'ban');
-        setVoices(true);
       },
       { once: true, capture: true, signal },
     );
   }
 
+  $('xd-snd').setAttribute('aria-pressed', String(roomSoundOn));
   $('xd-snd').addEventListener(
     'click',
     () => {
       roomSoundOn = !roomSoundOn;
+      if (roomSoundOn) setMuted(false); // asking for music while muted means: sound on
       $('xd-snd').setAttribute('aria-pressed', String(roomSoundOn));
       setSound(roomSoundOn ? 'phong' : 'ban');
       setVoices(true);
@@ -736,6 +744,7 @@ export async function mountXidachTable(
   let rivalHasThought = true;
   const botThinkMs = () => (reduced ? 20 : 380 / ctrl.getState().appliedSettings.animSpeed);
 
+  let heroCheered = false; // a natural is cheered when it is shown, so its payout stays quiet
   const playStepVisuals = (step: PlaybackStep, now: number): number => {
     const speed = ctrl.getState().appliedSettings.animSpeed;
     const dur = (ms: number) => (reduced ? 0 : ms / speed);
@@ -751,6 +760,7 @@ export async function mountXidachTable(
         snd.playCardFlip(panOf(step.seatId));
         if (step.seatId === HERO_SEAT_ID) {
           snd.playPayoutFanfare();
+          heroCheered = true;
         } else {
           scene.face(step.seatId, 'happy', 2200, 1.3);
         }
@@ -792,9 +802,9 @@ export async function mountXidachTable(
       }
 
       case 'settle': {
-        scene.tabletop.revealSeat(step.seatId, step.playerCards, now);
+        const turned = scene.tabletop.revealSeat(step.seatId, step.playerCards, now);
         if (step.dealerCards) scene.tabletop.revealSeat(step.dealerSeatId, step.dealerCards, now);
-        snd.playCardFlip(panOf(step.seatId));
+        if (turned) snd.playCardFlip(panOf(step.seatId));
 
         const s = step.settlement;
         if (s.amount > 0) {
@@ -813,8 +823,11 @@ export async function mountXidachTable(
             scene.face(step.seatId, 'annoyed', 2200);
             if (speaks(step.seatId)) say(step.seatId, 'lose', panOf(step.seatId), 260);
           }
-        } else if (s.outcome === 'player-win') {
-          wait(() => snd.playPayoutFanfare(), dur(220));
+        } else {
+          if (s.outcome === 'player-win' && !heroCheered) {
+            wait(() => snd.playPayoutFanfare(), dur(220));
+          }
+          heroCheered = false;
         }
 
         return dur(560);

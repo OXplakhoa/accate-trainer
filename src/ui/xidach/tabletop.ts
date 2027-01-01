@@ -85,7 +85,8 @@ export interface XidachTabletop {
   setSeats(geoms: Readonly<Record<string, XidachSeatGeometry>>, seatCount: number): void;
   syncState(state: XidachDisplayState, now: number): void;
   dealCard(seatId: string, card: Card | null, now: number): void;
-  revealSeat(seatId: string, cards: readonly Card[], now: number): void;
+  /** True when at least one card really turned over; cards already face up stay put and make no sound. */
+  revealSeat(seatId: string, cards: readonly Card[], now: number): boolean;
   flyChips(
     fromSeatId: string,
     toSeatId: string,
@@ -452,10 +453,11 @@ export function createXidachTabletop(reducedInitial: boolean): XidachTabletop {
     }
   };
 
-  const revealSeat = (seatId: string, cards: readonly Card[], now: number) => {
+  const revealSeat = (seatId: string, cards: readonly Card[], now: number): boolean => {
     const sv = seatsMap.get(seatId);
     const g = geoms[seatId];
-    if (!sv || !g) return;
+    if (!sv || !g) return false;
+    let turned = false;
 
     while (sv.cards.length < cards.length) {
       dealCard(seatId, cards[sv.cards.length]!, now);
@@ -465,6 +467,7 @@ export function createXidachTabletop(reducedInitial: boolean): XidachTabletop {
       const cv = sv.cards[i]!;
       const card = cards[i]!;
       const wasDown = !cv.faceUp;
+      turned ||= wasDown;
       applyCardFace(cv, card);
       cv.faceUp = true;
       if (wasDown && !reduced && !cv.flight) {
@@ -475,6 +478,7 @@ export function createXidachTabletop(reducedInitial: boolean): XidachTabletop {
       }
     }
     updateFanTargets(sv, g.isHero, reduced);
+    return turned;
   };
 
   const syncSeatCardsFromState = (sv: SeatVisuals, seat: DisplayedSeat, g: XidachSeatGeometry, now: number) => {

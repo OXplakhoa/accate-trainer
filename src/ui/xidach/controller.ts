@@ -6,6 +6,7 @@ import {
   DEFAULT_XIDACH_RULES,
   evaluateHand,
   formatHandEvaluationVi,
+  type HandEvaluation,
   publicView,
   startNextRound,
   type PublicView,
@@ -94,6 +95,8 @@ function formatSettleBadge(seatId: SeatId, settlement: SeatSettlement): {
 function buildRoundSummary(
   seats: readonly DisplayedSeat[],
   dealerSeatId: SeatId,
+  /** The dealer's hand when the hero was checked; the dealer may draw again after that. */
+  dealerAtCheck: HandEvaluation | null,
 ): RoundSummary {
   const hero = seats.find((s) => s.isHero);
   const dealer = seats.find((s) => s.seatId === dealerSeatId);
@@ -139,7 +142,11 @@ function buildRoundSummary(
         ? `Bạn thua ${s.amount}`
         : 'Hòa';
   const heroEval = hero.evaluation ? formatHandEvaluationVi(hero.evaluation) : '';
-  const dealerEval = dealer?.evaluation ? `Cái ${formatHandEvaluationVi(dealer.evaluation)}` : '';
+  const finalHand = dealer?.evaluation ? formatHandEvaluationVi(dealer.evaluation) : '';
+  const checkedHand = dealerAtCheck ? formatHandEvaluationVi(dealerAtCheck) : finalHand;
+  const dealerEval = checkedHand
+    ? `Cái ${checkedHand}${checkedHand === finalHand ? '' : ' lúc xét'}`
+    : '';
   const detail = [heroEval, dealerEval].filter(Boolean).join(' · ');
   return {
     headline,
@@ -340,6 +347,7 @@ export function createXidachController(options: {
   let cachedAdvice: HeroAdviceSnapshot | null = null;
   let feedback: DecisionFeedback | null = null;
   let summary: RoundSummary | null = null;
+  let dealerAtHeroCheck: HandEvaluation | null = null;
   let rebuyNotice: string | null = null;
 
   const forkRng = (label: string): Rng => rootRng.fork(`${label}:${++decisionCount}`);
@@ -516,6 +524,7 @@ export function createXidachController(options: {
         break;
       case 'settle': {
         const badgeInfo = formatSettleBadge(step.seatId, step.settlement);
+        if (step.seatId === 'hero') dealerAtHeroCheck = step.dealerEvaluation;
         displayedSeats = displayedSeats.map((seat) => {
           if (seat.seatId === step.seatId) {
             return {
@@ -549,7 +558,7 @@ export function createXidachController(options: {
       case 'round-end': {
         phase = 'round-end';
         activeSeatId = null;
-        summary = buildRoundSummary(displayedSeats, roundDealerSeatId);
+        summary = buildRoundSummary(displayedSeats, roundDealerSeatId, dealerAtHeroCheck);
         break;
       }
       case 'dealer-change':
@@ -669,6 +678,7 @@ export function createXidachController(options: {
       activeSeatId = null;
       remainingDeckCount = 52;
       summary = null;
+      dealerAtHeroCheck = null;
       feedback = null;
       rebuyNotice = null;
       cachedAdviceKey = '';
@@ -771,6 +781,7 @@ export function createXidachController(options: {
       remainingDeckCount = 52;
       queue = [];
       summary = null;
+      dealerAtHeroCheck = null;
       feedback = null;
       cachedAdviceKey = '';
       cachedAdvice = null;

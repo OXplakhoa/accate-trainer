@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createXidachController, translateEventsToSteps } from '../../../src/ui/xidach/controller';
-import type { XiDachEvent } from '../../../src/xidach';
+import { formatHandEvaluationVi, type XiDachEvent } from '../../../src/xidach';
 
 describe('xidach UI controller (publicView-only, event queue, dealer flow)', () => {
   it('redacts rival hidden cards and collapses unrevealed rival busts to identical seat-done steps', () => {
@@ -134,6 +134,35 @@ describe('xidach UI controller (publicView-only, event queue, dealer flow)', () 
     expect(finished.phase).toBe('round-end');
     expect(finished.summary).not.toBeNull();
     expect(finished.seats.reduce((sum, s) => sum + s.stack, 0)).toBe(2000);
+  });
+
+  it('explains the result with the dealer hand that settled it, not cards drawn afterwards', () => {
+    // In this seed 'ca' checks the hero on 16 or more, then draws again before checking the rest.
+    const ctrl = createXidachController({
+      seed: 'late-draw-11',
+      settings: { seatCount: 6 },
+      initialDealerSeatId: 'ca',
+    });
+    ctrl.startRound();
+    let atCheck = '';
+    for (let guard = 0; ctrl.getState().phase !== 'round-end' && guard < 300; guard += 1) {
+      if (ctrl.hasPendingSteps()) {
+        const step = ctrl.consumeNextStep();
+        if (step?.kind === 'settle' && step.seatId === 'hero' && step.dealerEvaluation) {
+          atCheck = formatHandEvaluationVi(step.dealerEvaluation);
+        }
+        continue;
+      }
+      const st = ctrl.getState();
+      if (st.canHeroAct) {
+        const canStand = st.legalActions.some((x) => x.type === 'stand');
+        ctrl.performHeroAction(canStand ? { type: 'stand' } : { type: 'hit' });
+      } else ctrl.stepBotTurn();
+    }
+    const end = ctrl.getState();
+    const last = end.seats.find((x) => x.seatId === 'ca')!.evaluation!;
+    expect(formatHandEvaluationVi(last)).not.toBe(atCheck);
+    expect(end.summary?.detail).toContain(`Cái ${atCheck} lúc xét`);
   });
 
   it('tops up any 0-chip player to 500 before the next round with a Vietnamese notice', () => {
