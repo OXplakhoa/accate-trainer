@@ -1,10 +1,18 @@
 /* PROTOTYPE (branch proto/animals): throwaway code.
-   Chips you can fiddle with: lift part of a column, shake it, let it drip home; tap it to riffle it.
+   Chips you can fiddle with: lift part of a column, shake it, let it drip home; tap it again and again and it keeps splitting in two.
    Only the instance matrices move. The number of chips is the game's and is never touched. */
 import * as THREE from 'three';
 
 const CH = 0.022,
-  LIFT = 0.17;
+  LIFT = 0.17,
+  /** two piles closer than this touch */
+  GAP = 0.155,
+  /** split piles nobody touches go home after this long */
+  REST_MS = 9000,
+  /** open felt around your stack, in its own space: in front of it, right of it, left of it, then behind */
+  SPOTS: readonly (readonly [number, number])[] = [
+    [-0.08, 0.19], [0.08, 0.19], [-0.24, 0.18], [0.24, 0.19], [0.33, 0.01], [-0.33, -0.01], [0.33, -0.17], [-0.31, -0.18], [0.16, -0.2], [0, -0.22],
+  ];
 export interface ChipHost {
   readonly scene: THREE.Scene;
   readonly camera: THREE.Camera;
@@ -25,6 +33,8 @@ interface Chip {
   mesh: THREE.InstancedMesh;
   i: number;
   home: Home;
+  /** where it belongs just now: home, or its place in a split pile */
+  rest: Home;
   /** where it is now, in the space of its stack */
   p: THREE.Vector3;
   r: number;
@@ -56,7 +66,11 @@ export function makeChips(h: ChipHost) {
     ndc = new THREE.Vector2(),
     plane = new THREE.Plane(UP, -LIFT);
   let moving: Chip[] = [];
-  const busy = (mesh: THREE.InstancedMesh) => moving.some((c) => c.mesh === mesh) || held?.chips.some((c) => c.mesh === mesh);
+  /** the one column of yours that is split, and its piles, bottom chip first */
+  let split: { col: Column; piles: Column[]; touched: number } | null = null;
+  const same = (a: Chip, b: Chip) => a.mesh === b.mesh && a.i === b.i,
+    has = (l: readonly Chip[] | undefined, c: Chip) => !!l?.some((o) => same(o, c)),
+    busy = (col: Column) => col.some((c) => has(moving, c) || has(held?.chips, c) || has(split?.col, c));
 
   const group = (seat: string) => h.scene.getObjectByName(`SeatStack-${seat}`);
   const columns = (seat: string): Column[] => {
@@ -81,7 +95,7 @@ export function makeChips(h: ChipHost) {
       l.forEach((home, i) => {
         const k = `${home.p.x.toFixed(2)},${home.p.z.toFixed(2)}`,
           c: Chip = {
-            mesh, i, home, p: home.p.clone(), r: home.r, from: home.p.clone(), r0: home.r,
+            mesh, i, home, rest: home, p: home.p.clone(), r: home.r, from: home.p.clone(), r0: home.r,
             at: 0, ms: 0, arc: 0, landed: false, to: home, mid: null, born: 0,
           };
         by.set(k, [...(by.get(k) ?? []), c]);
@@ -128,10 +142,10 @@ export function makeChips(h: ChipHost) {
     if (!g) return null;
     let best: { col: Column; k: number } | null = null,
       near = Infinity;
-    for (const col of columns('hero')) {
-      if (busy(col[0]!.mesh)) continue;
-      const low = g.localToWorld(v.copy(col[0]!.home.p)).clone(),
-        high = g.localToWorld(v.copy(col[col.length - 1]!.home.p)).clone(),
+    // split piles can be tapped while they are still on their way, so quick clicks all count
+    for (const col of [...columns('hero').filter((c) => !busy(c)), ...(split?.piles ?? [])]) {
+      const low = g.localToWorld(v.copy(col[0]!.rest.p)).clone(),
+        high = g.localToWorld(v.copy(col[col.length - 1]!.rest.p)).clone(),
         [ax, ay, ok] = h.project(low.x, low.y, low.z) as [number, number, boolean],
         [bx, by] = h.project(high.x, high.y + CH / 2, high.z) as [number, number],
         [ex] = h.project(low.x + 0.072, low.y, low.z) as [number],
@@ -156,13 +170,63 @@ export function makeChips(h: ChipHost) {
     } catch {
       /* it was already gone */
     }
-    if (tap && column.length >= 4) {
-      for (const c of chips) c.p.copy(c.home.p);
-      riffleColumn(column, now);
-      return;
+    if (tap && (has(split?.col, column[0]!) || column.length > 1)) return divide(column, now);
+    // they drip back one by one
+    chips.forEach((c, k) => fly(c, c.rest, now + (h.reduced ? 0 : k * 34), h.reduced ? 1 : 190, 0));
+  };
+  /** puts a pile down at x, z */
+  const send = (pile: Column, x: number, z: number, at: number, arc: number) =>
+    pile.forEach((c, k) => {
+      c.rest = { p: new THREE.Vector3(x, CH * (k + 0.5), z), r: c.home.r };
+      if (c.p.distanceTo(c.rest.p) < 1e-4) return;
+      fly(c, c.rest, h.reduced ? at : at + k * 9, h.reduced ? 1 : 170, h.reduced ? 0 : arc);
+    });
+  const gather = (now: number) => {
+    const s = split!;
+    // pile after pile onto the first, so it grows back from the bottom
+    s.piles.forEach((pile, n) =>
+      pile.forEach((c, k) => {
+        c.rest = c.home;
+        fly(c, c.home, h.reduced ? now : now + n * 45 + k * 7, h.reduced ? 1 : 190, h.reduced || !n ? 0 : 0.05);
+      }),
+    );
+    s.piles = [s.col];
+    s.touched = now;
+  };
+  /** one tap: every pile becomes two; when there is no more to halve they all come back together */
+  const divide = (col: Column, now: number) => {
+    if (!has(split?.col, col[0]!)) {
+      if (split) gather(now);
+      split = { col, piles: [col], touched: now };
     }
-    // they drip home one by one
-    chips.forEach((c, k) => fly(c, c.home, now + (h.reduced ? 0 : k * 34), h.reduced ? 1 : 190, 0));
+    const s = split!,
+      others = columns('hero').filter((c) => !has(s.col, c[0]!)).map((c) => c[0]!.home.p),
+      free = SPOTS.filter(([x, z]) => others.every((o) => Math.hypot(o.x - x, o.z - z) > GAP)).slice(),
+      next: Column[] = [],
+      spot = (c: Chip) => [c.rest.p.x, c.rest.p.z] as const;
+    for (const pile of s.piles) {
+      const [x, z] = spot(pile[0]!),
+        i = free.findIndex(([a, b]) => Math.hypot(a - x, b - z) < 0.01);
+      if (i >= 0) free.splice(i, 1);
+    }
+    h.clack(0.4, worldX(col[0]!));
+    s.touched = now;
+    if (s.piles.length >= 8 || s.piles.every((p) => p.length < 2)) return gather(now);
+    s.piles.forEach((pile, n) => {
+      const [x, z] = spot(pile[0]!),
+        half = Math.ceil(pile.length / 2),
+        low = pile.slice(0, half),
+        top = pile.slice(half);
+      free.sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
+      const to = top.length ? free.shift() : undefined;
+      if (!to) return void (next.push(pile), send(pile, x, z, now, 0));
+      send(low, x, z, now, 0);
+      send(top, to[0], to[1], now + n * 16, 0.045);
+      next.push(low, top);
+    });
+    // nowhere left to put a half
+    if (next.length === s.piles.length) return gather(now);
+    s.piles = next;
   };
   const fly = (c: Chip, to: Home, at: number, ms: number, arc: number) => {
     c.from.copy(c.p);
@@ -213,7 +277,8 @@ export function makeChips(h: ChipHost) {
     const chips = hit.col.slice(hit.k),
       p = onPlane(x, y, new THREE.Vector3()),
       off = new THREE.Vector3();
-    if (p) off.copy(chips[0]!.home.p).sub(group('hero')!.worldToLocal(p)).setY(0);
+    if (p) off.copy(chips[0]!.rest.p).sub(group('hero')!.worldToLocal(p)).setY(0);
+    moving = moving.filter((c) => !has(chips, c)); // caught in the air
     held = {
       chips, column: hit.col, id: ev.pointerId, x, y, downX: x, downY: y, off,
       at: performance.now(), vx: 0, turn: 0, rattle: 0,
@@ -248,9 +313,10 @@ export function makeChips(h: ChipHost) {
   const want = new THREE.Vector3();
   return {
     holding: () => !!held,
+    active: () => !!held || moving.length > 0,
     /** any seat can riffle; its chips are in front of it anyway */
     riffle(seat: string) {
-      const l = columns(seat).filter((c) => c.length >= 4 && !busy(c[0]!.mesh));
+      const l = columns(seat).filter((c) => c.length >= 4 && !busy(c));
       if (l.length) riffleColumn(l.sort((a, b) => b.length - a.length)[0]!, performance.now());
       return l.length > 0;
     },
@@ -261,7 +327,7 @@ export function makeChips(h: ChipHost) {
         slow = h.floaty() ? 2.4 : 1;
       for (const seat of seats)
         for (const col of columns(seat)) {
-          if (busy(col[0]!.mesh)) continue;
+          if (busy(col)) continue;
           const k = force * (seat === near ? 1 : 0.4 + Math.random() * 0.2);
           col.forEach((c, i) => {
             const u = (i + 1) / col.length;
@@ -274,6 +340,12 @@ export function makeChips(h: ChipHost) {
         held = null; // the game dealt this stack again: its new chips are already in place
         h.el.style.cursor = '';
       }
+      if (split && !split.col.every(alive)) split = null;
+      else if (split && !held) {
+        if (split.piles.length > 1) {
+          if (now - split.touched > REST_MS) gather(now);
+        } else if (!split.col.some((c) => moving.includes(c))) split = null;
+      }
       if (held) {
         const g = group('hero')!,
           s = held,
@@ -281,8 +353,8 @@ export function makeChips(h: ChipHost) {
         if (p) {
           g.worldToLocal(p).add(s.off);
           // it stays in your own corner: the further out, the less it follows
-          const hx = s.chips[0]!.home.p.x,
-            hz = s.chips[0]!.home.p.z,
+          const hx = s.chips[0]!.rest.p.x,
+            hz = s.chips[0]!.rest.p.z,
             dx = p.x - hx,
             dz = p.z - hz,
             d = Math.hypot(dx, dz),
@@ -343,13 +415,13 @@ export function makeChips(h: ChipHost) {
       moving = next;
     },
     dispose() {
-      for (const c of [...moving, ...(held?.chips ?? [])]) {
+      for (const c of [...moving, ...(held?.chips ?? []), ...(split?.col ?? [])]) {
         c.p.copy(c.home.p);
         c.r = c.home.r;
         write(c);
       }
       moving = [];
-      held = null;
+      held = split = null;
     },
   };
 }

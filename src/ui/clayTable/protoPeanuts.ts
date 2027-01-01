@@ -10,6 +10,7 @@ const TABLE_RX = 2.22, TABLE_RZ = 1.44, FLOOR_Y = -0.82; // from TABLE_METRICS
 const HEAD_R = 0.17, NUT_R = 0.019, GRAB_PX = 46, HOLD_DIST = 0.75;
 const MIN_FLICK = 230, HIST_MS = 140, LOOSE_PX = 34, MAX_SUB = 1 / 120, MAX_LIVE = 14, SHRINK_S = 0.25, TOP_Y = 0.068;
 const STOP_S = 0.05, SQUASH_S = 0.12; // the nut alone freezes ~3 frames on a head, then un-squashes
+const ROCK_S = 0.09, STAGGER_S = 0.045;
 
 type Kind = 'player' | 'back' | 'rival' | 'snack'; // thrown by you, at you, between two rivals, into its own mouth
 interface Nut {
@@ -23,6 +24,11 @@ interface Nut {
   miss?: boolean;
   hit: boolean; rest: boolean; shrink: number; age: number;
   stop: number; sq: number; nx: number; ny: number; nz: number; // contact: freeze left, time since, normal
+  home: 0 | 1 | 2 | 3; // 0 free, 1 waiting stagger, 2 rocking, 3 hopping to bowl
+  ht: number; hdur: number; harc: number;
+  hx0: number; hy0: number; hz0: number;
+  hx1: number; hy1: number; hz1: number;
+  hrx0: number; hrz0: number;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -66,6 +72,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
   const heads: { id: string; x: number; y: number; z: number }[] = [];
   const live: Nut[] = [];
+  const tidyBuf: Nut[] = [];
   const hist: { x: number; y: number; t: number }[] = [];
   const ret = { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0 };
   let heldId = -1, ptrX = 0, ptrY = 0, hovered = false, hoverLift = 0, refill = 1, cursorMine = false;
@@ -102,7 +109,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   const looseUnder = (px: number, py: number, w: number, h: number) => {
     let hit: Nut | null = null, best = LOOSE_PX;
     for (const n of live) {
-      if (!n.rest || n.shrink >= 0 || n.y < 0) continue;
+      if (!n.rest || n.shrink >= 0 || n.y < 0 || n.home >= 2) continue;
       const [x, y, vis] = projectPx(n.x, n.y, n.z, w, h), d = Math.hypot(px - x, py - y);
       if (vis && d < best) { best = d; hit = n; }
     }
@@ -148,7 +155,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   const drawNut = (n: Nut, scale: number) => {
     const m = n.mesh; m.position.set(n.x, n.y, n.z); m.rotation.set(n.rx, n.ry, n.rz); m.scale.setScalar(scale); m.updateMatrix();
     m.matrixWorldNeedsUpdate = true;
-    if (host.reduced || n.rest) return;
+    if (host.reduced || n.rest || n.home) return;
     const j = host.tune.juice, spd = Math.hypot(n.vx, n.vy, n.vz);
     let p = 1, x = n.nx, y = n.ny, z = n.nz;
     if (n.sq >= 0 && n.sq < SQUASH_S) p = 1 - 0.4 * j * (1 - n.sq / SQUASH_S) ** 2;
@@ -167,7 +174,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
     flightT: number, kind: Kind, from: string,
   ) => {
     let active = 0; let oldest: Nut | null = null;
-    for (const n of live) if (n.shrink < 0) { active++; if (!oldest) oldest = n; }
+    for (const n of live) if (n.shrink < 0 && !n.home) { active++; if (!oldest) oldest = n; }
     if (active >= MAX_LIVE && oldest) oldest.shrink = host.reduced ? 0 : SHRINK_S;
     const g = Math.max(0.5, host.tune.gravity), t = Math.max(0.14, flightT);
     const vx = (tx - sx) / t, vz = (tz - sz) / t, vy = (ty - sy + 0.5 * g * t * t) / t;
@@ -181,6 +188,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
       wy: s * (Math.random() - 0.5) * 12,
       wz: s * (6 + Math.random() * 8) * (Math.random() < 0.5 ? 1 : -1),
       hit: false, rest: false, shrink: -1, age: 0, stop: 0, sq: -1, nx: 0, ny: 1, nz: 0,
+      home: 0, ht: 0, hdur: 0, harc: 0, hx0: 0, hy0: 0, hz0: 0, hx1: 0, hy1: 0, hz1: 0, hrx0: 0, hrz0: 0,
     });
   };
   const refillBowl = () => { refill = 0; topNut.visible = true; topNut.scale.setScalar(host.reduced ? 1 : 0.9); };
@@ -265,7 +273,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
     }
     if (ev.buttons !== 0) return;
     const nut = looseUnder(px, py, r.width, r.height), hit = !nut && nearBowl(px, py, r.width, r.height);
-    if (nut && nut !== loose && !host.reduced) { nut.rest = false; nut.vy = 0.45; nut.wy = 5; } // it rocks once: it can be picked up
+    if (nut && nut !== loose && !host.reduced && !nut.home) { nut.rest = false; nut.vy = 0.45; nut.wy = 5; } // it rocks once: it can be picked up
     if (hit !== hovered || !!nut !== !!loose) setCursor(hit || nut ? 'grab' : '');
     hovered = hit; loose = nut;
   };
@@ -310,7 +318,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   };
 
   const stepNut = (n: Nut, h: number, g: number, ex: number, ey: number, ez: number) => {
-    if (n.rest) return;
+    if (n.rest || n.home) return;
     if (n.stop > 0) { n.stop -= h; return; }
     if (n.sq >= 0) n.sq += h;
     n.age += h; const prevY = n.y;
@@ -388,6 +396,39 @@ export function makePeanuts(host: PeanutHost): Peanuts {
       if (ret.on) retMesh.position.set(ret.x, ret.y, ret.z);
       for (let i = live.length - 1; i >= 0; i--) {
         const n = live[i]!;
+        if (n.home) {
+          if (n.home === 1) {
+            n.ht -= dt;
+            if (n.ht <= 0) {
+              n.home = 2; n.ht = 0; n.hrx0 = n.rx; n.hrz0 = n.rz;
+              if (loose === n) { loose = null; if (heldId < 0 && !hovered) setCursor(''); }
+            }
+          } else if (n.home === 2) {
+            n.ht += dt;
+            const u = Math.min(1, n.ht / ROCK_S), w = Math.sin(u * Math.PI * 2) * 0.35;
+            n.rx = n.hrx0 + w; n.rz = n.hrz0 - w * 0.7;
+            n.y = n.hy0 + Math.sin(u * Math.PI) * 0.012;
+            if (n.ht >= ROCK_S) {
+              n.home = 3; n.ht = 0; n.rest = false; n.y = n.hy0;
+              n.wx = (6 + rnd() * 5) * (rnd() < 0.5 ? 1 : -1);
+              n.wy = (rnd() - 0.5) * 8;
+              n.wz = (4 + rnd() * 5) * (rnd() < 0.5 ? 1 : -1);
+            }
+          } else {
+            n.ht += dt;
+            const u = Math.min(1, n.ht / n.hdur);
+            n.x = n.hx0 + (n.hx1 - n.hx0) * u;
+            n.z = n.hz0 + (n.hz1 - n.hz0) * u;
+            n.y = n.hy0 + (n.hy1 - n.hy0) * u + 4 * n.harc * u * (1 - u);
+            n.rx += n.wx * dt; n.ry += n.wy * dt; n.rz += n.wz * dt;
+            if (u >= 1) {
+              host.onKnock(0.12 + rnd() * 0.08, BOWL.x);
+              root.remove(n.mesh); live.splice(i, 1); continue;
+            }
+          }
+          drawNut(n, 1);
+          continue;
+        }
         if (n.shrink >= 0) {
           n.shrink -= dt;
           if (n.shrink <= 0) { root.remove(n.mesh); live.splice(i, 1); continue; }
@@ -419,6 +460,58 @@ export function makePeanuts(host: PeanutHost): Peanuts {
       const dist = Math.hypot(hd.x - sx, hd.y - sy, hd.z - sz), eff = clamp(power * Math.max(0.2, host.tune.power), 0.25, 2.2);
       spawnArc(sx, sy, sz, hd.x, hd.y, hd.z, clamp(dist / (4.2 + eff * 4.5), 0.22, 0.95), 'player', '');
       refillBowl(); host.onThrow();
+    },
+    active: () => heldId >= 0 || ret.on || live.some((n) => !n.rest || n.home > 0),
+    litter() {
+      let n = 0;
+      for (let i = 0; i < live.length; i++) {
+        const x = live[i]!;
+        if (x.rest && x.shrink < 0 && !x.home) n++;
+      }
+      return n;
+    },
+    tidy() {
+      let count = 0;
+      if (host.reduced) {
+        for (let i = live.length - 1; i >= 0; i--) {
+          const n = live[i]!;
+          if (!n.rest || n.shrink >= 0 || n.home) continue;
+          if (loose === n) { loose = null; if (heldId < 0 && !hovered) setCursor(''); }
+          root.remove(n.mesh); live.splice(i, 1); count++;
+        }
+        return count;
+      }
+      tidyBuf.length = 0;
+      for (let i = 0; i < live.length; i++) {
+        const n = live[i]!;
+        if (!n.rest || n.shrink >= 0 || n.home) continue;
+        count++;
+        if (n.y >= 0 && (n.x / TABLE_RX) ** 2 + (n.z / TABLE_RZ) ** 2 <= 1) tidyBuf.push(n);
+        else n.shrink = SHRINK_S;
+      }
+      tidyBuf.sort((a, b) =>
+        ((a.x - BOWL.x) ** 2 + (a.z - BOWL.z) ** 2) - ((b.x - BOWL.x) ** 2 + (b.z - BOWL.z) ** 2),
+      );
+      for (let i = 0; i < tidyBuf.length; i++) {
+        const n = tidyBuf[i]!;
+        const d = Math.hypot(n.x - BOWL.x, n.z - BOWL.z);
+        const ang = rnd() * Math.PI * 2, rad = rnd() * bowlR * 0.35;
+        n.hx0 = n.x; n.hy0 = n.y; n.hz0 = n.z;
+        n.hx1 = BOWL.x + Math.cos(ang) * rad;
+        n.hy1 = BOWL.y + TOP_Y - 0.01;
+        n.hz1 = BOWL.z + Math.sin(ang) * rad;
+        n.hdur = clamp(0.32 + (d / 3.2) * 0.16, 0.32, 0.48);
+        n.harc = clamp(0.11 + d * 0.055, 0.11, 0.28);
+        n.hrx0 = n.rx; n.hrz0 = n.rz;
+        if (i === 0) {
+          n.home = 2; n.ht = 0;
+          if (loose === n) { loose = null; if (heldId < 0 && !hovered) setCursor(''); }
+        } else {
+          n.home = 1; n.ht = i * STAGGER_S;
+        }
+      }
+      tidyBuf.length = 0;
+      return count;
     },
     dispose() {
       for (const [t, k, fn] of listeners) t.removeEventListener(k, fn, true);

@@ -2,6 +2,7 @@
    Stare at a rival, throw peanuts at it, show a bluff. It changes faces and looks only: never a decision,
    and it never reads a rival's hidden cards, so a reaction cannot give them away. */
 import * as THREE from 'three';
+import { PACE } from './pace';
 import type { Card } from '../../engine/cards';
 import { evaluateHand } from '../../engine/handEval';
 import { makeMarks } from './protoMarks';
@@ -290,6 +291,38 @@ export function makeAnimals(h: AnimalsHost) {
   });
 
   let feud = 0;
+
+  // ── tidy peanuts button ──
+  const tidyBtn = document.createElement('button');
+  tidyBtn.type = 'button';
+  tidyBtn.id = 'tidy';
+  tidyBtn.setAttribute('aria-label', 'Dọn đậu trên bàn');
+  tidyBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5l-6 6"/><path d="M10 8l6 6-6.5 5.5-5-5Z"/><path d="M7 17l2.5-2.5"/></svg>';
+  let hasLitter = false;
+  const syncTidy = (on: boolean) => {
+    if (on) tidyBtn.dataset.on = '1';
+    else {
+      delete tidyBtn.dataset.on;
+      if (document.activeElement === tidyBtn) tidyBtn.blur();
+    }
+    tidyBtn.toggleAttribute('inert', !on);
+    tidyBtn.tabIndex = on ? 0 : -1;
+    tidyBtn.setAttribute('aria-hidden', String(!on));
+  };
+  syncTidy(false);
+  tidyBtn.addEventListener(
+    'click',
+    () => {
+      nuts.tidy();
+      if (hasLitter && nuts.litter() === 0) {
+        hasLitter = false;
+        syncTidy(false);
+      }
+    },
+    { signal },
+  );
+  root.querySelector<HTMLElement>('#room-snd')?.before(tidyBtn);
 
   // ── chips to play with, the outbursts and the strange nights ──
   const chips = makeChips({
@@ -621,9 +654,17 @@ export function makeAnimals(h: AnimalsHost) {
   proto.after((now) => {
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000));
     last = now;
+    PACE.moving = tune.fps;
     stepStare(now, dt);
     nuts.step(now, dt);
+    const dirty = nuts.litter() > 0;
+    if (dirty !== hasLitter) {
+      hasLitter = dirty;
+      syncTidy(dirty);
+    }
     chips.step(now, dt);
+    // things you watch fly are drawn at the full rate, a still table is not
+    if (war || chips.active() || nuts.active()) proto.wake(150);
     nights.step(now, dt);
     rage.step(now, dt, (id) => mood(id).heat);
     stepWar(now);
@@ -717,6 +758,7 @@ export function makeAnimals(h: AnimalsHost) {
       tune.gravity = calmGravity;
       over.remove();
       show.remove();
+      tidyBtn.remove();
     },
   };
 }

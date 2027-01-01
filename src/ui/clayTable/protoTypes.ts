@@ -18,6 +18,8 @@ export interface Tune {
   juice: number; // stretch in flight, squash and freeze on contact, swing in the hand
   /** m/s², positive */
   gravity: number;
+  /** pictures a second while something moves; see pace.ts */
+  fps: number;
   /** the small drawn marks above the heads */
   marks: boolean;
   /** a furious rival throws one back */
@@ -32,6 +34,7 @@ export const TUNE: Tune = {
   assist: 0.6,
   juice: 1,
   gravity: 6,
+  fps: 120,
   marks: true,
   throwBack: true,
 };
@@ -77,6 +80,12 @@ export interface Peanuts {
   snack(id: string): void;
   /** throw one at a rival without a gesture (panel button) */
   throwAt(id: string, power?: number): void;
+  /** nuts at rest on the table top or floor */
+  litter(): number;
+  /** something is in the air or in your hand */
+  active(): boolean;
+  /** send every resting nut home to the bowl */
+  tidy(): number;
   dispose(): void;
 }
 
