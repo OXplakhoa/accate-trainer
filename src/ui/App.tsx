@@ -18,6 +18,9 @@ const SandboxApp = lazy(async () => ({ default: (await import('./sandbox')).Sand
 const TournamentApp = lazy(async () => ({
   default: (await import('./tournament')).TournamentApp,
 }));
+const XidachApp = lazy(async () => ({
+  default: (await import('./xidach')).XidachApp,
+}));
 
 type PracticeSource = 'sandbox' | 'tournament';
 type PracticeSpot = { hand: HandState; heroId: string; source: PracticeSource };
@@ -106,6 +109,10 @@ export function App() {
     setMode('tournament');
   }, [openedTournament]);
 
+  const openXidach = useCallback(() => {
+    setMode('xidach');
+  }, []);
+
   const backToTable =
     practiceSpot === undefined
       ? undefined
@@ -146,6 +153,9 @@ export function App() {
             </button>
             <button type="button" aria-pressed={mode === 'tournament'} onClick={openTournament}>
               Tournament
+            </button>
+            <button type="button" aria-pressed={mode === 'xidach'} onClick={openXidach}>
+              Xì dách
             </button>
           </div>
 
@@ -230,6 +240,7 @@ export function App() {
             />
           </Activity>
         )}
+        {mode === 'xidach' && <XidachApp initialSeed={urlParams.seed} />}
       </Suspense>
     </>
   );

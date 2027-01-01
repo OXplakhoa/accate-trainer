@@ -1,0 +1,981 @@
+import type { RivalId } from '../../engine';
+import { formatHandEvaluationVi, type BotStyle, type DealerMode, type SeatId } from '../../xidach';
+import { closeAudio, setMuted } from '../clayTable/audio';
+import { cardBack } from '../clayTable/backs';
+import { chipGeo, loadClay, shX, shY } from '../clayTable/clay';
+import { setAmbRoom, setSound, stopSound, table as snd } from '../clayTable/sound';
+import { say, setVoices, speaks, stopVoices } from '../clayTable/voice';
+import { setSkin } from '../drill3d/scene/skin';
+import { formatChipsEv, formatEv, formatPct } from './adviceHelper';
+import { createXidachController } from './controller';
+import { createXidachScene } from './scene';
+import { XIDACH_SHELL } from './shell';
+import {
+  BET_PRESETS,
+  HERO_SEAT_ID,
+  seatNameVi,
+  type DisplayedSeat,
+  type ForcedHandKind,
+  type PlaybackStep,
+  type XidachDisplayState,
+} from './types';
+import './xidach.css';
+
+export interface XidachTableMount {
+  setReduced(v: boolean): void;
+  dispose(): void;
+}
+
+const ROOM_OPTIONS: readonly (readonly [string, string])[] = [
+  ['lounge', 'Nhung đỏ'],
+  ['cellar', 'Hầm rượu'],
+  ['train', 'Tàu đêm'],
+  ['cafe', 'Cà phê'],
+  ['mua', 'Mái hiên'],
+  ['living', 'Phòng khách'],
+  ['rooftop', 'Hoàng hôn'],
+  ['viahe', 'Vỉa hè'],
+];
+
+const FORCED_OPTIONS: readonly (readonly [ForcedHandKind, string])[] = [
+  ['none', 'Ngẫu nhiên'],
+  ['xi-ban', 'Xì bàn'],
+  ['xi-dach', 'Xì dách'],
+  ['ngu-linh', 'Ngũ linh'],
+  ['dealer-16', 'Cái 16'],
+  ['dealer-18', 'Cái 18'],
+];
+
+const BOT_STYLE_OPTIONS: readonly (readonly [BotStyle, string])[] = [
+  ['cautious', 'Nhát'],
+  ['balanced', 'Thường'],
+  ['bold', 'Liều'],
+];
+
+const DEALER_MODE_OPTIONS: readonly (readonly [DealerMode, string])[] = [
+  ['rotate', 'Xoay'],
+  ['fixed', 'Cố định'],
+];
+
+const SEAT_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const ROUNDS_PER_DEALER = [1, 2, 3, 5] as const;
+const MULTIPLIERS = [2, 3] as const;
+const SPEEDS = [0.5, 1, 1.5, 2] as const;
+const EV_TOAST_MS = 3800;
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  );
+}
+
+export async function mountXidachTable(
+  host: HTMLElement,
+  options: {
+    readonly seed?: string;
+    readonly reduced: boolean;
+    readonly onWebglFailed: () => void;
+  },
+  cancelled: AbortSignal,
+): Promise<XidachTableMount | null> {
+  await loadClay();
+  if (cancelled.aborted) return null;
+
+  const root = document.createElement('div');
+  root.className = 'xd-root';
+  root.dataset.load = '1';
+  root.innerHTML = XIDACH_SHELL;
+  host.append(root);
+
+  const $ = <E extends HTMLElement = HTMLElement>(id: string) =>
+    root.querySelector<E>(`#${id}`)!;
+
+  const life = new AbortController();
+  const signal = life.signal;
+  const timers = new Set<number>();
+  let gone = false;
+  let reduced = options.reduced;
+  let roomId = 'lounge';
+  let roomSoundOn = true;
+  let oddsOpen = false;
+  let shuffling = false;
+  let lastFeedbackId = 0;
+  let toastTimer = 0;
+
+  const wait = (fn: () => void, ms: number): number => {
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      if (!gone) fn();
+    }, ms);
+    timers.add(id);
+    return id;
+  };
+
+  const ctrl = createXidachController({
+    seed: options.seed ?? `xidach-${Math.floor(Date.now() / 1000)}`,
+  });
+
+  // Install shared clay skin before building the 3D scene and piles.
+  setSkin({ clay: true, cardBack, chip: chipGeo, shoulderX: shX, shoulderY: shY });
+  setMuted(false);
+
+  const rivalsOf = (st: XidachDisplayState): RivalId[] =>
+    st.seats.filter((s) => !s.isHero).map((s) => s.seatId as RivalId);
+
+  let currentRivalKey = rivalsOf(ctrl.getState()).join(',');
+
+  const scene = createXidachScene({
+    el: $('xd-stage'),
+    initialRivals: rivalsOf(ctrl.getState()),
+    reduced,
+    onSeatClick(seatId) {
+      const st = ctrl.getState();
+      if (!st.canHeroAct || !st.checkableSeatIds.includes(seatId)) return;
+      ctrl.performHeroAction({ type: 'check', targetSeatIds: [seatId] });
+      stepWaitUntil = 0;
+      paint();
+    },
+    onGlState(gl) {
+      root.dataset.gl = gl;
+      if (gl === 'dead') options.onWebglFailed();
+      $('xd-loading').textContent =
+        gl === 'lost' ? 'Card đồ họa vừa ngắt, đang bày lại bàn' : 'Đang bày bàn';
+    },
+  });
+
+  scene.setRoom(roomId);
+  setAmbRoom(roomId);
+
+  const panOf = (seatId: string): number => {
+    if (seatId === HERO_SEAT_ID) return 0;
+    const g = scene.geometryOf(seatId);
+    return g ? Math.max(-0.8, Math.min(0.8, g.characterPos[0] / 2.6)) : 0;
+  };
+
+  // --- Camera vertical shift so hero's cards sit cleanly above the bottom dock ---
+  const updateCameraShift = () => {
+    const W = host.clientWidth;
+    const H = host.clientHeight;
+    const tall = W < 761 && H > W;
+    const yShift = tall
+      ? Math.round(H * 0.16)
+      : Math.min(92, Math.round(H * (H < 520 ? 0.11 : 0.14)));
+    scene.setShift(0, yShift);
+  };
+  updateCameraShift();
+  window.addEventListener('resize', updateCameraShift, { signal });
+
+  // --- Sound activation on first gesture ---
+  for (const ev of ['pointerdown', 'keydown'] as const) {
+    window.addEventListener(
+      ev,
+      () => {
+        setSound(roomSoundOn ? 'phong' : 'ban');
+        setVoices(true);
+      },
+      { once: true, capture: true, signal },
+    );
+  }
+
+  $('xd-snd').addEventListener(
+    'click',
+    () => {
+      roomSoundOn = !roomSoundOn;
+      $('xd-snd').setAttribute('aria-pressed', String(roomSoundOn));
+      setSound(roomSoundOn ? 'phong' : 'ban');
+      setVoices(true);
+      snd.playTick();
+    },
+    { signal },
+  );
+
+  // --- Chance panel toggle (OFF by default) ---
+  $('xd-odds-toggle').addEventListener(
+    'click',
+    () => {
+      oddsOpen = !oddsOpen;
+      $('xd-odds-toggle').setAttribute('aria-pressed', String(oddsOpen));
+      $('xd-odds').hidden = !oddsOpen;
+      snd.playTick();
+      paintOdds(ctrl.getState());
+    },
+    { signal },
+  );
+
+  // --- Bet preset chips ---
+  const betChipBtns = new Map<number, HTMLButtonElement>();
+  for (const amount of BET_PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `xd-chip c${amount}`;
+    b.textContent = String(amount);
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener(
+      'click',
+      () => {
+        ctrl.setHeroBet(amount);
+        snd.playChip(amount);
+        paint();
+      },
+      { signal },
+    );
+    $('xd-bet-chips').append(b);
+    betChipBtns.set(amount, b);
+  }
+
+  // --- Core action buttons ---
+  $('xd-deal').addEventListener(
+    'click',
+    () => {
+      if (shuffling) return;
+      ctrl.startRound();
+      stepWaitUntil = 0;
+      paint();
+    },
+    { signal },
+  );
+
+  $('xd-hit').addEventListener(
+    'click',
+    () => {
+      const st = ctrl.getState();
+      if (!st.canHeroAct) return;
+      ctrl.performHeroAction({ type: 'hit' });
+      stepWaitUntil = 0;
+      paint();
+    },
+    { signal },
+  );
+
+  $('xd-stand').addEventListener(
+    'click',
+    () => {
+      const st = ctrl.getState();
+      if (!st.canHeroAct || !st.legalActions.some((a) => a.type === 'stand')) return;
+      ctrl.performHeroAction({ type: 'stand' });
+      stepWaitUntil = 0;
+      paint();
+    },
+    { signal },
+  );
+
+  $('xd-check-all').addEventListener(
+    'click',
+    () => {
+      const st = ctrl.getState();
+      if (!st.canHeroAct || !st.legalActions.some((a) => a.type === 'checkAll')) return;
+      ctrl.performHeroAction({ type: 'checkAll' });
+      stepWaitUntil = 0;
+      paint();
+    },
+    { signal },
+  );
+
+  $('xd-next').addEventListener(
+    'click',
+    () => {
+      if (shuffling || ctrl.getState().phase !== 'round-end') return;
+      shuffling = true;
+      $('xd-result').hidden = true;
+      snd.playMuck(0);
+      scene.wake(1400);
+      scene.tabletop.playShuffle(
+        performance.now(),
+        () => {
+          shuffling = false;
+          ctrl.prepareNextRound();
+          syncRivalsIfNeeded();
+          paint();
+        },
+        () => snd.playShuffle(),
+      );
+    },
+    { signal },
+  );
+
+  // --- Debug panel (protoPanel style) ---
+  const debugWrap = $('xd-debug');
+  const setDebugOpen = (open: boolean) => {
+    debugWrap.dataset.open = open ? '1' : '0';
+    $('xd-debug-toggle').setAttribute('aria-expanded', String(open));
+  };
+  $('xd-debug-toggle').addEventListener('click', () => setDebugOpen(true), { signal });
+  $('xd-debug-close').addEventListener('click', () => setDebugOpen(false), { signal });
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+      if (e.key === '`' || e.code === 'Backquote') {
+        e.preventDefault();
+        setDebugOpen(debugWrap.dataset.open !== '1');
+      }
+    },
+    { signal },
+  );
+
+  const debugRefreshers: (() => void)[] = [];
+  const addSegGroup = <T extends string | number>(
+    title: string,
+    items: readonly (readonly [T, string])[],
+    getVal: () => T,
+    onPick: (val: T) => void,
+    note?: string,
+  ) => {
+    const group = document.createElement('div');
+    group.className = 'xd-dbg-group';
+    const label = document.createElement('div');
+    label.className = 'xd-dbg-label';
+    const tSpan = document.createElement('span');
+    tSpan.textContent = title;
+    label.append(tSpan);
+    if (note) {
+      const nSpan = document.createElement('b');
+      nSpan.textContent = note;
+      label.append(nSpan);
+    }
+    const seg = document.createElement('div');
+    seg.className = 'xd-dbg-seg';
+    const buttons: { val: T; el: HTMLButtonElement }[] = [];
+    for (const [val, text] of items) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.addEventListener(
+        'click',
+        () => {
+          onPick(val);
+          snd.playTick();
+          syncRivalsIfNeeded();
+          paint();
+        },
+        { signal },
+      );
+      seg.append(b);
+      buttons.push({ val, el: b });
+    }
+    group.append(label, seg);
+    $('xd-debug-body').append(group);
+    debugRefreshers.push(() => {
+      const cur = getVal();
+      for (const b of buttons) {
+        b.el.setAttribute('aria-pressed', String(b.val === cur));
+      }
+    });
+  };
+
+  addSegGroup(
+    'Số ghế',
+    SEAT_COUNTS.map((n) => [n, String(n)] as const),
+    () => ctrl.getState().pendingSettings.seatCount,
+    (seatCount) => ctrl.updateSettings({ seatCount }),
+    'ván sau',
+  );
+  addSegGroup(
+    'Nhà cái',
+    DEALER_MODE_OPTIONS,
+    () => ctrl.getState().pendingSettings.dealerMode,
+    (dealerMode) => ctrl.updateSettings({ dealerMode }),
+    'ván sau',
+  );
+  addSegGroup(
+    'Ván mỗi cái',
+    ROUNDS_PER_DEALER.map((n) => [n, String(n)] as const),
+    () => ctrl.getState().pendingSettings.roundsPerDealer,
+    (roundsPerDealer) => ctrl.updateSettings({ roundsPerDealer }),
+    'ván sau',
+  );
+  addSegGroup(
+    'Ăn Xì bàn',
+    MULTIPLIERS.map((n) => [n, `${n}x`] as const),
+    () => ctrl.getState().pendingSettings.xiBanMultiplier,
+    (xiBanMultiplier) => ctrl.updateSettings({ xiBanMultiplier }),
+    'ván sau',
+  );
+  addSegGroup(
+    'Ăn Xì dách',
+    MULTIPLIERS.map((n) => [n, `${n}x`] as const),
+    () => ctrl.getState().pendingSettings.xiDachMultiplier,
+    (xiDachMultiplier) => ctrl.updateSettings({ xiDachMultiplier }),
+    'ván sau',
+  );
+  addSegGroup(
+    'Kiểu bot',
+    BOT_STYLE_OPTIONS,
+    () => ctrl.getState().pendingSettings.botStyle,
+    (botStyle) => ctrl.updateSettings({ botStyle }),
+  );
+  addSegGroup(
+    'Tốc độ',
+    SPEEDS.map((n) => [n, `${n}x`] as const),
+    () => ctrl.getState().pendingSettings.animSpeed,
+    (animSpeed) => {
+      ctrl.updateSettings({ animSpeed });
+      scene.tabletop.setSpeed(animSpeed);
+    },
+  );
+  addSegGroup(
+    'Bài thử (ván sau)',
+    FORCED_OPTIONS,
+    () => ctrl.getState().pendingSettings.forcedHand,
+    (forcedHand) => ctrl.updateSettings({ forcedHand }),
+  );
+  addSegGroup(
+    'Phòng',
+    ROOM_OPTIONS,
+    () => roomId,
+    (nextRoom) => {
+      roomId = nextRoom;
+      scene.setRoom(nextRoom);
+      setAmbRoom(nextRoom);
+    },
+  );
+
+  // Stop debug panel clicks from dragging the 3D stage underneath.
+  const stopProp = (e: Event) => e.stopPropagation();
+  for (const el of [debugWrap, $('xd-odds'), $('xd-top-right'), $('xd-dock'), $('xd-result')]) {
+    el.addEventListener('pointerdown', stopProp, { signal });
+    el.addEventListener('wheel', stopProp, { signal });
+  }
+
+  // --- Rival seat plates (clickable when hero is dealer >= 16) ---
+  const plateEls = new Map<
+    SeatId,
+    {
+      root: HTMLButtonElement;
+      name: HTMLElement;
+      stack: HTMLElement;
+      meta: HTMLElement;
+    }
+  >();
+
+  const syncPlateElements = (seats: readonly DisplayedSeat[]) => {
+    const rivalIds = new Set(seats.filter((s) => !s.isHero).map((s) => s.seatId));
+    for (const [id, p] of plateEls) {
+      if (!rivalIds.has(id)) {
+        p.root.remove();
+        plateEls.delete(id);
+      }
+    }
+    for (const seat of seats) {
+      if (seat.isHero || plateEls.has(seat.seatId)) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'xd-plate';
+      btn.dataset.seatId = seat.seatId;
+      btn.innerHTML =
+        '<div class="xd-plate__top"><span class="xd-plate__name"></span><span class="xd-plate__stack"></span></div><div class="xd-plate__meta"></div>';
+      btn.addEventListener(
+        'click',
+        () => {
+          const st = ctrl.getState();
+          if (!st.canHeroAct || !st.checkableSeatIds.includes(seat.seatId)) return;
+          ctrl.performHeroAction({ type: 'check', targetSeatIds: [seat.seatId] });
+          stepWaitUntil = 0;
+          paint();
+        },
+        { signal },
+      );
+      $('xd-plates').append(btn);
+      plateEls.set(seat.seatId, {
+        root: btn,
+        name: btn.querySelector('.xd-plate__name')!,
+        stack: btn.querySelector('.xd-plate__stack')!,
+        meta: btn.querySelector('.xd-plate__meta')!,
+      });
+    }
+  };
+
+  const syncRivalsIfNeeded = () => {
+    const st = ctrl.getState();
+    const rivals = rivalsOf(st);
+    const key = rivals.join(',');
+    if (key !== currentRivalKey) {
+      currentRivalKey = key;
+      scene.setRivals(rivals);
+    }
+  };
+
+  // --- Render chance panel (only on state/toggle changes, never per frame) ---
+  const paintOdds = (st: XidachDisplayState) => {
+    const box = $('xd-odds');
+    if (!oddsOpen) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const adv = st.advice;
+    if (!adv) {
+      box.innerHTML =
+        '<div class="xd-odds-title">Xác suất</div><div class="xd-odds-sub">Chờ đến lượt bạn</div>';
+      return;
+    }
+
+    if (adv.role === 'player') {
+      const standRow = adv.stand
+        ? `<div class="xd-odds-row"><span><strong>Dằn</strong> ${adv.best === 'stand' ? '<span class="xd-odds-best">Tốt hơn</span>' : ''}</span><span class="xd-ev">EV ${formatEv(adv.stand.ev)}</span></div>
+           <div class="xd-odds-sub">Thắng ${formatPct(adv.stand.win)} · Hòa ${formatPct(adv.stand.push)} · Thua ${formatPct(adv.stand.lose)}</div>`
+        : `<div class="xd-odds-row"><span><strong>Dằn</strong></span><span class="xd-odds-sub">Cần ${st.rules.playerMin}</span></div>`;
+
+      const hitRow = adv.hit
+        ? `<div class="xd-odds-row"><span><strong>Rút</strong> ${adv.best === 'hit' ? '<span class="xd-odds-best">Tốt hơn</span>' : ''}</span><span class="xd-ev">EV ${formatEv(adv.hit.ev)}</span></div>
+           <div class="xd-odds-sub">Thắng ${formatPct(adv.hit.win)} · Hòa ${formatPct(adv.hit.push)} · Thua ${formatPct(adv.hit.lose)}</div>`
+        : '';
+
+      box.innerHTML = `
+        <div class="xd-odds-title">Xác suất · Người chơi</div>
+        ${standRow}
+        ${hitRow}
+        <div class="xd-odds-row"><span>Quắc lá tới</span><span class="xd-ev">${formatPct(adv.bustProbability)}</span></div>
+      `;
+      return;
+    }
+
+    const rowsHtml = adv.targets
+      .map((t) => {
+        const seat = st.seats.find((s) => s.seatId === t.seatId);
+        const cardsCount = seat?.cardCount ?? 2;
+        const hitCell = t.hit
+          ? `${formatPct(t.hit.win)} (${formatEv(t.hit.ev)})`
+          : '—';
+        return `<tr>
+          <td>${seatNameVi(t.seatId)} (${cardsCount})</td>
+          <td>${formatPct(t.check.win)} (${formatEv(t.check.ev)})</td>
+          <td>${hitCell}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const totalLine =
+      adv.checkAllChips !== null && adv.hitChips !== null
+        ? `<div class="xd-odds-row"><span>Xét hết / Rút</span><span class="xd-ev">${formatChipsEv(adv.checkAllChips)} / ${formatChipsEv(adv.hitChips)}</span></div>`
+        : '';
+
+    box.innerHTML = `
+      <div class="xd-odds-title">Xác suất · Nhà cái</div>
+      <div class="xd-odds-row"><span>Quắc lá tới</span><span class="xd-ev">${formatPct(adv.bustProbability)}</span></div>
+      ${totalLine}
+      <table class="xd-odds-table">
+        <thead><tr><th>Ghế</th><th>Xét ngay</th><th>Rút trước</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  };
+
+  // --- Show short EV feedback toast after hero decisions ---
+  const showFeedbackToast = (st: XidachDisplayState) => {
+    const fb = st.feedback;
+    if (!fb || fb.id === lastFeedbackId) return;
+    lastFeedbackId = fb.id;
+    const el = $('xd-ev-toast');
+    el.textContent = fb.text;
+    el.dataset.good = fb.good ? '1' : '0';
+    el.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = wait(() => {
+      el.hidden = true;
+    }, EV_TOAST_MS);
+  };
+
+  // --- Paint DOM from controller state ---
+  const paint = () => {
+    const st = ctrl.getState();
+    syncPlateElements(st.seats);
+    scene.setCheckableSeats(st.canHeroAct ? st.checkableSeatIds : []);
+    scene.syncState(st, performance.now());
+
+    // Hero status bar
+    const hero = st.seats.find((s) => s.isHero);
+    const dealerProgress =
+      st.dealerMode === 'rotate'
+        ? `Cái · ván ${st.dealerRoundIndex}/${st.roundsPerDealer}`
+        : 'Nhà cái';
+
+    $('xd-hero-stack').textContent = `Chip ${hero?.stack ?? 0}`;
+    const roleEl = $('xd-hero-role');
+    if (hero?.isDealer) {
+      roleEl.textContent = dealerProgress;
+      roleEl.hidden = false;
+    } else if (hero && hero.bet > 0) {
+      roleEl.textContent = `Cược ${hero.bet}`;
+      roleEl.hidden = false;
+    } else if (st.phase === 'betting' && st.heroBet > 0) {
+      roleEl.textContent = `Cược ${st.heroBet}`;
+      roleEl.hidden = false;
+    } else {
+      roleEl.hidden = true;
+    }
+
+    const totalEl = $('xd-hero-total');
+    if (hero?.evaluation) {
+      totalEl.textContent = formatHandEvaluationVi(hero.evaluation);
+      totalEl.dataset.tone =
+        hero.evaluation.category === 'xi-ban' ||
+        hero.evaluation.category === 'xi-dach' ||
+        hero.evaluation.category === 'ngu-linh'
+          ? 'special'
+          : hero.evaluation.isBust
+            ? 'bust'
+            : '';
+      totalEl.hidden = false;
+    } else {
+      totalEl.hidden = true;
+    }
+
+    // Rebuy notice
+    const rebuyEl = $('xd-rebuy');
+    if (st.rebuyNotice && st.phase === 'betting') {
+      rebuyEl.textContent = st.rebuyNotice;
+      rebuyEl.hidden = false;
+    } else {
+      rebuyEl.hidden = true;
+    }
+
+    // Pre-round betting bar
+    const inBetting = st.phase === 'betting' && !shuffling;
+    $('xd-bet-bar').hidden = !inBetting;
+    if (inBetting) {
+      const heroIsDealer = st.dealerSeatId === HERO_SEAT_ID;
+      $('xd-bet-chips').hidden = heroIsDealer;
+      const heroStack = hero?.stack ?? 0;
+      for (const [amt, btn] of betChipBtns) {
+        btn.disabled = amt > heroStack;
+        btn.setAttribute('aria-pressed', String(!heroIsDealer && st.heroBet === amt));
+      }
+      $('xd-deal').textContent = heroIsDealer ? 'Chia bài' : `Chia bài · ${st.heroBet}`;
+    }
+
+    // Active hero turn bar
+    const heroActing = st.canHeroAct && !shuffling;
+    $('xd-play-bar').hidden = !heroActing;
+    if (heroActing && hero) {
+      const canHit = st.legalActions.some((a) => a.type === 'hit');
+      const canStand = st.legalActions.some((a) => a.type === 'stand');
+      const canCheckAll = st.legalActions.some((a) => a.type === 'checkAll');
+
+      const hitBtn = $<HTMLButtonElement>('xd-hit');
+      const standBtn = $<HTMLButtonElement>('xd-stand');
+      const checkAllBtn = $<HTMLButtonElement>('xd-check-all');
+
+      hitBtn.disabled = !canHit;
+      if (hero.isDealer) {
+        standBtn.hidden = true;
+        checkAllBtn.hidden = false;
+        checkAllBtn.disabled = !canCheckAll;
+        checkAllBtn.textContent = canCheckAll
+          ? 'Xét hết'
+          : `Xét hết · cần ${st.rules.dealerMin}`;
+      } else {
+        checkAllBtn.hidden = true;
+        standBtn.hidden = false;
+        standBtn.disabled = !canStand;
+        standBtn.textContent = canStand ? 'Dằn' : `Dằn · cần ${st.rules.playerMin}`;
+      }
+    }
+
+    // Round end summary bar
+    const roundEnded = st.phase === 'round-end' && !shuffling && st.summary !== null;
+    const resultEl = $('xd-result');
+    resultEl.hidden = !roundEnded;
+    if (roundEnded && st.summary) {
+      resultEl.dataset.tone = st.summary.tone;
+      $('xd-result-head').textContent = st.summary.headline;
+      $('xd-result-detail').textContent = st.summary.detail;
+    }
+
+    // Rival plates text & checkable affordance
+    const checkableSet = new Set(st.canHeroAct ? st.checkableSeatIds : []);
+    for (const seat of st.seats) {
+      if (seat.isHero) continue;
+      const p = plateEls.get(seat.seatId);
+      if (!p) continue;
+
+      p.name.textContent = seat.name;
+      p.stack.textContent = String(seat.stack);
+      p.root.dataset.on = st.phase === 'playing' && st.activeSeatId === seat.seatId ? '1' : '0';
+      p.root.dataset.tone = seat.badgeTone;
+
+      const isCheckable = checkableSet.has(seat.seatId);
+      p.root.dataset.checkable = isCheckable ? '1' : '0';
+      p.root.tabIndex = isCheckable ? 0 : -1;
+
+      const metaParts: string[] = [];
+      if (seat.isDealer) {
+        metaParts.push(`<span class="xd-plate__dealer">${dealerProgress}</span>`);
+      } else if (seat.bet > 0) {
+        metaParts.push(`<span>Cược ${seat.bet}</span>`);
+      }
+      if (seat.revealed && seat.evaluation) {
+        metaParts.push(`<span>${formatHandEvaluationVi(seat.evaluation)}</span>`);
+      }
+      if (seat.badge) {
+        metaParts.push(`<span class="xd-plate__badge">${seat.badge}</span>`);
+      }
+      if (isCheckable) {
+        metaParts.push('<span class="xd-plate__check-tag">Xét</span>');
+      }
+      p.meta.innerHTML = metaParts.join('');
+    }
+
+    for (const refresh of debugRefreshers) refresh();
+    paintOdds(st);
+    showFeedbackToast(st);
+    scene.wake(800);
+  };
+
+  // --- Event playback & bot turn scheduler (runs on each animation frame) ---
+  let stepWaitUntil = 0;
+  let botThinkUntil = 0;
+  let botTurnKey = '';
+  // False after a rival draws. A bust queues `seat-done` right behind the card, while a stand only
+  // comes after the bot thinks; without the same pause the timing would tell the table who busted.
+  let rivalHasThought = true;
+  const botThinkMs = () => (reduced ? 20 : 380 / ctrl.getState().appliedSettings.animSpeed);
+
+  const playStepVisuals = (step: PlaybackStep, now: number): number => {
+    const speed = ctrl.getState().appliedSettings.animSpeed;
+    const dur = (ms: number) => (reduced ? 0 : ms / speed);
+
+    switch (step.kind) {
+      case 'deal-card':
+        scene.tabletop.dealCard(step.seatId, step.card, now);
+        snd.playCardDeal(1, panOf(step.seatId));
+        return dur(155);
+
+      case 'reveal-special':
+        scene.tabletop.revealSeat(step.seatId, step.cards, now);
+        snd.playCardFlip(panOf(step.seatId));
+        if (step.seatId === HERO_SEAT_ID) {
+          snd.playPayoutFanfare();
+        } else {
+          scene.face(step.seatId, 'happy', 2200, 1.3);
+        }
+        return dur(520);
+
+      case 'turn':
+        if (step.seatId === HERO_SEAT_ID) {
+          scene.lookAll(scene.headOf(HERO_SEAT_ID), 1400);
+          snd.playHeroTurn();
+        } else {
+          scene.look(step.seatId, scene.cardsOf(step.seatId), 750);
+        }
+        return dur(160);
+
+      case 'hit':
+        scene.tabletop.dealCard(step.seatId, step.card, now);
+        snd.playCardDeal(1, panOf(step.seatId));
+        if (step.seatId !== HERO_SEAT_ID) {
+          scene.look(step.seatId, scene.cardsOf(step.seatId), 650);
+        }
+        return dur(340);
+
+      case 'seat-done':
+        // Identical quiet pause for stand and unrevealed rival bust (zero leak!).
+        return dur(180);
+
+      case 'dealer-reveal':
+        scene.tabletop.revealSeat(step.seatId, step.cards, now);
+        snd.playCardFlip(panOf(step.seatId));
+        scene.lookAll(scene.cardsOf(step.seatId), 1200, step.seatId);
+        return dur(440);
+
+      case 'check': {
+        const firstTarget = step.targetSeatIds[0];
+        if (firstTarget && step.dealerSeatId !== HERO_SEAT_ID) {
+          scene.look(step.dealerSeatId, scene.cardsOf(firstTarget), 950);
+        }
+        return dur(240);
+      }
+
+      case 'settle': {
+        scene.tabletop.revealSeat(step.seatId, step.playerCards, now);
+        if (step.dealerCards) scene.tabletop.revealSeat(step.dealerSeatId, step.dealerCards, now);
+        snd.playCardFlip(panOf(step.seatId));
+
+        const s = step.settlement;
+        if (s.amount > 0) {
+          const from = s.playerDelta > 0 ? step.dealerSeatId : step.seatId;
+          const to = s.playerDelta > 0 ? step.seatId : step.dealerSeatId;
+          scene.tabletop.flyChips(from, to, s.amount, now, () => {
+            snd.playChips({ 10: Math.min(8, Math.max(1, Math.round(s.amount / 10))) }, { pan: panOf(to) });
+          });
+        }
+
+        if (step.seatId !== HERO_SEAT_ID) {
+          if (s.outcome === 'player-win') {
+            scene.face(step.seatId, 'happy', 2400);
+            if (speaks(step.seatId)) say(step.seatId, 'win', panOf(step.seatId), 260);
+          } else if (s.outcome === 'dealer-win') {
+            scene.face(step.seatId, 'annoyed', 2200);
+            if (speaks(step.seatId)) say(step.seatId, 'lose', panOf(step.seatId), 260);
+          }
+        } else if (s.outcome === 'player-win') {
+          wait(() => snd.playPayoutFanfare(), dur(220));
+        }
+
+        return dur(560);
+      }
+
+      case 'round-end':
+        return dur(160);
+
+      case 'dealer-change':
+        return dur(120);
+    }
+  };
+
+  // --- Project rival plates onto the 2D overlay with collision avoidance ---
+  const layoutPlates = () => {
+    const W = host.clientWidth;
+    const H = host.clientHeight;
+    const placed: {
+      el: HTMLElement;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      ok: boolean;
+    }[] = [];
+
+    const mobile = W <= 760;
+    for (const [id, p] of plateEls) {
+      const g = scene.geometryOf(id);
+      if (!g) continue;
+      const [rawX, rawY, ok] = scene.project(g.characterPos[0], 1.28, g.characterPos[2]);
+      const w = p.root.offsetWidth ? p.root.offsetWidth / 2 + 6 : 48;
+      const h = (p.root.offsetHeight || 42) + 4;
+      const topClear = mobile ? 64 : 10;
+      const minY = topClear + h;
+      const rightPad = !mobile && rawY < 74 ? 156 : 8;
+      const leftPad = debugWrap.dataset.open === '1' && !mobile ? 276 : 8;
+      const x = Math.max(w + leftPad, Math.min(W - w - rightPad, rawX));
+      const y = Math.max(minY, Math.min(H - 135, rawY));
+      placed.push({
+        el: p.root,
+        x,
+        y,
+        w,
+        h,
+        ok: ok && rawX > -40 && rawX < W + 40 && rawY < H,
+      });
+    }
+
+    placed.sort((a, b) => a.x - b.x);
+    const done: typeof placed = [];
+    for (const p of placed) {
+      if (!p.ok) continue;
+      for (let tries = 0; tries < 6; tries += 1) {
+        const hit = done.find(
+          (o) =>
+            Math.abs(o.x - p.x) < o.w + p.w - 6 &&
+            Math.abs(o.y - p.y) < Math.max(o.h, p.h),
+        );
+        if (!hit) break;
+        const nx = hit.x + hit.w + p.w - 4;
+        if (nx <= W - p.w - 8 && nx - p.x < 72) p.x = nx;
+        else p.y = hit.y + Math.max(hit.h, p.h);
+      }
+      done.push(p);
+    }
+
+    for (const p of placed) {
+      p.el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-100%)`;
+      p.el.style.visibility = p.ok && !shuffling ? 'visible' : 'hidden';
+    }
+  };
+
+  scene.onFrame((now) => {
+    layoutPlates();
+    if (shuffling || root.dataset.gl || document.hidden) return;
+
+    if (ctrl.hasPendingSteps()) {
+      scene.wake(400);
+      if (now >= stepWaitUntil) {
+        const next = ctrl.peekNextStep();
+        if (next?.kind === 'seat-done' && next.seatId !== HERO_SEAT_ID && !rivalHasThought) {
+          if (scene.tabletop.hasActiveAnimations()) return;
+          rivalHasThought = true;
+          stepWaitUntil = now + botThinkMs();
+          return;
+        }
+        const step = ctrl.consumeNextStep();
+        if (step) {
+          if (step.kind === 'hit') rivalHasThought = false;
+          const delay = playStepVisuals(step, now);
+          stepWaitUntil = now + delay;
+          paint();
+        }
+      }
+      return;
+    }
+
+    if (scene.tabletop.hasActiveAnimations()) return;
+
+    const st = ctrl.getState();
+    if (
+      st.phase === 'playing' &&
+      st.activeSeatId !== null &&
+      st.activeSeatId !== HERO_SEAT_ID
+    ) {
+      const key = `${st.roundNumber}:${st.activeSeatId}:${st.remainingDeckCount}:${st.seats.map((s) => s.status).join('')}`;
+      if (key !== botTurnKey) {
+        botTurnKey = key;
+        botThinkUntil = now + botThinkMs();
+        scene.wake(600);
+      }
+      if (now >= botThinkUntil) {
+        botTurnKey = '';
+        rivalHasThought = true;
+        ctrl.stepBotTurn();
+        paint();
+      }
+    } else {
+      botTurnKey = '';
+    }
+  });
+
+  // Settle initial loading cover once frames flow
+  const settleCover = () => {
+    let okFrames = 0;
+    let prev = performance.now();
+    const deadline = prev + 4000;
+    const tick = (now: number) => {
+      okFrames = now - prev < 80 ? okFrames + 1 : 0;
+      prev = now;
+      if (okFrames >= 3 || now > deadline) {
+        root.dataset.load = '';
+      } else if (!gone) {
+        requestAnimationFrame(tick);
+      }
+    };
+    requestAnimationFrame(tick);
+  };
+
+  scene.start();
+  paint();
+  settleCover();
+
+  return {
+    setReduced(v: boolean) {
+      reduced = v;
+      scene.setReduced(v);
+    },
+    dispose() {
+      if (gone) return;
+      gone = true;
+      life.abort();
+      for (const id of timers) clearTimeout(id);
+      timers.clear();
+      scene.dispose();
+      stopVoices();
+      stopSound();
+      closeAudio();
+      setSkin(null);
+      root.remove();
+    },
+  };
+}

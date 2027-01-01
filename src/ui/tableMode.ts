@@ -1,5 +1,5 @@
 export type TableViewMode = '3d' | '2d';
-export type AppMode = 'drill' | 'sandbox' | 'tournament';
+export type AppMode = 'drill' | 'sandbox' | 'tournament' | 'xidach';
 
 export const DEFAULT_TABLE_VIEW_MODE: TableViewMode = '3d';
 export const TABLE_VIEW_MODE_STORAGE_KEY = 'accate-trainer:table-view-mode:v1';
@@ -27,7 +27,7 @@ export function isTableViewMode(value: unknown): value is TableViewMode {
 }
 
 export function isAppMode(value: unknown): value is AppMode {
-  return value === 'drill' || value === 'sandbox' || value === 'tournament';
+  return value === 'drill' || value === 'sandbox' || value === 'tournament' || value === 'xidach';
 }
 
 export function loadTableViewMode(

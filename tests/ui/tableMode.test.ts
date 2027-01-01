@@ -133,6 +133,7 @@ describe('tableMode preference, URL routing & WebGL fallback', () => {
     expect(isAppMode('drill')).toBe(true);
     expect(isAppMode('sandbox')).toBe(true);
     expect(isAppMode('tournament')).toBe(true);
+    expect(isAppMode('xidach')).toBe(true);
     expect(isAppMode('legacy')).toBe(false);
     expect(isWebGLAvailable()).toBe(false);
   });
