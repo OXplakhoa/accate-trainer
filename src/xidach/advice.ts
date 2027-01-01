@@ -150,31 +150,71 @@ function finishedPlayerHands(
   return bag.list();
 }
 
-/** Final dealer hands, starting from `held` (empty when nothing of it is known). */
-function finalDealerHands(
-  counts: Counts,
+/** The same cards make the same hand in any order. */
+function sortedWith(cards: Draws, value: number): number[] {
+  return [...cards, value].sort((a, b) => a - b);
+}
+
+/** One way the dealer can finish: the cards drawn, and in how many orders they can come. */
+interface DealerEnding {
+  readonly evaluation: HandEvaluation;
+  readonly drawn: Draws;
+  readonly orders: number;
+}
+
+/**
+ * Every way the dealer can finish, starting from `held` (empty when nothing of it is known).
+ * This depends on the rules only, not on which cards are left, so it is listed once per advice.
+ */
+function dealerEndings(
   held: Draws,
   rules: XiDachRules,
   evaluate: Evaluator,
   drawFirst = false,
-): Weighted[] {
-  const bag = createBag();
-  const walk = (left: Counts, cards: Draws, weight: number, mustDraw: boolean): void => {
-    if (cards.length >= 2 && !mustDraw) {
-      const evaluation = evaluate(cards);
-      if (held.length === 0 && cards.length === 2 && isInstantSpecial(evaluation)) return;
-      if (
-        evaluation.isBust ||
-        evaluation.total >= rules.dealerMin ||
-        cards.length >= rules.maxCards
-      ) {
-        bag.add(evaluation, weight);
-        return;
+): DealerEnding[] {
+  const endings: DealerEnding[] = [];
+  let open = new Map<string, { readonly drawn: Draws; orders: number }>([
+    ['', { drawn: [], orders: 1 }],
+  ]);
+  while (open.size > 0) {
+    const next: typeof open = new Map();
+    for (const { drawn, orders } of open.values()) {
+      const size = held.length + drawn.length;
+      if (size >= 2 && !(drawFirst && drawn.length === 0)) {
+        const evaluation = evaluate([...held, ...drawn]);
+        if (held.length === 0 && size === 2 && isInstantSpecial(evaluation)) continue;
+        if (evaluation.isBust || evaluation.total >= rules.dealerMin || size >= rules.maxCards) {
+          endings.push({ evaluation, drawn, orders });
+          continue;
+        }
+      }
+      for (const value of VALUES) {
+        const grown = sortedWith(drawn, value);
+        const key = grown.join(',');
+        const same = next.get(key);
+        if (same) same.orders += orders;
+        else next.set(key, { drawn: grown, orders });
       }
     }
-    eachDraw(left, (value, p) => walk(without(left, value), [...cards, value], weight * p, false));
-  };
-  walk(counts, held, 1, drawFirst);
+    open = next;
+  }
+  return endings;
+}
+
+/** How likely each ending is when drawing from `counts`. */
+function weighEndings(endings: readonly DealerEnding[], counts: Counts): Weighted[] {
+  const bag = createBag();
+  const cardsLeft = counts.reduce((sum, n) => sum + n, 0);
+  for (const { evaluation, drawn, orders } of endings) {
+    let weight = orders;
+    let repeats = 0;
+    for (let k = 0; k < drawn.length && weight > 0; k += 1) {
+      // `drawn` is sorted, so copies of one value are next to each other.
+      repeats = k > 0 && drawn[k] === drawn[k - 1] ? repeats + 1 : 0;
+      weight *= Math.max(0, counts[drawn[k]!]! - repeats) / (cardsLeft - k);
+    }
+    if (weight > 0) bag.add(evaluation, weight);
+  }
   return bag.list();
 }
 
@@ -235,24 +275,34 @@ export function advisePlayer(view: PublicView, rules: XiDachRules): PlayerAdvice
   const held = me.cards.map(valueOf);
   const counts = unseenCounts(visibleCards(view));
 
+  const endings = dealerEndings([], rules, evaluate);
   const standWith = (values: Draws, left: Counts): Chances =>
     chancesOf(
       [{ evaluation: evaluate(values), weight: 1 }],
-      finalDealerHands(left, [], rules, evaluate),
+      weighEndings(endings, left),
       rules,
       'player',
     );
+  const afterDraw = new Map<string, Chances>();
   const drawOne = (values: Draws, left: Counts): Chances => {
     const parts: { chances: Chances; weight: number }[] = [];
     eachDraw(left, (value, weight) => {
-      const next = [...values, value];
+      const next = sortedWith(values, value);
+      const key = next.join(',');
+      const known = afterDraw.get(key);
+      if (known) {
+        parts.push({ chances: known, weight });
+        return;
+      }
       const rest = without(left, value);
       const evaluation = evaluate(next);
       const goesOn =
         !evaluation.isBust &&
         evaluation.total < rules.playerMin &&
         next.length < rules.maxCards;
-      parts.push({ chances: goesOn ? drawOne(next, rest) : standWith(next, rest), weight });
+      const chances = goesOn ? drawOne(next, rest) : standWith(next, rest);
+      afterDraw.set(key, chances);
+      parts.push({ chances, weight });
     });
     return mix(parts);
   };
@@ -277,6 +327,10 @@ export function adviseDealer(view: PublicView, rules: XiDachRules): DealerAdvice
   const mayCheck = !now.isBust && now.total >= rules.dealerMin;
   const mayHit = !now.isBust && held.length < rules.maxCards;
 
+  const dealers = mayHit
+    ? weighEndings(dealerEndings(held, rules, evaluate, true), counts)
+    : null;
+
   const targets = view.seats
     .filter((seat) => !seat.isDealer && seat.status !== 'settled')
     .map((seat): DealerTargetAdvice => {
@@ -284,9 +338,7 @@ export function adviseDealer(view: PublicView, rules: XiDachRules): DealerAdvice
       const check = chancesOf(players, [{ evaluation: now, weight: 1 }], rules, 'dealer');
       // The dealer's next cards and the hidden hand are treated as independent.
       // They come from the same deck, so this one number is a close approximation, not exact.
-      const hit = mayHit
-        ? chancesOf(players, finalDealerHands(counts, held, rules, evaluate, true), rules, 'dealer')
-        : null;
+      const hit = dealers ? chancesOf(players, dealers, rules, 'dealer') : null;
       return Object.freeze({ seatId: seat.seatId, bet: seat.bet, check, hit });
     });
 
