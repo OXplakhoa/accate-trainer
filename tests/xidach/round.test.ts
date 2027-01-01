@@ -46,15 +46,15 @@ describe('createRound — instant xì bàn / xì dách settlements', () => {
     expect(p1.settlement?.outcome).toBe('push');
     expect(p1.stack).toBe(100);
     expect(p2.settlement?.outcome).toBe('dealer-win');
-    expect(p2.settlement?.multiplier).toBe(2);
-    expect(p2.stack).toBe(60);
+    expect(p2.settlement?.multiplier).toBe(3);
+    expect(p2.stack).toBe(40);
     expect(p3.settlement?.outcome).toBe('dealer-win');
-    expect(p3.settlement?.multiplier).toBe(2);
-    expect(p3.stack).toBe(60);
-    expect(d.stack).toBe(280);
+    expect(p3.settlement?.multiplier).toBe(3);
+    expect(p3.stack).toBe(40);
+    expect(d.stack).toBe(320);
   });
 
-  it('dealer xì dách loses to player xì bàn (2x) and beats normal (2x)', () => {
+  it('dealer xì dách loses to player xì bàn (3x) and beats normal (2x)', () => {
     const seatIds = ['dealer', 'p1', 'p2'];
     const deck = buildDeckOverride(seatIds, 'dealer', {
       dealer: 'As Kh', // xì dách
@@ -410,10 +410,10 @@ describe('shortfall, chip conservation, immutability & determinism', () => {
     expect(p1.settlement).toMatchObject({ owed: 20, amount: 0, shortfall: 20 });
   });
 
-  it('player who loses a 2x payout exceeding stack never goes negative and records shortfall', () => {
+  it('player who loses a 3x payout exceeding stack never goes negative and records shortfall', () => {
     const seatIds = ['dealer', 'p1'];
     const deck = buildDeckOverride(seatIds, 'dealer', {
-      dealer: 'As Ah', // xì bàn (2x)
+      dealer: 'As Ah', // xì bàn (3x)
       p1: '9s 8h',
     });
 
@@ -421,7 +421,7 @@ describe('shortfall, chip conservation, immutability & determinism', () => {
       {
         seats: [
           { seatId: 'dealer', stack: 200, bet: 0 },
-          { seatId: 'p1', stack: 30, bet: 25 }, // owes 50, only has 30
+          { seatId: 'p1', stack: 30, bet: 25 }, // owes 75, only has 30
         ],
         dealerSeatId: 'dealer',
         deckOverride: deck,
@@ -434,7 +434,7 @@ describe('shortfall, chip conservation, immutability & determinism', () => {
     const dealer = state.seats.find((s) => s.seatId === 'dealer')!;
     expect(p1.stack).toBe(0);
     expect(dealer.stack).toBe(230);
-    expect(p1.settlement).toMatchObject({ owed: 50, amount: 30, shortfall: 20 });
+    expect(p1.settlement).toMatchObject({ owed: 75, amount: 30, shortfall: 45 });
   });
 
   it('state is immutable, JSON-serialisable, and strictly deterministic from seed', () => {

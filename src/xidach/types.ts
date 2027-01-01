@@ -48,7 +48,7 @@ export interface PartialXiDachRules
 }
 
 export const DEFAULT_XIDACH_PAYOUTS: XiDachPayouts = Object.freeze({
-  xiBan: 2,
+  xiBan: 3,
   xiDach: 2,
   nguLinh: 2,
   normal: 1,

@@ -117,20 +117,20 @@ describe('compareHands — every ranking pair & payout multiplier', () => {
   }> = [
     // xi-ban vs all
     { label: 'xi-ban vs xi-ban -> push', player: xiBan, dealer: xiBan, outcome: 'push', defaultMult: 0, customMult: 0 },
-    { label: 'xi-ban vs xi-dach -> player wins (xiBan)', player: xiBan, dealer: xiDach, outcome: 'player-win', defaultMult: 2, customMult: 4 },
-    { label: 'xi-ban vs ngu-linh -> player wins (xiBan)', player: xiBan, dealer: nguLinhLow, outcome: 'player-win', defaultMult: 2, customMult: 4 },
-    { label: 'xi-ban vs normal -> player wins (xiBan)', player: xiBan, dealer: normalHigh, outcome: 'player-win', defaultMult: 2, customMult: 4 },
-    { label: 'xi-ban vs bust -> player wins (xiBan)', player: xiBan, dealer: bust24, outcome: 'player-win', defaultMult: 2, customMult: 4 },
+    { label: 'xi-ban vs xi-dach -> player wins (xiBan)', player: xiBan, dealer: xiDach, outcome: 'player-win', defaultMult: 3, customMult: 4 },
+    { label: 'xi-ban vs ngu-linh -> player wins (xiBan)', player: xiBan, dealer: nguLinhLow, outcome: 'player-win', defaultMult: 3, customMult: 4 },
+    { label: 'xi-ban vs normal -> player wins (xiBan)', player: xiBan, dealer: normalHigh, outcome: 'player-win', defaultMult: 3, customMult: 4 },
+    { label: 'xi-ban vs bust -> player wins (xiBan)', player: xiBan, dealer: bust24, outcome: 'player-win', defaultMult: 3, customMult: 4 },
 
     // xi-dach vs all
-    { label: 'xi-dach vs xi-ban -> dealer wins (xiBan)', player: xiDach, dealer: xiBan, outcome: 'dealer-win', defaultMult: 2, customMult: 4 },
+    { label: 'xi-dach vs xi-ban -> dealer wins (xiBan)', player: xiDach, dealer: xiBan, outcome: 'dealer-win', defaultMult: 3, customMult: 4 },
     { label: 'xi-dach vs xi-dach -> push', player: xiDach, dealer: xiDach, outcome: 'push', defaultMult: 0, customMult: 0 },
     { label: 'xi-dach vs ngu-linh -> player wins (xiDach)', player: xiDach, dealer: nguLinhLow, outcome: 'player-win', defaultMult: 2, customMult: 3 },
     { label: 'xi-dach vs normal -> player wins (xiDach)', player: xiDach, dealer: normalHigh, outcome: 'player-win', defaultMult: 2, customMult: 3 },
     { label: 'xi-dach vs bust -> player wins (xiDach)', player: xiDach, dealer: bust24, outcome: 'player-win', defaultMult: 2, customMult: 3 },
 
     // ngu-linh vs all
-    { label: 'ngu-linh vs xi-ban -> dealer wins (xiBan)', player: nguLinhLow, dealer: xiBan, outcome: 'dealer-win', defaultMult: 2, customMult: 4 },
+    { label: 'ngu-linh vs xi-ban -> dealer wins (xiBan)', player: nguLinhLow, dealer: xiBan, outcome: 'dealer-win', defaultMult: 3, customMult: 4 },
     { label: 'ngu-linh vs xi-dach -> dealer wins (xiDach)', player: nguLinhLow, dealer: xiDach, outcome: 'dealer-win', defaultMult: 2, customMult: 3 },
     { label: 'ngu-linh (14) vs ngu-linh (21) -> player wins (lower wins!)', player: nguLinhLow, dealer: nguLinhHigh, outcome: 'player-win', defaultMult: 2, customMult: 2 },
     { label: 'ngu-linh (21) vs ngu-linh (14) -> dealer wins (lower wins!)', player: nguLinhHigh, dealer: nguLinhLow, outcome: 'dealer-win', defaultMult: 2, customMult: 2 },
@@ -139,7 +139,7 @@ describe('compareHands — every ranking pair & payout multiplier', () => {
     { label: 'ngu-linh vs bust -> player wins (nguLinh)', player: nguLinhHigh, dealer: bust24, outcome: 'player-win', defaultMult: 2, customMult: 2 },
 
     // normal vs all
-    { label: 'normal vs xi-ban -> dealer wins (xiBan)', player: normalHigh, dealer: xiBan, outcome: 'dealer-win', defaultMult: 2, customMult: 4 },
+    { label: 'normal vs xi-ban -> dealer wins (xiBan)', player: normalHigh, dealer: xiBan, outcome: 'dealer-win', defaultMult: 3, customMult: 4 },
     { label: 'normal vs xi-dach -> dealer wins (xiDach)', player: normalHigh, dealer: xiDach, outcome: 'dealer-win', defaultMult: 2, customMult: 3 },
     { label: 'normal vs ngu-linh -> dealer wins (nguLinh)', player: normalHigh, dealer: nguLinhHigh, outcome: 'dealer-win', defaultMult: 2, customMult: 2 },
     { label: 'normal (20) vs normal (17) -> player wins', player: normalHigh, dealer: normalLow, outcome: 'player-win', defaultMult: 1, customMult: 1 },
@@ -149,7 +149,7 @@ describe('compareHands — every ranking pair & payout multiplier', () => {
     { label: 'normal vs burned28 -> player wins (burn 2x)', player: normalLow, dealer: burned28, outcome: 'player-win', defaultMult: 2, customMult: 2 },
 
     // bust vs all
-    { label: 'bust vs xi-ban -> dealer wins (xiBan)', player: bust24, dealer: xiBan, outcome: 'dealer-win', defaultMult: 2, customMult: 4 },
+    { label: 'bust vs xi-ban -> dealer wins (xiBan)', player: bust24, dealer: xiBan, outcome: 'dealer-win', defaultMult: 3, customMult: 4 },
     { label: 'bust vs xi-dach -> dealer wins (xiDach)', player: bust24, dealer: xiDach, outcome: 'dealer-win', defaultMult: 2, customMult: 3 },
     { label: 'bust vs ngu-linh -> dealer wins (nguLinh)', player: bust24, dealer: nguLinhHigh, outcome: 'dealer-win', defaultMult: 2, customMult: 2 },
     { label: 'bust vs normal -> dealer wins (1x)', player: bust24, dealer: normalLow, outcome: 'dealer-win', defaultMult: 1, customMult: 1 },

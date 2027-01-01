@@ -1,6 +1,6 @@
 # Luật Xì Dách (bản engine hiện tại)
 
-> **Người dùng đã chốt 2027-01-01**: các mặc định trong mục 5 (gồm cháy từ 28 điểm thua gấp đôi, hai bên cùng quắc thì hòa, Át 1/10/11 khi có 2–3 lá), và **nhà cái xét người đầu tiên là lộ bài với cả bàn**, sau đó vẫn được rút thêm để xét những người còn lại.
+> **Người dùng đã chốt 2027-01-01**: **xì bàn ăn `3x`, xì dách ăn `2x`**; các mặc định trong mục 5 (gồm cháy từ 28 điểm thua gấp đôi, hai bên cùng quắc thì hòa, Át 1/10/11 khi có 2–3 lá), và **nhà cái xét người đầu tiên là lộ bài với cả bàn**, sau đó vẫn được rút thêm để xét những người còn lại.
 
 Tài liệu tóm tắt nhanh luật xì dách đang chạy trong `src/xidach/`. Mọi con số đều nằm trong `XiDachRules` để dễ chỉnh khi bạn chốt luật nhà.
 
@@ -41,7 +41,7 @@ Tài liệu tóm tắt nhanh luật xì dách đang chạy trong `src/xidach/`. 
 
 ## 4. Hệ số trả thưởng & tiền chip
 
-- **Hệ số theo bài thắng** (dù người chơi hay nhà cái thắng): xì bàn `2x`, xì dách `2x`, ngũ linh `2x`, điểm thường `1x`.
+- **Hệ số theo bài thắng** (dù người chơi hay nhà cái thắng): xì bàn `3x`, xì dách `2x`, ngũ linh `2x`, điểm thường `1x`.
 - **Cháy bài (`burnAt = 28`)** *(đã chốt)*: bài thua có tổng `>= 28` phải trả `2x` (`burnMultiplier`). Tắt bằng cách đặt `burnAt: null`.
 - **Chip nguyên, không âm, bảo toàn tổng chip mỗi ván**:
   - Khi nhà cái không đủ chip trả, nhà cái trả **theo thứ tự ghế sau nhà cái** cho tới khi về `0`, phần thiếu được ghi nhận vào `shortfall`.
@@ -57,7 +57,7 @@ Tài liệu tóm tắt nhanh luật xì dách đang chạy trong `src/xidach/`. 
 | `dealerMin` | `16` | Điểm tối thiểu nhà cái được xét bài |
 | `maxCards` | `5` | Số lá tối đa mỗi tay (đủ 5 lá `<= 21` là ngũ linh) |
 | `aceSmallFrom` | `4` | Từ số lá này trở đi, Át chỉ tính 1 |
-| `payouts.xiBan` | `2` | Hệ số ăn xì bàn |
+| `payouts.xiBan` | `3` | Hệ số ăn xì bàn |
 | `payouts.xiDach` | `2` | Hệ số ăn xì dách |
 | `payouts.nguLinh` | `2` | Hệ số ăn ngũ linh |
 | `payouts.normal` | `1` | Hệ số ăn điểm thường |
@@ -69,9 +69,8 @@ Tài liệu tóm tắt nhanh luật xì dách đang chạy trong `src/xidach/`. 
 
 - **Cháy gặp ngũ linh**: hiện tại lấy `max(nguLinh, burnMultiplier)` (mặc định vẫn `2x`), không cộng dồn thành `4x`. Có cần nhân dồn không?
 - **Thứ tự trả tiền khi nhà cái thiếu chip trong cùng một lượt xét nhiều người**: hiện tại thanh toán lần lượt theo thứ tự ghế sau nhà cái. Bạn có muốn nhà cái thu tiền từ người thua trước rồi mới lấy tổng đó trả cho người thắng không?
-- **Giới hạn đặt cược trước kèo `2x`**: hiện tại cho phép cược tối đa bằng toàn bộ stack (nếu thua `2x` thì mất sạch stack và ghi `shortfall`). Có muốn giới hạn cược tối đa ở mức `stack / maxMultiplier` để người chơi không bao giờ thiếu tiền trả kèo `2x` không?
+- **Giới hạn đặt cược trước kèo gấp**: hiện tại cho phép cược tối đa bằng toàn bộ stack (nếu thua gấp thì mất sạch stack và ghi `shortfall`). Có muốn giới hạn cược tối đa ở mức `stack / maxMultiplier` để người chơi không bao giờ thiếu tiền trả kèo gấp không?
 - **Chuyển cái sớm khi nhà cái cháy túi**: nếu nhà cái còn `0` chip trước khi hết `roundsPerDealer`, có tự chuyển cái sang ghế kế tiếp luôn hay vẫn chờ đủ 3 ván (hoặc rebuy)?
-- **Hệ số xì bàn**: nhiều sới tính xì bàn ăn `3x` hoặc `2x` còn xì dách `2x` — hiện đang để cả hai đều `2x`.
 - **Ngũ linh có ăn xì dách/xì bàn không**: hiện tại `xì bàn > xì dách > ngũ linh` (đúng luật phổ biến), xác nhận xem bàn nhà bạn có ngoại lệ nào không.
 
 ## 7. Phần tính xác suất (`src/xidach/advice.ts`)
