@@ -34,6 +34,7 @@ import { ExchangeModal } from './components/ExchangeModal';
 import { HandReviewModal } from './components/HandReviewModal';
 import { HeroControls } from './components/HeroControls';
 import { LedgerDrawer } from './components/LedgerDrawer';
+import { Modal } from './components/Modal';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { TableSeat } from './components/TableSeat';
 import {
@@ -518,18 +519,10 @@ export function SandboxApp({
   const validation = useMemo(() => getHeroActionValidation(session), [session]);
   const availableHeroStack = useMemo(() => getAvailableHeroStackAfterStaged(session), [session]);
 
-  // Keyboard shortcuts (Escape closes modals; 1-4 stage chips; Backspace undoes last chip)
+  // Keyboard shortcuts (1-4 stage chips; Backspace undoes last chip)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       unlockAudio();
-      if (event.key === 'Escape') {
-        if (exchangeOpen) setExchangeOpen(false);
-        else if (settingsOpen) setSettingsOpen(false);
-        else if (ledgerOpen) setLedgerOpen(false);
-        else if (reviewOpen) setReviewOpen(false);
-        return;
-      }
-
       if (clay || exchangeOpen || settingsOpen || ledgerOpen || reviewOpen) {
         return;
       }
@@ -963,10 +956,10 @@ export function SandboxApp({
         />
       )}
       {reviewOpen && session.lastHandReview === null && session.pendingReview && (
-        <div className="sb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem lại ván">
-          <div className="sb-modal"><p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
-            <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={() => setReviewOpen(false)}>Đóng</button></div>
-        </div>
+        <Modal label="Xem lại ván" onClose={() => setReviewOpen(false)}>
+          <p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
+          <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={() => setReviewOpen(false)}>Đóng</button>
+        </Modal>
       )}
     </>
   );
