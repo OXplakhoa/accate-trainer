@@ -13,7 +13,6 @@ export const XIDACH_SHELL = `
     <button id="xd-snd" type="button" aria-label="Âm thanh phòng" aria-pressed="true">${icon('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="off" d="M4 4l16 16"/>')}</button>
   </div>
 
-  <aside id="xd-odds" aria-label="Xác suất" hidden></aside>
 
   <div id="xd-debug" data-open="0">
     <button id="xd-debug-toggle" type="button" aria-expanded="false" aria-controls="xd-debug-box">Chỉnh</button>
@@ -36,6 +35,7 @@ export const XIDACH_SHELL = `
 
   <section id="xd-dock" aria-label="Điều khiển Xì dách">
     <p id="xd-rebuy" role="status" hidden></p>
+    <section id="xd-odds" aria-label="Xác suất" hidden></section>
     <div id="xd-hero-bar">
       <span id="xd-hero-stack"></span>
       <span id="xd-hero-role" hidden></span>

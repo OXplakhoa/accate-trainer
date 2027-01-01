@@ -16,10 +16,7 @@ import { buildRoomAndTable } from '../drill3d/scene/buildRoomAndTable';
 import type { RivalFigure } from '../drill3d/scene/figures/rivalRig';
 import { disposeObject3DResources, releaseShared } from '../drill3d/scene/palette';
 import { computeSeatLayouts } from '../drill3d/scene/seatLayout';
-import {
-  computeXidachSeatGeometries,
-  type XidachSeatGeometry,
-} from './layout';
+import { computeXidachSeatGeometries, type XidachSeatGeometry } from './layout';
 import { createXidachTabletop, type XidachTabletop } from './tabletop';
 import { HERO_SEAT_ID, type XidachDisplayState } from './types';
 
@@ -147,7 +144,8 @@ export function createXidachScene(options: {
 
   const dressed = new Map<string, RivalFigure>();
   const dressAll = () => {
-    for (const id of [...dressed.keys()]) if (!characters.figures.has(id as RivalId)) dressed.delete(id);
+    for (const id of [...dressed.keys()])
+      if (!characters.figures.has(id as RivalId)) dressed.delete(id);
     for (const [id, f] of characters.figures) {
       if (dressed.get(id) === f) continue;
       dressed.set(id, f);
@@ -166,7 +164,9 @@ export function createXidachScene(options: {
     dressAll();
 
     const syncChairs = roomAndTable.userData.syncRivalChairs as
-      | ((placements: readonly { readonly x: number; readonly z: number; readonly rotY: number }[]) => void)
+      | ((
+          placements: readonly { readonly x: number; readonly z: number; readonly rotY: number }[],
+        ) => void)
       | undefined;
     if (syncChairs) {
       syncChairs(
@@ -293,7 +293,11 @@ export function createXidachScene(options: {
   const baseCam = () =>
     W / Math.max(1, H) < 0.9
       ? { p: [0, 1.12, 1.92] as const, t: [0, 0.08, -0.42] as const, fov: 88 }
-      : { p: [0, 1.14, 1.98] as const, t: [0, 0.02, -0.52] as const, fov: H < 520 && W > H ? 78 : 68 };
+      : {
+          p: [0, 1.14, 1.98] as const,
+          t: [0, 0.02, -0.52] as const,
+          fov: H < 520 && W > H ? 78 : 68,
+        };
 
   const project = (x: number, y: number, z: number): [number, number, boolean] => {
     projTmp.set(x, y, z).project(camera);
@@ -308,7 +312,9 @@ export function createXidachScene(options: {
 
   const cardsOf = (id: string) => {
     const g = seatGeoms[id];
-    return g ? new THREE.Vector3(g.cardOrigin[0], 0.08, g.cardOrigin[2]) : new THREE.Vector3(0, 0.08, 0);
+    return g
+      ? new THREE.Vector3(g.cardOrigin[0], 0.08, g.cardOrigin[2])
+      : new THREE.Vector3(0, 0.08, 0);
   };
 
   let checkableSeats = new Set<string>();
@@ -429,6 +435,8 @@ export function createXidachScene(options: {
   const resize = () => {
     W = Math.max(1, el.clientWidth);
     H = Math.max(1, el.clientHeight);
+    // Browser zoom changes the ratio mid-game, and it also fires this resize.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
@@ -541,11 +549,7 @@ export function createXidachScene(options: {
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
     if (lost || W < 2) return;
-    const fps = !document.hasFocus()
-      ? PACE.away
-      : isMoving(now)
-        ? PACE.moving
-        : PACE.still;
+    const fps = !document.hasFocus() ? PACE.away : isMoving(now) ? PACE.moving : PACE.still;
     if (due(now, fps)) draw(now);
   };
 

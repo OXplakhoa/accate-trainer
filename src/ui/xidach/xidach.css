@@ -24,7 +24,10 @@
   height: 100%;
   padding: 24px;
   color: #f3e8dc;
-  font: 600 18px/1.4 'Alegreya Sans', system-ui, sans-serif;
+  font:
+    600 18px/1.4 'Alegreya Sans',
+    system-ui,
+    sans-serif;
   text-align: center;
 }
 
@@ -52,7 +55,10 @@
   --num: #ffd978;
   --r: 12px;
   color: var(--ink);
-  font: 500 16px/1.3 var(--font), system-ui, sans-serif;
+  font:
+    500 16px/1.3 var(--font),
+    system-ui,
+    sans-serif;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
@@ -115,8 +121,12 @@
   cursor: grabbing;
 }
 
+/* The renderer sizes its buffer by pixel ratio, so CSS must stretch it to the stage
+   (at 90% browser zoom the ratio is 0.9 and the canvas would fall short). */
 #xd-stage canvas {
   display: block;
+  width: 100%;
+  height: 100%;
 }
 
 #xd-loading {
@@ -297,7 +307,9 @@
   font-weight: 700;
   font-size: 15px;
   box-shadow: 0 8px 20px -6px #000a;
-  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out;
 }
 
 #xd-odds-toggle {
@@ -358,70 +370,123 @@
 
 /* ── Chance panel (toggled OFF by default) ── */
 #xd-odds {
-  position: absolute;
-  right: 14px;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  z-index: 14;
-  width: min(276px, calc(100vw - 24px));
-  max-height: min(320px, calc(100% - 220px));
+  width: min(600px, 100%);
+  max-height: 46vh;
   overflow-y: auto;
-  padding: 10px 12px;
+  padding: 8px 8px 8px 16px;
   border-radius: var(--r);
   border: 1px solid var(--line);
   background: var(--surf);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 15px;
   box-shadow: 0 12px 28px -8px #000b;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
 
-.xd-odds-title {
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--mute);
-  margin-bottom: 8px;
+/* With room beside the bar, the full table opens there so it never covers the hero's cards. */
+@media (min-width: 1240px) {
+  #xd-odds {
+    overflow: visible;
+  }
+
+  .xd-odds-full {
+    position: absolute;
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    width: min(380px, calc(50vw - 314px));
+    padding: 10px 12px 4px;
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+    background: var(--surf);
+    box-shadow: 0 12px 28px -8px #000b;
+  }
 }
 
-.xd-odds-row {
+.xd-odds-head {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.xd-gauge {
+  flex: 1;
+  min-width: 0;
+}
+
+.xd-gauge p {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
-  padding: 6px 0;
-  border-top: 1px solid var(--line);
+  margin: 0;
+  color: var(--mute);
+  white-space: nowrap;
 }
 
-.xd-odds-row:first-of-type {
-  border-top: 0;
-}
-
-.xd-odds-row strong {
+.xd-gauge b {
+  font-size: 18px;
   color: var(--ink);
 }
 
-.xd-odds-row .xd-ev {
-  color: var(--num);
-  font-weight: 700;
+.xd-gauge[data-tone='best'] b {
+  color: var(--ok);
 }
 
-.xd-odds-sub {
-  font-size: 13px;
+.xd-rail {
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.xd-rail i {
+  display: block;
+  height: 100%;
+  background: var(--mute);
+  transform-origin: 0 0;
+}
+
+.xd-gauge[data-tone='best'] i {
+  background: var(--ok);
+}
+
+.xd-gauge[data-tone='bad'] i {
+  background: var(--bad);
+}
+
+#xd-odds-more {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
   color: var(--mute);
 }
 
-.xd-odds-best {
-  color: var(--ok);
-  font-weight: 700;
+#xd-odds-more svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#xd-odds-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 .xd-odds-table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 6px;
-  font-size: 13px;
+  margin-bottom: 8px;
+  font-size: 14px;
 }
 
 .xd-odds-table th,
@@ -711,7 +776,9 @@
   font-size: 18px;
   font-weight: 700;
   white-space: nowrap;
-  transition: transform 120ms ease-out, background-color 140ms ease-out;
+  transition:
+    transform 120ms ease-out,
+    background-color 140ms ease-out;
 }
 
 .xd-btn-primary,
@@ -849,10 +916,21 @@
   }
 
   #xd-odds {
-    right: 12px;
-    top: calc(64px + env(safe-area-inset-top));
-    bottom: auto;
-    max-height: calc(100% - 240px);
+    padding-left: 12px;
+  }
+
+  .xd-odds-head {
+    gap: 12px;
+  }
+
+  .xd-gauge p {
+    flex-direction: column;
+    gap: 0;
+    font-size: 13px;
+  }
+
+  #xd-odds-more {
+    margin-left: -8px;
   }
 
   #xd-result {

@@ -104,6 +104,7 @@ export async function mountXidachTable(
   const savedMute = loadSandboxSettings().settings.audio.muted;
   let roomSoundOn = !savedMute;
   let oddsOpen = false;
+  let oddsFull = false;
   let shuffling = false;
   let lastFeedbackId = 0;
   let toastTimer = 0;
@@ -174,7 +175,11 @@ export async function mountXidachTable(
     const yShift = tall
       ? Math.round(H * 0.16)
       : Math.min(92, Math.round(H * (H < 520 ? 0.11 : 0.14)));
-    scene.setShift(0, yShift);
+    // The chance bar makes the dock about 203px tall; on a low window lift the cards clear of it.
+    // The cards' near edge sits at 82.6% of the height before the shift.
+    const lift =
+      oddsOpen && !tall ? Math.max(0, Math.min(60, Math.round(H * 0.826 - yShift + 215 - H))) : 0;
+    scene.setShift(0, yShift + lift);
   };
   updateCameraShift();
   window.addEventListener('resize', updateCameraShift, { signal });
@@ -210,15 +215,25 @@ export async function mountXidachTable(
     { signal },
   );
 
-  // --- Chance panel toggle (OFF by default) ---
+  // --- Chance bar toggle (OFF by default) ---
   $('xd-odds-toggle').addEventListener(
     'click',
     () => {
       oddsOpen = !oddsOpen;
+      updateCameraShift();
       $('xd-odds-toggle').setAttribute('aria-pressed', String(oddsOpen));
-      $('xd-odds').hidden = !oddsOpen;
       snd.playTick();
       paintOdds(ctrl.getState());
+    },
+    { signal },
+  );
+  $('xd-odds').addEventListener(
+    'click',
+    (e) => {
+      if (!(e.target as Element).closest('#xd-odds-more')) return;
+      oddsFull = !oddsFull;
+      paintOdds(ctrl.getState());
+      $('xd-odds-more').focus({ preventScroll: true });
     },
     { signal },
   );
@@ -456,7 +471,7 @@ export async function mountXidachTable(
 
   // Stop debug panel clicks from dragging the 3D stage underneath.
   const stopProp = (e: Event) => e.stopPropagation();
-  for (const el of [debugWrap, $('xd-odds'), $('xd-top-right'), $('xd-dock'), $('xd-result')]) {
+  for (const el of [debugWrap, $('xd-top-right'), $('xd-dock'), $('xd-result')]) {
     el.addEventListener('pointerdown', stopProp, { signal });
     el.addEventListener('wheel', stopProp, { signal });
   }
@@ -521,68 +536,79 @@ export async function mountXidachTable(
     }
   };
 
-  // --- Render chance panel (only on state/toggle changes, never per frame) ---
+  // --- Chance bar above the buttons, like the poker table's (only on state/toggle changes) ---
+  const gauge = (label: string, value: string, share: number | null, tone = '') =>
+    `<div class="xd-gauge"${tone ? ` data-tone="${tone}"` : ''}><p>${label} <b>${value}</b></p>${
+      share === null
+        ? ''
+        : `<div class="xd-rail"><i style="transform:scaleX(${Math.max(0, Math.min(1, share)).toFixed(4)})"></i></div>`
+    }</div>`;
+
   const paintOdds = (st: XidachDisplayState) => {
     const box = $('xd-odds');
-    if (!oddsOpen) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
     const adv = st.advice;
-    if (!adv) {
-      box.innerHTML =
-        '<div class="xd-odds-title">Xác suất</div><div class="xd-odds-sub">Chờ đến lượt bạn</div>';
-      return;
-    }
+    // Nothing to read outside the hero's turn, so the bar leaves instead of sitting empty.
+    box.hidden = !oddsOpen || !adv;
+    if (box.hidden || !adv) return;
 
+    const bust = gauge('Rút quắc', formatPct(adv.bustProbability), adv.bustProbability, 'bad');
+    let head: string;
+    let more: string;
     if (adv.role === 'player') {
-      const standRow = adv.stand
-        ? `<div class="xd-odds-row"><span><strong>Dằn</strong> ${adv.best === 'stand' ? '<span class="xd-odds-best">Tốt hơn</span>' : ''}</span><span class="xd-ev">EV ${formatEv(adv.stand.ev)}</span></div>
-           <div class="xd-odds-sub">Thắng ${formatPct(adv.stand.win)} · Hòa ${formatPct(adv.stand.push)} · Thua ${formatPct(adv.stand.lose)}</div>`
-        : `<div class="xd-odds-row"><span><strong>Dằn</strong></span><span class="xd-odds-sub">Cần ${st.rules.playerMin}</span></div>`;
-
-      const hitRow = adv.hit
-        ? `<div class="xd-odds-row"><span><strong>Rút</strong> ${adv.best === 'hit' ? '<span class="xd-odds-best">Tốt hơn</span>' : ''}</span><span class="xd-ev">EV ${formatEv(adv.hit.ev)}</span></div>
-           <div class="xd-odds-sub">Thắng ${formatPct(adv.hit.win)} · Hòa ${formatPct(adv.hit.push)} · Thua ${formatPct(adv.hit.lose)}</div>`
-        : '';
-
-      box.innerHTML = `
-        <div class="xd-odds-title">Xác suất · Người chơi</div>
-        ${standRow}
-        ${hitRow}
-        <div class="xd-odds-row"><span>Quắc lá tới</span><span class="xd-ev">${formatPct(adv.bustProbability)}</span></div>
-      `;
-      return;
+      const { stand, hit } = adv;
+      head =
+        (stand
+          ? gauge('Dằn thắng', formatPct(stand.win), stand.win, adv.best === 'stand' ? 'best' : '')
+          : '') +
+        (hit
+          ? gauge('Rút thắng', formatPct(hit.win), hit.win, adv.best === 'hit' ? 'best' : '')
+          : '') +
+        bust;
+      const row = (name: string, o: NonNullable<typeof hit>) =>
+        `<tr><td>${name}</td><td>${formatPct(o.win)}</td><td>${formatPct(o.push)}</td><td>${formatPct(o.lose)}</td><td>${formatEv(o.ev)}</td></tr>`;
+      more = `<table class="xd-odds-table">
+        <thead><tr><th></th><th>Thắng</th><th>Hòa</th><th>Thua</th><th>EV</th></tr></thead>
+        <tbody>${stand ? row('Dằn', stand) : ''}${hit ? row('Rút', hit) : ''}</tbody>
+      </table>`;
+    } else {
+      const { checkAllChips, hitChips } = adv;
+      const both = checkAllChips !== null && hitChips !== null;
+      head =
+        (checkAllChips !== null
+          ? gauge(
+              'Xét hết',
+              `${formatChipsEv(checkAllChips)} chip`,
+              null,
+              both && checkAllChips >= hitChips ? 'best' : '',
+            )
+          : '') +
+        (hitChips !== null
+          ? gauge(
+              'Rút',
+              `${formatChipsEv(hitChips)} chip`,
+              null,
+              both && hitChips > checkAllChips ? 'best' : '',
+            )
+          : '') +
+        bust;
+      const rows = adv.targets
+        .map((t) => {
+          const count = st.seats.find((s) => s.seatId === t.seatId)?.cardCount ?? 2;
+          return `<tr><td>${seatNameVi(t.seatId)} (${count} lá)</td><td>${formatPct(t.check.win)} (${formatEv(t.check.ev)})</td><td>${
+            t.hit ? `${formatPct(t.hit.win)} (${formatEv(t.hit.ev)})` : '—'
+          }</td></tr>`;
+        })
+        .join('');
+      more = `<table class="xd-odds-table">
+        <thead><tr><th>Ghế</th><th>Xét ngay</th><th>Rút trước</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
     }
 
-    const rowsHtml = adv.targets
-      .map((t) => {
-        const seat = st.seats.find((s) => s.seatId === t.seatId);
-        const cardsCount = seat?.cardCount ?? 2;
-        const hitCell = t.hit ? `${formatPct(t.hit.win)} (${formatEv(t.hit.ev)})` : '—';
-        return `<tr>
-          <td>${seatNameVi(t.seatId)} (${cardsCount})</td>
-          <td>${formatPct(t.check.win)} (${formatEv(t.check.ev)})</td>
-          <td>${hitCell}</td>
-        </tr>`;
-      })
-      .join('');
-
-    const totalLine =
-      adv.checkAllChips !== null && adv.hitChips !== null
-        ? `<div class="xd-odds-row"><span>Xét hết / Rút</span><span class="xd-ev">${formatChipsEv(adv.checkAllChips)} / ${formatChipsEv(adv.hitChips)}</span></div>`
-        : '';
-
-    box.innerHTML = `
-      <div class="xd-odds-title">Xác suất · Nhà cái</div>
-      <div class="xd-odds-row"><span>Quắc lá tới</span><span class="xd-ev">${formatPct(adv.bustProbability)}</span></div>
-      ${totalLine}
-      <table class="xd-odds-table">
-        <thead><tr><th>Ghế</th><th>Xét ngay</th><th>Rút trước</th></tr></thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-    `;
+    box.innerHTML = `${oddsFull ? `<div class="xd-odds-full">${more}</div>` : ''}<div class="xd-odds-head">${head}
+      <button id="xd-odds-more" type="button" aria-expanded="${oddsFull}" aria-label="${
+        oddsFull ? 'Thu gọn xác suất' : 'Mở hết xác suất'
+      }"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg></button></div>`;
   };
 
   // --- Show short EV feedback toast after hero decisions ---
