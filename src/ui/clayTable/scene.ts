@@ -29,6 +29,7 @@ import { train } from './rooms/train';
 import { living } from './rooms/living';
 import { rooftop } from './rooms/rooftop';
 import { viahe } from './rooms/viahe';
+import { PACE, createPace } from './pace';
 import { setBack } from './backs';
 export const ROOMS: Record<string, () => Room> = {
   lounge,
@@ -166,6 +167,9 @@ export function makeScene(
       }
     });
 
+  c.renderer.shadowMap.autoUpdate = false; /* draw() asks for shadows when they are due */
+  let shadeAt = -Infinity;
+
   function setRoom(id: string) {
     if (id === roomId) return;
     if (room) {
@@ -189,6 +193,8 @@ export function makeScene(
     s2.add(r.root);
     r.tick?.(0.5, 0.01);
     const old = env;
+    c.renderer.shadowMap.needsUpdate = true; /* the photograph wants this room's shadows */
+    shadeAt = -Infinity; /* and so does the next picture, which has the table in it */
     env = pm.fromScene(s2, 0.02, 0.1, 40);
     s2.remove(r.root);
     c.scene.environment = env.texture;
@@ -243,7 +249,6 @@ export function makeScene(
     const id = roomId;
     roomId = '';
     setRoom(id);
-    c.renderer.shadowMap.needsUpdate = true;
     lost = false;
     onGl('');
   });
@@ -951,14 +956,36 @@ export function makeScene(
       staged.position.y = 0.012 + (reduced ? 0 : (1 - k * k) * 0.1);
       if (k >= 1) stagedAt = -1;
     }
+    if (now - shadeAt > 12) {
+      shadeAt = now;
+      c.renderer.shadowMap.needsUpdate = true;
+    } // shadows are the whole scene drawn once more: 60 to 80 a second is plenty
     rawRender();
     faded.visible = false;
   };
+  const due = createPace();
+  let awake = 0; /* drawn at the quick pace until then */
+  const wake = (ms = 1200) => {
+    awake = Math.max(awake, performance.now() + ms);
+  };
+  const moving = (now: number) =>
+    now < awake ||
+    Math.abs(yT - yaw) + Math.abs(pT - pitch) + Math.abs(pushT - push) > 0.004 ||
+    gl !== glT ||
+    peekP !== peekT ||
+    open !== openT ||
+    shufAt >= 0 ||
+    gatherAt >= 0 ||
+    stagedAt >= 0 ||
+    !!c.tabletop.hasActiveAnimations?.();
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
     if (lost || W < 2) return;
-    draw(now);
+    if (due(now, !document.hasFocus() ? PACE.away : moving(now) ? PACE.moving : PACE.still)) draw(now);
   };
+  const stir = () => wake();
+  addEventListener('pointermove', stir, { passive: true });
+  addEventListener('pointerdown', stir, { passive: true });
   const size = () => {
     W = el.clientWidth;
     H = el.clientHeight;
@@ -1017,6 +1044,8 @@ export function makeScene(
     dispose() {
       gone = true;
       cancelAnimationFrame(raf);
+      removeEventListener('pointermove', stir);
+      removeEventListener('pointerdown', stir);
       clearTimeout(dead);
       watch.disconnect();
       if (room) disposeObject3DResources(room.root);
@@ -1039,6 +1068,8 @@ export function makeScene(
       camera: c.camera,
       renderer: c.renderer,
       fig,
+      /** something of yours is moving: keep the quick pace this long */
+      wake,
       /** after the pose and the camera of this frame, before it is drawn */
       after: (f: (n: number) => void) => after.push(f),
       stare(at: THREE.Vector3 | null, lean: number) {

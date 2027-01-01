@@ -70,6 +70,7 @@
 | D52 | Pot odds trong mọi mode tính theo phần pot gọi được (bỏ chip sẽ trả lại), khớp với coach | ✅ (người dùng chốt 2026-11-24) |
 | D53 | Sandbox có tùy chọn **"Không cap"**: bỏ cap 50 ở mọi vòng cược, chỉ còn stack của mỗi người giới hạn. Mặc định vẫn cap 50 (D9, D13b giữ nguyên), đổi thì áp dụng từ ván sau. Tournament và Luyện tập luôn cap 50 | ✅ (người dùng yêu cầu 2026-12-27) |
 | D54 | Sandbox: hero đã fold thì xem lại được bài của mình. Tùy chọn **"Xem bài mọi người"** (mặc định tắt) lật bài các rival, chỉ sau khi hero đã fold | ✅ (người dùng yêu cầu 2026-12-27) |
+| D55 | Bàn 3D vẽ theo nhu cầu để đỡ GPU: tối đa 120 fps khi có vật chuyển động hoặc chuột đang di, 60 fps khi bàn yên, 30 fps khi cửa sổ khác đang ở trước. Thay cho lựa chọn "không giới hạn fps" ngày 2026-12-27 | ✅ (người dùng chốt 2027-01-01 sau khi chơi thử) |
 
 ## 2. Câu hỏi còn mở
 
