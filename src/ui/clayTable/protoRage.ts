@@ -48,6 +48,8 @@ interface Burst {
   /** what has already happened in it: one slam, one hiss, ... */
   done: number;
   end: () => void;
+  /** reduced motion: the pose it started from */
+  rest?: { head: THREE.Object3D; h: THREE.Euler; s: THREE.Euler; y: number };
 }
 interface Puff {
   x: number;
@@ -202,6 +204,14 @@ export function makeRage(h: RageHost) {
     const j = h.fig(id)?.joints,
       [A, B, C] = TIMES[b.style],
       t = now - b.t0;
+    if (h.reduced && j) {
+      // nothing poses the figure again in reduced motion, so what is added below would pile up frame after frame
+      if (b.rest?.head !== j.head)
+        b.rest = { head: j.head, h: j.head.rotation.clone(), s: j.spine.rotation.clone(), y: j.hips.position.y };
+      j.head.rotation.copy(b.rest.h);
+      j.spine.rotation.copy(b.rest.s);
+      j.hips.position.y = b.rest.y;
+    }
     if (!j || t > A + B + C) {
       letGo(id);
       j?.head.scale.set(1, 1, 1);
@@ -318,7 +328,15 @@ export function makeRage(h: RageHost) {
     busy: (id: string) => bursts.has(id),
     /** after the pose of this frame */
     step(now: number, dt: number, heatOf: (id: string) => number) {
-      for (const id of h.rivals()) {
+      const here = h.rivals();
+      for (const id of [...skins.keys()])
+        if (!here.includes(id)) {
+          // it left the table
+          unskin(id);
+          bursts.delete(id);
+          red.delete(id);
+        }
+      for (const id of here) {
         const heat = heatOf(id),
           b = bursts.get(id),
           least = b ? act(id, b, now) : 0,

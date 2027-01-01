@@ -600,10 +600,11 @@ export function makeAnimals(h: AnimalsHost) {
     { signal },
   );
 
-  (window as unknown as { __proto3: unknown }).__proto3 = { T, proto, moods, nuts, tune, chips, rage, nights, mood, newHand, startWar, explode, war: () => war }; // PROTOTYPE: for the test scripts
+  const dev = import.meta.env.DEV;
+  if (dev) (window as unknown as { __proto3: unknown }).__proto3 = { T, proto, moods, nuts, tune, chips, rage, nights, mood, newHand, startWar, explode, war: () => war }; // PROTOTYPE: for the test scripts
 
-  // ── tuning panel ──
-  const panel = makePanel(root, tune, {
+  // ── tuning panel, only while developing ──
+  const panel = !dev ? null : makePanel(root, tune, {
     throwAt: (id) => nuts.throwAt(id),
     stareAt: (id) => begin(id, true),
     bluff: () => react(T.rivals, true),
@@ -652,6 +653,11 @@ export function makeAnimals(h: AnimalsHost) {
   let last = performance.now(),
     drawAt = 0;
   proto.after((now) => {
+    for (const [id, b] of bars)
+      if (!T.rivals.some((r) => r === id)) {
+        b.box.remove();
+        bars.delete(id);
+      }
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000));
     last = now;
     PACE.moving = tune.fps;
@@ -738,7 +744,7 @@ export function makeAnimals(h: AnimalsHost) {
       if (!w) shown = false;
       show.hidden = !w || shown;
       if (w && !shown) show.textContent = isBluff(w.mine, w.board) ? 'Khoe bài bluff' : 'Khoe bài';
-      panel.draw(
+      panel?.draw(
         T.rivals.map((id) => {
           const m = mood(id);
           return { id, name: h.name(id), heat: m.heat, doing: now < m.until ? m.doing : '' };
@@ -749,7 +755,8 @@ export function makeAnimals(h: AnimalsHost) {
 
   return {
     dispose() {
-      panel.dispose();
+      if (dev) delete (window as unknown as { __proto3?: unknown }).__proto3;
+      panel?.dispose();
       marks.dispose();
       nuts.dispose();
       chips.dispose();

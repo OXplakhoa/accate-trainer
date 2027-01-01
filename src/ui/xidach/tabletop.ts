@@ -542,7 +542,8 @@ export function createXidachTabletop(reducedInitial: boolean): XidachTabletop {
 
       sv.stackAmount = syncPile(sv.stackGroup, seat.stack, sv.stackAmount, g.stackScale, 10);
       sv.betAmount = syncPile(sv.betGroup, shownBet, sv.betAmount, g.betScale, 8);
-      syncSeatCardsFromState(sv, seat, g, now);
+      // while the deck is being shuffled the state still holds the last round's cards
+      if (!shuffleState) syncSeatCardsFromState(sv, seat, g, now);
 
       const isActive = state.phase === 'playing' && state.activeSeatId === seat.seatId;
       const isCheckable = state.canHeroAct && checkableSet.has(seat.seatId);

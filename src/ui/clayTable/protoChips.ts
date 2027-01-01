@@ -144,8 +144,8 @@ export function makeChips(h: ChipHost) {
       near = Infinity;
     // split piles can be tapped while they are still on their way, so quick clicks all count
     for (const col of [...columns('hero').filter((c) => !busy(c)), ...(split?.piles ?? [])]) {
-      const low = g.localToWorld(v.copy(col[0]!.rest.p)).clone(),
-        high = g.localToWorld(v.copy(col[col.length - 1]!.rest.p)).clone(),
+      const low = col[0]!.mesh.localToWorld(v.copy(col[0]!.rest.p)).clone(),
+        high = col[0]!.mesh.localToWorld(v.copy(col[col.length - 1]!.rest.p)).clone(),
         [ax, ay, ok] = h.project(low.x, low.y, low.z) as [number, number, boolean],
         [bx, by] = h.project(high.x, high.y + CH / 2, high.z) as [number, number],
         [ex] = h.project(low.x + 0.072, low.y, low.z) as [number],
@@ -277,7 +277,7 @@ export function makeChips(h: ChipHost) {
     const chips = hit.col.slice(hit.k),
       p = onPlane(x, y, new THREE.Vector3()),
       off = new THREE.Vector3();
-    if (p) off.copy(chips[0]!.rest.p).sub(group('hero')!.worldToLocal(p)).setY(0);
+    if (p) off.copy(chips[0]!.rest.p).sub(chips[0]!.mesh.worldToLocal(p)).setY(0);
     moving = moving.filter((c) => !has(chips, c)); // caught in the air
     held = {
       chips, column: hit.col, id: ev.pointerId, x, y, downX: x, downY: y, off,
@@ -347,11 +347,10 @@ export function makeChips(h: ChipHost) {
         } else if (!split.col.some((c) => moving.includes(c))) split = null;
       }
       if (held) {
-        const g = group('hero')!,
-          s = held,
+        const s = held,
           p = onPlane(s.x, s.y, want);
         if (p) {
-          g.worldToLocal(p).add(s.off);
+          s.chips[0]!.mesh.worldToLocal(p).add(s.off);
           // it stays in your own corner: the further out, the less it follows
           const hx = s.chips[0]!.rest.p.x,
             hz = s.chips[0]!.rest.p.z,

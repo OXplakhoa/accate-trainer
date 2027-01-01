@@ -973,7 +973,7 @@ export function makeScene(
     Math.abs(yT - yaw) + Math.abs(pT - pitch) + Math.abs(pushT - push) > 0.004 ||
     gl !== glT ||
     peekP !== peekT ||
-    open !== openT ||
+    (held.visible && open !== openT) || // only steps while you hold cards: a fold in the middle leaves it short
     shufAt >= 0 ||
     gatherAt >= 0 ||
     stagedAt >= 0 ||
@@ -993,24 +993,29 @@ export function makeScene(
   };
   const watch = new ResizeObserver(size);
   watch.observe(el);
-  let drag: { x: number; y: number } | null = null;
+  let drag: { id: number; x: number; y: number } | null = null;
   el.addEventListener('pointerdown', (ev) => {
-    if (ev.button) return;
-    drag = { x: ev.clientX, y: ev.clientY };
+    if (ev.button || drag) return; // one finger turns the view; a second one is ignored
+    drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
     el.setPointerCapture(ev.pointerId);
   });
   el.addEventListener('pointermove', (ev) => {
-    if (!drag) return;
+    if (ev.pointerId !== drag?.id) return;
+    if (starT) {
+      // a hand is never quite still while it holds a stare
+      drag = { id: drag.id, x: ev.clientX, y: ev.clientY };
+      return;
+    }
     /* what you see follows your hand, in every view */ yT = clamp(
       yT + (ev.clientX - drag.x) * 0.0024,
       -1.1,
       1.1,
     );
     pT = clamp(pT - (ev.clientY - drag.y) * 0.0018, -0.45, 0.4);
-    drag = { x: ev.clientX, y: ev.clientY };
+    drag = { id: drag.id, x: ev.clientX, y: ev.clientY };
   });
-  const off = () => {
-    drag = null;
+  const off = (ev: PointerEvent) => {
+    if (ev.pointerId === drag?.id) drag = null;
   };
   el.addEventListener('pointerup', off);
   el.addEventListener('pointercancel', off);
@@ -1018,6 +1023,7 @@ export function makeScene(
   // soft Blender meshes in place of the code-built ones
   const dressed = new Map<string, RivalFigure>();
   const dressAll = () => {
+    for (const id of [...dressed.keys()]) if (!c.characters.figures.has(id as RivalId)) dressed.delete(id);
     for (const [id, f] of c.characters.figures) {
       if (dressed.get(id) === f) continue;
       dressed.set(id, f);

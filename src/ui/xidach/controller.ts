@@ -214,6 +214,10 @@ export function translateEventsToSteps(
           card: visible ? event.card : null,
           cardCount: event.cardCount,
         });
+        // The fifth card ends the turn, bust or not. The same pause for both, or the timing tells the table.
+        if (event.seatId !== dealerSeatId && event.cardCount >= DEFAULT_XIDACH_RULES.maxCards) {
+          steps.push({ kind: 'seat-done', seatId: event.seatId });
+        }
         break;
       }
       case 'stand':
@@ -222,7 +226,7 @@ export function translateEventsToSteps(
       case 'bust':
         // Non-dealer busts must stay indistinguishable from stand for unsettled players.
         // Dealer busts are immediately followed by dealerReveal + settle.
-        if (event.seatId !== dealerSeatId) {
+        if (event.seatId !== dealerSeatId && steps[steps.length - 1]?.kind !== 'seat-done') {
           steps.push({ kind: 'seat-done', seatId: event.seatId });
         }
         break;

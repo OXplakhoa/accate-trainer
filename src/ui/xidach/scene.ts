@@ -14,7 +14,7 @@ import { ROOMS } from '../clayTable/scene';
 import { buildCharacters, type CharactersRig } from '../drill3d/scene/buildCharacters';
 import { buildRoomAndTable } from '../drill3d/scene/buildRoomAndTable';
 import type { RivalFigure } from '../drill3d/scene/figures/rivalRig';
-import { disposeObject3DResources } from '../drill3d/scene/palette';
+import { disposeObject3DResources, releaseShared } from '../drill3d/scene/palette';
 import { computeSeatLayouts } from '../drill3d/scene/seatLayout';
 import {
   computeXidachSeatGeometries,
@@ -147,6 +147,7 @@ export function createXidachScene(options: {
 
   const dressed = new Map<string, RivalFigure>();
   const dressAll = () => {
+    for (const id of [...dressed.keys()]) if (!characters.figures.has(id as RivalId)) dressed.delete(id);
     for (const [id, f] of characters.figures) {
       if (dressed.get(id) === f) continue;
       dressed.set(id, f);
@@ -600,6 +601,7 @@ export function createXidachScene(options: {
       el.style.cursor = '';
 
       tabletop.dispose();
+      disposeObject3DResources(characters.root);
       characters.dispose();
       if (room) disposeObject3DResources(room.root);
       disposeObject3DResources(roomAndTable);
@@ -607,6 +609,7 @@ export function createXidachScene(options: {
       env?.dispose();
       pm.dispose();
       feltMat.map?.dispose();
+      releaseShared(); // shared shapes listen to every renderer that drew them, and would keep this one alive
       renderer.dispose();
       canvas.remove();
     },

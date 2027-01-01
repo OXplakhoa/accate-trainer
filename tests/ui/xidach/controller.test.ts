@@ -24,6 +24,19 @@ describe('xidach UI controller (publicView-only, event queue, dealer flow)', () 
     expect(bustSteps[1]).toEqual({ kind: 'seat-done', seatId: 'ca' });
   });
 
+  it('gives a rival the same steps for ngũ linh and for a bust on the fifth card', () => {
+    const hit: XiDachEvent = { type: 'hit', seatId: 'ca', card: { rank: 2, suit: 's' }, cardCount: 5 };
+    const turn: XiDachEvent = { type: 'turn', seatId: 'cao', role: 'player' };
+    const fiveCard = translateEventsToSteps([hit, turn], 'nong', false);
+    const bust = translateEventsToSteps(
+      [hit, { type: 'bust', seatId: 'ca', total: 24, burned: false }, turn],
+      'nong',
+      false,
+    );
+    expect(fiveCard).toEqual(bust);
+    expect(fiveCard.map((s) => s.kind)).toEqual(['hit', 'seat-done', 'turn']);
+  });
+
   it('plays a complete round as player, remembers bet, and rotates dealer after roundsPerDealer', () => {
     const ctrl = createXidachController({
       seed: 'player-flow-1',

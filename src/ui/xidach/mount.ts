@@ -92,8 +92,7 @@ export async function mountXidachTable(
   root.innerHTML = XIDACH_SHELL;
   host.append(root);
 
-  const $ = <E extends HTMLElement = HTMLElement>(id: string) =>
-    root.querySelector<E>(`#${id}`)!;
+  const $ = <E extends HTMLElement = HTMLElement>(id: string) => root.querySelector<E>(`#${id}`)!;
 
   const life = new AbortController();
   const signal = life.signal;
@@ -131,24 +130,32 @@ export async function mountXidachTable(
 
   let currentRivalKey = rivalsOf(ctrl.getState()).join(',');
 
-  const scene = createXidachScene({
-    el: $('xd-stage'),
-    initialRivals: rivalsOf(ctrl.getState()),
-    reduced,
-    onSeatClick(seatId) {
-      const st = ctrl.getState();
-      if (!st.canHeroAct || !st.checkableSeatIds.includes(seatId)) return;
-      ctrl.performHeroAction({ type: 'check', targetSeatIds: [seatId] });
-      stepWaitUntil = 0;
-      paint();
-    },
-    onGlState(gl) {
-      root.dataset.gl = gl;
-      if (gl === 'dead') options.onWebglFailed();
-      $('xd-loading').textContent =
-        gl === 'lost' ? 'Card đồ họa vừa ngắt, đang bày lại bàn' : 'Đang bày bàn';
-    },
-  });
+  const makeScene = () =>
+    createXidachScene({
+      el: $('xd-stage'),
+      initialRivals: rivalsOf(ctrl.getState()),
+      reduced,
+      onSeatClick(seatId) {
+        const st = ctrl.getState();
+        if (!st.canHeroAct || !st.checkableSeatIds.includes(seatId)) return;
+        ctrl.performHeroAction({ type: 'check', targetSeatIds: [seatId] });
+        stepWaitUntil = 0;
+        paint();
+      },
+      onGlState(gl) {
+        root.dataset.gl = gl;
+        if (gl === 'dead') options.onWebglFailed();
+        $('xd-loading').textContent =
+          gl === 'lost' ? 'Card đồ họa vừa ngắt, đang bày lại bàn' : 'Đang bày bàn';
+      },
+    });
+  let scene: ReturnType<typeof makeScene>;
+  try {
+    scene = makeScene();
+  } catch (error) {
+    setSkin(null); // no WebGL: the next table must not inherit this one's look
+    throw error;
+  }
 
   scene.setRoom(roomId);
   setAmbRoom(roomId);
@@ -179,8 +186,10 @@ export async function mountXidachTable(
   for (const ev of ['pointerdown', 'keydown'] as const) {
     window.addEventListener(
       ev,
-      () => {
+      (e) => {
         audio(); // a context made before any gesture stays suspended until it is resumed inside one
+        // the music button decides for itself: starting here first would play a blip before it turns off
+        if (e.target instanceof Element && e.target.closest('#xd-snd')) return;
         setSound(roomSoundOn ? 'phong' : 'ban');
       },
       { once: true, capture: true, signal },
@@ -426,12 +435,14 @@ export async function mountXidachTable(
       scene.tabletop.setSpeed(animSpeed);
     },
   );
-  addSegGroup(
-    'Bài thử (ván sau)',
-    FORCED_OPTIONS,
-    () => ctrl.getState().pendingSettings.forcedHand,
-    (forcedHand) => ctrl.updateSettings({ forcedHand }),
-  );
+  // Picking your own cards is for testing only, so players never see it.
+  if (import.meta.env.DEV)
+    addSegGroup(
+      'Bài thử (ván sau)',
+      FORCED_OPTIONS,
+      () => ctrl.getState().pendingSettings.forcedHand,
+      (forcedHand) => ctrl.updateSettings({ forcedHand }),
+    );
   addSegGroup(
     'Phòng',
     ROOM_OPTIONS,
@@ -547,9 +558,7 @@ export async function mountXidachTable(
       .map((t) => {
         const seat = st.seats.find((s) => s.seatId === t.seatId);
         const cardsCount = seat?.cardCount ?? 2;
-        const hitCell = t.hit
-          ? `${formatPct(t.hit.win)} (${formatEv(t.hit.ev)})`
-          : '—';
+        const hitCell = t.hit ? `${formatPct(t.hit.win)} (${formatEv(t.hit.ev)})` : '—';
         return `<tr>
           <td>${seatNameVi(t.seatId)} (${cardsCount})</td>
           <td>${formatPct(t.check.win)} (${formatEv(t.check.ev)})</td>
@@ -674,9 +683,7 @@ export async function mountXidachTable(
         standBtn.hidden = true;
         checkAllBtn.hidden = false;
         checkAllBtn.disabled = !canCheckAll;
-        checkAllBtn.textContent = canCheckAll
-          ? 'Xét hết'
-          : `Xét hết · cần ${st.rules.dealerMin}`;
+        checkAllBtn.textContent = canCheckAll ? 'Xét hết' : `Xét hết · cần ${st.rules.dealerMin}`;
       } else {
         checkAllBtn.hidden = true;
         standBtn.hidden = false;
@@ -756,8 +763,8 @@ export async function mountXidachTable(
         return dur(155);
 
       case 'reveal-special':
-        scene.tabletop.revealSeat(step.seatId, step.cards, now);
-        snd.playCardFlip(panOf(step.seatId));
+        if (scene.tabletop.revealSeat(step.seatId, step.cards, now))
+          snd.playCardFlip(panOf(step.seatId));
         if (step.seatId === HERO_SEAT_ID) {
           snd.playPayoutFanfare();
           heroCheered = true;
@@ -788,8 +795,8 @@ export async function mountXidachTable(
         return dur(180);
 
       case 'dealer-reveal':
-        scene.tabletop.revealSeat(step.seatId, step.cards, now);
-        snd.playCardFlip(panOf(step.seatId));
+        if (scene.tabletop.revealSeat(step.seatId, step.cards, now))
+          snd.playCardFlip(panOf(step.seatId));
         scene.lookAll(scene.cardsOf(step.seatId), 1200, step.seatId);
         return dur(440);
 
@@ -811,7 +818,10 @@ export async function mountXidachTable(
           const from = s.playerDelta > 0 ? step.dealerSeatId : step.seatId;
           const to = s.playerDelta > 0 ? step.seatId : step.dealerSeatId;
           scene.tabletop.flyChips(from, to, s.amount, now, () => {
-            snd.playChips({ 10: Math.min(8, Math.max(1, Math.round(s.amount / 10))) }, { pan: panOf(to) });
+            snd.playChips(
+              { 10: Math.min(8, Math.max(1, Math.round(s.amount / 10))) },
+              { pan: panOf(to) },
+            );
           });
         }
 
@@ -834,6 +844,7 @@ export async function mountXidachTable(
       }
 
       case 'round-end':
+        heroCheered = false; // as the dealer you have no settle step of your own to clear it
         return dur(160);
 
       case 'dealer-change':
@@ -883,9 +894,7 @@ export async function mountXidachTable(
       if (!p.ok) continue;
       for (let tries = 0; tries < 6; tries += 1) {
         const hit = done.find(
-          (o) =>
-            Math.abs(o.x - p.x) < o.w + p.w - 6 &&
-            Math.abs(o.y - p.y) < Math.max(o.h, p.h),
+          (o) => Math.abs(o.x - p.x) < o.w + p.w - 6 && Math.abs(o.y - p.y) < Math.max(o.h, p.h),
         );
         if (!hit) break;
         const nx = hit.x + hit.w + p.w - 4;
@@ -929,11 +938,7 @@ export async function mountXidachTable(
     if (scene.tabletop.hasActiveAnimations()) return;
 
     const st = ctrl.getState();
-    if (
-      st.phase === 'playing' &&
-      st.activeSeatId !== null &&
-      st.activeSeatId !== HERO_SEAT_ID
-    ) {
+    if (st.phase === 'playing' && st.activeSeatId !== null && st.activeSeatId !== HERO_SEAT_ID) {
       const key = `${st.roundNumber}:${st.activeSeatId}:${st.remainingDeckCount}:${st.seats.map((s) => s.status).join('')}`;
       if (key !== botTurnKey) {
         botTurnKey = key;

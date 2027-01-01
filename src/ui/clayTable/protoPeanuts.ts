@@ -109,7 +109,7 @@ export function makePeanuts(host: PeanutHost): Peanuts {
   const looseUnder = (px: number, py: number, w: number, h: number) => {
     let hit: Nut | null = null, best = LOOSE_PX;
     for (const n of live) {
-      if (!n.rest || n.shrink >= 0 || n.y < 0 || n.home >= 2) continue;
+      if ((!n.rest && n !== loose) || n.shrink >= 0 || n.y < 0 || n.home >= 2) continue; // the one under the pointer is still rocking
       const [x, y, vis] = projectPx(n.x, n.y, n.z, w, h), d = Math.hypot(px - x, py - y);
       if (vis && d < best) { best = d; hit = n; }
     }
