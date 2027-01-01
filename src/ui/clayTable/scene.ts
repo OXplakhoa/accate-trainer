@@ -126,7 +126,8 @@ export function makeScene(
   c.scene.add(plug);
   c.camera.far = 60;
   c.camera.near = 0.04;
-  c.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const sharpen = () => c.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  sharpen();
   const oval = c.roomAndTable.getObjectByName('OvalPokerTable')!,
     heroChair = c.roomAndTable.getObjectByName('HeroChair');
   if (heroChair) heroChair.visible = false; /* you sit in it, so it is never seen */
@@ -989,6 +990,7 @@ export function makeScene(
   const size = () => {
     W = el.clientWidth;
     H = el.clientHeight;
+    sharpen(); // browser zoom changes the ratio in the middle of a game
     c.measureAndResize(true);
   };
   const watch = new ResizeObserver(size);

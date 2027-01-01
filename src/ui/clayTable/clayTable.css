@@ -107,8 +107,12 @@
 :where(.clay-table) #stage:active {
   cursor: grabbing;
 }
+/* The renderer only sizes the buffer (stage x pixel ratio), so CSS has to stretch the canvas to
+   the stage. Said here because drillScene.css, which also says it, loads only with the Drill. */
 :where(.clay-table) #stage canvas {
   display: block;
+  width: 100%;
+  height: 100%;
 }
 :where(.clay-table) #loading {
   position: absolute;
