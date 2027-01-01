@@ -211,6 +211,16 @@
   color: var(--ink);
 }
 
+/* What the rival is doing: drawing, thinking or standing */
+.xd-plate__act {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.xd-plate[data-on='1'] .xd-plate__act {
+  color: inherit;
+}
+
 .xd-plate[data-on='1'] {
   background: var(--ink);
   color: #2b191c;

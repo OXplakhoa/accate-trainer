@@ -424,7 +424,7 @@ export function createXidachTabletop(reducedInitial: boolean): XidachTabletop {
         ? null
         : {
             startAt: now,
-            dur: 280 / speed,
+            dur: 460 / speed,
             fromWorld: new THREE.Vector3(XIDACH_DECK_POS[0], deckTopY(), XIDACH_DECK_POS[2]),
             fromRotY: -g.cardRotY,
             flipToUp: faceUp,
@@ -472,8 +472,8 @@ export function createXidachTabletop(reducedInitial: boolean): XidachTabletop {
       cv.faceUp = true;
       if (wasDown && !reduced && !cv.flight) {
         cv.flip = {
-          startAt: now + i * (55 / speed),
-          dur: 260 / speed,
+          startAt: now + i * (90 / speed),
+          dur: 400 / speed,
         };
       }
     }
@@ -499,7 +499,7 @@ export function createXidachTabletop(reducedInitial: boolean): XidachTabletop {
           cv.faceUp = true;
           flippedAny = true;
           if (!reduced && !cv.flight) {
-            cv.flip = { startAt: now + i * (55 / speed), dur: 260 / speed };
+            cv.flip = { startAt: now + i * (90 / speed), dur: 400 / speed };
           }
         }
       }
@@ -592,7 +592,7 @@ export function createXidachTabletop(reducedInitial: boolean): XidachTabletop {
       fromScale: fromG.betScale,
       toScale: toG.stackScale,
       startAt: now,
-      dur: 420 / speed,
+      dur: 620 / speed,
       arc: 0.22,
       onLand,
     });

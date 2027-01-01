@@ -462,6 +462,8 @@ export async function mountXidachTable(
   }
 
   // --- Rival seat plates (clickable when hero is dealer >= 16) ---
+  // What a rival is doing or just did, shown on its plate until the next deal.
+  const seatActs = new Map<string, 'think' | 'hit' | 'stand'>();
   const plateEls = new Map<
     SeatId,
     {
@@ -719,7 +721,12 @@ export async function mountXidachTable(
       p.root.tabIndex = isCheckable ? 0 : -1;
 
       const metaParts: string[] = [];
-      if (seat.isDealer) {
+      const act = st.phase === 'playing' && !seat.revealed ? seatActs.get(seat.seatId) : undefined;
+      if (act === 'think' || act === 'hit') {
+        metaParts.push(
+          `<span class="xd-plate__act">${act === 'hit' ? `Rút lá ${seat.cardCount}` : 'Đang nghĩ'}</span>`,
+        );
+      } else if (seat.isDealer) {
         metaParts.push(`<span class="xd-plate__dealer">${dealerProgress}</span>`);
       } else if (seat.bet > 0) {
         metaParts.push(`<span>Cược ${seat.bet}</span>`);
@@ -729,6 +736,9 @@ export async function mountXidachTable(
       }
       if (seat.badge) {
         metaParts.push(`<span class="xd-plate__badge">${seat.badge}</span>`);
+      }
+      if (act === 'stand' && !isCheckable) {
+        metaParts.push('<span class="xd-plate__act">Dằn</span>');
       }
       if (isCheckable) {
         metaParts.push('<span class="xd-plate__check-tag">Xét</span>');
@@ -749,18 +759,20 @@ export async function mountXidachTable(
   // False after a rival draws. A bust queues `seat-done` right behind the card, while a stand only
   // comes after the bot thinks; without the same pause the timing would tell the table who busted.
   let rivalHasThought = true;
-  const botThinkMs = () => (reduced ? 20 : 380 / ctrl.getState().appliedSettings.animSpeed);
+  // Pauses are reading time, not motion, so reduced motion keeps them.
+  const botThinkMs = () => 1100 / ctrl.getState().appliedSettings.animSpeed;
 
   let heroCheered = false; // a natural is cheered when it is shown, so its payout stays quiet
   const playStepVisuals = (step: PlaybackStep, now: number): number => {
     const speed = ctrl.getState().appliedSettings.animSpeed;
-    const dur = (ms: number) => (reduced ? 0 : ms / speed);
+    const dur = (ms: number) => ms / speed;
 
     switch (step.kind) {
       case 'deal-card':
         scene.tabletop.dealCard(step.seatId, step.card, now);
         snd.playCardDeal(1, panOf(step.seatId));
-        return dur(155);
+        seatActs.clear();
+        return dur(290);
 
       case 'reveal-special':
         if (scene.tabletop.revealSeat(step.seatId, step.cards, now))
@@ -771,41 +783,46 @@ export async function mountXidachTable(
         } else {
           scene.face(step.seatId, 'happy', 2200, 1.3);
         }
-        return dur(520);
+        return dur(1300);
 
       case 'turn':
         if (step.seatId === HERO_SEAT_ID) {
           scene.lookAll(scene.headOf(HERO_SEAT_ID), 1400);
           snd.playHeroTurn();
         } else {
-          scene.look(step.seatId, scene.cardsOf(step.seatId), 750);
+          scene.look(step.seatId, scene.cardsOf(step.seatId), 1400);
         }
-        return dur(160);
+        return dur(400);
 
       case 'hit':
         scene.tabletop.dealCard(step.seatId, step.card, now);
         snd.playCardDeal(1, panOf(step.seatId));
         if (step.seatId !== HERO_SEAT_ID) {
-          scene.look(step.seatId, scene.cardsOf(step.seatId), 650);
+          scene.look(step.seatId, scene.cardsOf(step.seatId), 1100);
+          seatActs.set(step.seatId, 'hit');
+          return dur(950);
         }
-        return dur(340);
+        return dur(480);
 
       case 'seat-done':
-        // Identical quiet pause for stand and unrevealed rival bust (zero leak!).
-        return dur(180);
+        // Same word, knock and pause for a stand and an unrevealed rival bust (zero leak!).
+        if (step.seatId === HERO_SEAT_ID) return dur(300);
+        seatActs.set(step.seatId, 'stand');
+        snd.playCheck(panOf(step.seatId));
+        return dur(850);
 
       case 'dealer-reveal':
         if (scene.tabletop.revealSeat(step.seatId, step.cards, now))
           snd.playCardFlip(panOf(step.seatId));
         scene.lookAll(scene.cardsOf(step.seatId), 1200, step.seatId);
-        return dur(440);
+        return dur(1200);
 
       case 'check': {
         const firstTarget = step.targetSeatIds[0];
         if (firstTarget && step.dealerSeatId !== HERO_SEAT_ID) {
           scene.look(step.dealerSeatId, scene.cardsOf(firstTarget), 950);
         }
-        return dur(240);
+        return dur(700);
       }
 
       case 'settle': {
@@ -840,15 +857,15 @@ export async function mountXidachTable(
           heroCheered = false;
         }
 
-        return dur(560);
+        return dur(1300);
       }
 
       case 'round-end':
         heroCheered = false; // as the dealer you have no settle step of your own to clear it
-        return dur(160);
+        return dur(400);
 
       case 'dealer-change':
-        return dur(120);
+        return dur(500);
     }
   };
 
@@ -922,6 +939,8 @@ export async function mountXidachTable(
           if (scene.tabletop.hasActiveAnimations()) return;
           rivalHasThought = true;
           stepWaitUntil = now + botThinkMs();
+          seatActs.set(next.seatId, 'think');
+          paint();
           return;
         }
         const step = ctrl.consumeNextStep();
@@ -935,7 +954,8 @@ export async function mountXidachTable(
       return;
     }
 
-    if (scene.tabletop.hasActiveAnimations()) return;
+    // Wait out the last step too: a bust does, so skipping it here would give a stand away.
+    if (now < stepWaitUntil || scene.tabletop.hasActiveAnimations()) return;
 
     const st = ctrl.getState();
     if (st.phase === 'playing' && st.activeSeatId !== null && st.activeSeatId !== HERO_SEAT_ID) {
@@ -943,7 +963,8 @@ export async function mountXidachTable(
       if (key !== botTurnKey) {
         botTurnKey = key;
         botThinkUntil = now + botThinkMs();
-        scene.wake(600);
+        seatActs.set(st.activeSeatId, 'think');
+        paint();
       }
       if (now >= botThinkUntil) {
         botTurnKey = '';
