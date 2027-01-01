@@ -539,7 +539,8 @@ export function createXidachScene(options: {
     camera.updateProjectionMatrix();
     room?.cam?.(camera);
 
-    if (now - shadeAt > 36) {
+    // As often as the poker table: any slower and a moving card drags its shadow along in steps.
+    if (now - shadeAt > 12) {
       shadeAt = now;
       renderer.shadowMap.needsUpdate = true;
     }

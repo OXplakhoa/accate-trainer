@@ -896,6 +896,7 @@ export async function mountXidachTable(
   };
 
   // --- Project rival plates onto the 2D overlay with collision avoidance ---
+  const plateAt = new WeakMap<HTMLElement, { x: number; y: number }>();
   const layoutPlates = () => {
     const W = host.clientWidth;
     const H = host.clientHeight;
@@ -948,7 +949,12 @@ export async function mountXidachTable(
     }
 
     for (const p of placed) {
-      p.el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-100%)`;
+      // The camera breathes by a pixel or two; following that in whole pixels makes the plates shake.
+      const at = plateAt.get(p.el);
+      if (!at || Math.abs(at.x - p.x) > 3.5 || Math.abs(at.y - p.y) > 3.5) {
+        plateAt.set(p.el, { x: p.x, y: p.y });
+        p.el.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-100%)`;
+      }
       p.el.style.visibility = p.ok && !shuffling ? 'visible' : 'hidden';
     }
   };
@@ -957,8 +963,16 @@ export async function mountXidachTable(
     layoutPlates();
     if (shuffling || root.dataset.gl || document.hidden) return;
 
+    // One drawing rhythm until it is the hero's move: dropping to the idle rate between two cards shows as a hitch.
+    const turn = ctrl.getState();
+    if (
+      ctrl.hasPendingSteps() ||
+      now < stepWaitUntil ||
+      (turn.phase === 'playing' && turn.activeSeatId !== null && turn.activeSeatId !== HERO_SEAT_ID)
+    )
+      scene.wake(2500);
+
     if (ctrl.hasPendingSteps()) {
-      scene.wake(400);
       if (now >= stepWaitUntil) {
         const next = ctrl.peekNextStep();
         if (next?.kind === 'seat-done' && next.seatId !== HERO_SEAT_ID && !rivalHasThought) {
