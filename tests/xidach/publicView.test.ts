@@ -162,7 +162,7 @@ describe('publicView — leaks zero hidden information', () => {
     expect(publicView(stateHigh, 'p1').legalActions).toHaveLength(2);
   });
 
-  it('hides dealer hole cards even after selective check while another player remains unsettled', () => {
+  it('shows the dealer hand to everyone after a selective check, and keeps unchecked players hidden', () => {
     const seatIds = ['dealer', 'p1', 'p2'];
     // Two dealer hands (16 vs 19) that BOTH beat busted p1; dealer checks p1 while p2 is unsettled.
     const makeState = (dealerHand: string) => {
@@ -197,13 +197,16 @@ describe('publicView — leaks zero hidden information', () => {
     const state16 = makeState('Ts 6h');
     const state19 = makeState('Ts 9h');
 
-    // Neither p1 nor p2 nor spectator can see dealer's hidden hand while p2 is unsettled!
-    expect(publicView(state16, 'p2')).toEqual(publicView(state19, 'p2'));
-    expect(publicView(state16, 'p1')).toEqual(publicView(state19, 'p1'));
-    expect(publicView(state16, null)).toEqual(publicView(state19, null));
-
-    const dealerFromP2 = publicView(state16, 'p2').seats.find((s) => s.seatId === 'dealer')!;
-    expect(dealerFromP2.cards).toBeNull();
-    expect(dealerFromP2.evaluation).toBeNull();
+    for (const [state, total] of [[state16, 16], [state19, 19]] as const) {
+      for (const viewer of ['p1', 'p2', null]) {
+        const dealerSeat = publicView(state, viewer).seats.find((x) => x.seatId === 'dealer')!;
+        expect(dealerSeat.cards).toHaveLength(2);
+        expect(dealerSeat.evaluation?.total).toBe(total);
+      }
+      // p2 has not been checked yet, so the dealer still cannot see that hand.
+      const p2FromDealer = publicView(state, 'dealer').seats.find((x) => x.seatId === 'p2')!;
+      expect(p2FromDealer.cards).toBeNull();
+      expect(p2FromDealer.evaluation).toBeNull();
+    }
   });
 });

@@ -542,14 +542,17 @@ function finishRoundBySettlingRemaining(
     Object.freeze({ ...d, revealed: true, turnState: 'settled' }),
   );
 
-  events.push(
-    Object.freeze({
-      type: 'dealerReveal',
-      seatId: state.dealerSeatId,
-      cards: dealer.cards,
-      evaluation: dealerEval,
-    }),
-  );
+  // After a selective check the dealer's hand is already face up, so it is not revealed twice.
+  if (!state.dealerRevealed) {
+    events.push(
+      Object.freeze({
+        type: 'dealerReveal',
+        seatId: state.dealerSeatId,
+        cards: dealer.cards,
+        evaluation: dealerEval,
+      }),
+    );
+  }
 
   if (emitCheckEvent && remaining.length > 0) {
     events.push(
@@ -810,6 +813,22 @@ export function applyAction(state: RoundState, action: XiDachAction): ApplyActio
       return finishRoundBySettlingRemaining(state, state.seats, state.deckIndex, events, true);
     }
 
+    // Comparing hands turns the dealer's cards face up for the whole table. They stay face up
+    // (later draws included) while the dealer keeps drawing for the players still unchecked.
+    const seatsWithDealerUp = updateSeat(state.seats, state.dealerSeatId, (d) =>
+      Object.freeze({ ...d, revealed: true }),
+    );
+    if (!state.dealerRevealed) {
+      events.push(
+        Object.freeze({
+          type: 'dealerReveal',
+          seatId: state.dealerSeatId,
+          cards: active.cards,
+          evaluation: activeEval,
+        }),
+      );
+    }
+
     const orderedTargets = unsettled.filter((id) => seenTargets.has(id));
     events.push(
       Object.freeze({
@@ -820,7 +839,7 @@ export function applyAction(state: RoundState, action: XiDachAction): ApplyActio
     );
 
     const nextSeats = settleTargetsAgainstDealer(
-      state.seats,
+      seatsWithDealerUp,
       state.dealerSeatId,
       orderedTargets,
       state.rules,
@@ -830,6 +849,7 @@ export function applyAction(state: RoundState, action: XiDachAction): ApplyActio
     const nextState: RoundState = Object.freeze({
       ...state,
       seats: Object.freeze(nextSeats),
+      dealerRevealed: true,
       events: Object.freeze([...state.events, ...events]),
     });
     return Object.freeze({ state: nextState, events: Object.freeze(events) });

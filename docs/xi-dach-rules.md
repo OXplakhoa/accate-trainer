@@ -1,5 +1,7 @@
 # Luật Xì Dách (bản engine hiện tại)
 
+> **Người dùng đã chốt 2027-01-01**: các mặc định trong mục 5 (gồm cháy từ 28 điểm thua gấp đôi, hai bên cùng quắc thì hòa, Át 1/10/11 khi có 2–3 lá), và **nhà cái xét người đầu tiên là lộ bài với cả bàn**, sau đó vẫn được rút thêm để xét những người còn lại.
+
 Tài liệu tóm tắt nhanh luật xì dách đang chạy trong `src/xidach/`. Mọi con số đều nằm trong `XiDachRules` để dễ chỉnh khi bạn chốt luật nhà.
 
 ## 1. Bàn chơi & chia bài
@@ -34,12 +36,13 @@ Tài liệu tóm tắt nhanh luật xì dách đang chạy trong `src/xidach/`. 
 3. **Lượt nhà cái**:
    - Dưới **16 điểm** (`dealerMin`) thì **bắt buộc rút**.
    - Từ **16 điểm** trở lên, nhà cái có thể: **rút tiếp** (`hit`), **xét bài** (`check`) một hoặc vài người chơi bất kỳ rồi vẫn được rút tiếp cho những người còn lại, hoặc **xét tất cả** (`checkAll`) để chốt ván.
+   - **Xét người đầu tiên là nhà cái lật bài**: cả bàn thấy bài nhà cái từ lúc đó, kể cả lá rút thêm sau này. Bài của người chưa bị xét vẫn úp. Người chơi đã xong lượt nên không rút thêm được nữa.
    - Nếu nhà cái **quắc** hoặc rút đủ **5 lá**: tự động lật bài và thanh toán cho tất cả người chưa xét.
 
 ## 4. Hệ số trả thưởng & tiền chip
 
 - **Hệ số theo bài thắng** (dù người chơi hay nhà cái thắng): xì bàn `2x`, xì dách `2x`, ngũ linh `2x`, điểm thường `1x`.
-- **Cháy bài (`burnAt = 28`)** *(tùy chọn chưa chốt)*: bài thua có tổng `>= 28` phải trả `2x` (`burnMultiplier`). Tắt bằng cách đặt `burnAt: null`.
+- **Cháy bài (`burnAt = 28`)** *(đã chốt)*: bài thua có tổng `>= 28` phải trả `2x` (`burnMultiplier`). Tắt bằng cách đặt `burnAt: null`.
 - **Chip nguyên, không âm, bảo toàn tổng chip mỗi ván**:
   - Khi nhà cái không đủ chip trả, nhà cái trả **theo thứ tự ghế sau nhà cái** cho tới khi về `0`, phần thiếu được ghi nhận vào `shortfall`.
   - Tương tự, nếu người chơi thua kèo nhân (`2x`) vượt quá stack đang có, người chơi chỉ trả tối đa số chip mình có (stack về `0`), phần thiếu ghi vào `shortfall`.
@@ -64,11 +67,17 @@ Tài liệu tóm tắt nhanh luật xì dách đang chạy trong `src/xidach/`. 
 
 ## 6. Chưa chốt (luật nhà cần bạn xác nhận)
 
-- **Luật cháy bài (`burnAt = 28`)**: có chơi luật quá 27 (từ 28 điểm trở lên đền `2x`) hay tắt đi (`burnAt: null`)?
-- **Cháy `>= 28` gặp quắc `22–27`**: hiện tại cả hai đều quắc nên tính hòa theo `bothBustPush = true`. Bạn muốn giữ hòa hay bên cháy `>= 28` vẫn phải đền `2x`?
 - **Cháy gặp ngũ linh**: hiện tại lấy `max(nguLinh, burnMultiplier)` (mặc định vẫn `2x`), không cộng dồn thành `4x`. Có cần nhân dồn không?
 - **Thứ tự trả tiền khi nhà cái thiếu chip trong cùng một lượt xét nhiều người**: hiện tại thanh toán lần lượt theo thứ tự ghế sau nhà cái. Bạn có muốn nhà cái thu tiền từ người thua trước rồi mới lấy tổng đó trả cho người thắng không?
 - **Giới hạn đặt cược trước kèo `2x`**: hiện tại cho phép cược tối đa bằng toàn bộ stack (nếu thua `2x` thì mất sạch stack và ghi `shortfall`). Có muốn giới hạn cược tối đa ở mức `stack / maxMultiplier` để người chơi không bao giờ thiếu tiền trả kèo `2x` không?
 - **Chuyển cái sớm khi nhà cái cháy túi**: nếu nhà cái còn `0` chip trước khi hết `roundsPerDealer`, có tự chuyển cái sang ghế kế tiếp luôn hay vẫn chờ đủ 3 ván (hoặc rebuy)?
 - **Hệ số xì bàn**: nhiều sới tính xì bàn ăn `3x` hoặc `2x` còn xì dách `2x` — hiện đang để cả hai đều `2x`.
 - **Ngũ linh có ăn xì dách/xì bàn không**: hiện tại `xì bàn > xì dách > ngũ linh` (đúng luật phổ biến), xác nhận xem bàn nhà bạn có ngoại lệ nào không.
+
+## 7. Phần tính xác suất (`src/xidach/advice.ts`)
+
+- Chỉ dùng những lá người đang xem nhìn thấy, không đọc trộm bài úp.
+- **Người chơi**: % thắng / hòa / thua và EV (tính theo số lần cược) khi **dằn** và khi **rút**.
+- **Nhà cái**: cũng các con số đó cho **từng người** chưa xét, so giữa **xét ngay** và **rút thêm rồi xét**.
+- **Giả định**: người chơi rút dưới 17 và dằn từ 17; nhà cái rút dưới 16 rồi xét hết. Ai hay rút liều ở 17–18 sẽ lệch một chút so với con số này.
+- Số "rút thêm rồi xét" của nhà cái là gần đúng: coi lá rút và bài úp của người chơi là độc lập.

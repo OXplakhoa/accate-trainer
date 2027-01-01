@@ -287,6 +287,9 @@ describe('selective checking & dealer auto-settle on bust or 5 cards', () => {
     expect(state.phase).toBe('dealer-turn');
     expect(state.seats.find((s) => s.seatId === 'p2')!.settlement?.outcome).toBe('dealer-win');
     expect(state.seats.find((s) => s.seatId === 'dealer')!.stack).toBe(310);
+    // Checking someone shows the dealer's hand to the whole table
+    expect(checkP2.events.map((e) => e.type).slice(0, 2)).toEqual(['dealerReveal', 'check']);
+    expect(state.dealerRevealed).toBe(true);
     // Cannot check already-settled p2 again
     expect(() => applyAction(state, { type: 'check', targetSeatIds: ['p2'] })).toThrow();
 
@@ -295,7 +298,8 @@ describe('selective checking & dealer auto-settle on bust or 5 cards', () => {
     state = dealerHit.state;
     expect(state.phase).toBe('finished');
     expect(dealerHit.events.some((e) => e.type === 'bust' && e.seatId === 'dealer')).toBe(true);
-    expect(dealerHit.events.some((e) => e.type === 'dealerReveal')).toBe(true);
+    // Already face up since the first check, so it is not revealed a second time
+    expect(dealerHit.events.some((e) => e.type === 'dealerReveal')).toBe(false);
     expect(state.seats.find((s) => s.seatId === 'p1')!.stack).toBe(110);
     expect(state.seats.find((s) => s.seatId === 'p2')!.stack).toBe(90);
     expect(state.seats.find((s) => s.seatId === 'p3')!.stack).toBe(110);
