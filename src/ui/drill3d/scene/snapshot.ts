@@ -1,4 +1,3 @@
-import { RIVAL_IDS } from '../../../engine';
 import type {
   LessonHighlight,
   LiveSceneDetails,
@@ -8,9 +7,6 @@ import type {
 
 /** Default 3 rivals shown in the fixed 4-seat Drill scene. */
 export const ALL_SCENE_RIVALS: readonly SceneRival[] = ['ca', 'cao', 'nong'];
-
-/** All 9 rivals supported by the 4–10 seat 3D table. */
-export const ALL_RIVAL_IDS: readonly SceneRival[] = RIVAL_IDS;
 
 export const RIVAL_LABELS_VI: Record<SceneRival, string> = {
   da: 'Đá',

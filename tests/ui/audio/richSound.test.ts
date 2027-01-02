@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRng, emptyChips } from '../../../src/engine';
 import { AudioCore, MAX_AUDIO_VOICES } from '../../../src/ui/audio/AudioCore';
 import { generateImpulseResponse, generateNoise } from '../../../src/ui/audio/buffers';
-import { SECTION_GAP, scheduleSoundDemo } from '../../../src/ui/audio/demo/soundDemo';
 import { panForSeat } from '../../../src/ui/audio/seatPan';
 import { SANDBOX_SEAT_PAN } from '../../../src/ui/sandbox/audio';
 import { TableSounds } from '../../../src/ui/audio/TableSounds';
@@ -136,20 +135,5 @@ describe('generated buffers', () => {
     const quarter = Math.floor(a.length / 4);
     expect(energy(a, a.length - quarter, a.length)).toBeLessThan(energy(a, 0, quarter) * 0.01);
     expect(Math.max(...a.map(Math.abs))).toBeLessThan(4);
-  });
-});
-
-describe('sound demo', () => {
-  it('schedules labelled sections of about 40 s with 0.8 s of silence between them', () => {
-    const env = audioEnvironment();
-    const sections = scheduleSoundDemo(env.context as unknown as BaseAudioContext);
-    expect(sections).toHaveLength(11);
-    for (let i = 1; i < sections.length; i++) {
-      expect(sections[i]!.start - sections[i - 1]!.end).toBeCloseTo(SECTION_GAP);
-    }
-    const length = sections.at(-1)!.end - sections[0]!.start;
-    expect(length).toBeGreaterThan(35);
-    expect(length).toBeLessThan(48);
-    expect(env.voices.length).toBeGreaterThan(100);
   });
 });

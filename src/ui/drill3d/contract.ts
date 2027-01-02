@@ -52,10 +52,3 @@ export interface DrillSceneProps {
 }
 
 export type DrillCue = 'deal' | 'chip' | 'fold' | 'correct' | 'incorrect' | 'tick' | 'expired';
-
-export interface DrillLessonProps {
-  readonly spot: DemoSpot;
-  readonly onPhaseChange: (phase: ScenePhase) => void;
-  readonly onHighlightChange: (highlight: LessonHighlight) => void;
-  readonly onCue?: (cue: DrillCue) => void;
-}

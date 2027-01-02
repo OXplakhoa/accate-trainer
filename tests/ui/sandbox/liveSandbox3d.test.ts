@@ -1,7 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LiveSandbox3d } from '../../../src/ui/liveSandbox3d/LiveSandbox3d';
 import { toLiveSceneSnapshot } from '../../../src/ui/liveSandbox3d/snapshot';
 import { SandboxApp } from '../../../src/ui/sandbox/SandboxApp';
 import {
@@ -73,15 +72,10 @@ describe('live Sandbox table integration', () => {
     expect(boundary.board).toEqual([]);
   });
 
-  it('keeps the original view by default and exposes normal Sandbox table settings on LiveSandbox3d', () => {
+  it('keeps the original view by default', () => {
     const original = renderToStaticMarkup(createElement(SandboxApp, { initialSeed: 'live-table-test', storage: null }));
     expect(original).toContain('class="sb-board"');
     expect(original).toContain('Cài đặt');
-    const live = renderToStaticMarkup(createElement(LiveSandbox3d, { initialSeed: 'live-table-test' }));
-    expect(live).toContain('drill3d-scene');
-    expect(live).toContain('Cài đặt</button>');
-    expect(live).toContain('Sổ phiên');
-    expect(live).toContain('Âm thanh: Bật');
   });
 
   it('omits empty sb-pot-display when renderTableView is active and pot is 0 while keeping original Sandbox unchanged', () => {

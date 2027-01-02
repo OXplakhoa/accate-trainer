@@ -1,5 +1,4 @@
 import {
-  addChips,
   applyAction,
   BET_STEP,
   buildRivalDecisionInput,
@@ -80,8 +79,6 @@ import {
   type SandboxSettings,
   type SeatProfileInfo,
 } from './types';
-
-export const MAX_BOT_STEPS_PER_HAND = 500;
 
 export function generateUiSeed(): string {
   try {
@@ -2069,8 +2066,4 @@ export function getAvailableHeroStackAfterStaged(session: SandboxSessionState): 
   } catch {
     return heroSeat.stack;
   }
-}
-
-export function sumChipStacks(stacks: readonly ChipCounts[]): ChipCounts {
-  return stacks.reduce((acc, cur) => addChips(acc, cur), emptyChips());
 }
