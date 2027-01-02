@@ -5,13 +5,15 @@ export interface ModalProps {
   readonly labelledBy?: string;
   readonly label?: string;
   readonly size?: 'wide' | 'xl';
+  /** Also close on a press outside the box. */
+  readonly closeOnBackdrop?: boolean;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }
 
 /**
  * What had focus before the first dialog opened. It lives out here because one dialog can replace
- * another (loading, then the review): the second one would only find <body> focused.
+ * another (loading, then the review), and the second one must not remember the first.
  */
 let opener: HTMLElement | null = null;
 
@@ -19,14 +21,24 @@ let opener: HTMLElement | null = null;
  * The one dialog shell. showModal() puts it in the browser's top layer, which keeps Tab inside
  * and turns Escape into a `cancel` event, so nothing here has to trap focus by hand.
  */
-export function Modal({ labelledBy, label, size, onClose, children }: ModalProps) {
+export function Modal({
+  labelledBy,
+  label,
+  size,
+  closeOnBackdrop,
+  onClose,
+  children,
+}: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const closedByUs = useRef(false);
 
   useLayoutEffect(() => {
     const dialog = ref.current!;
     const focused = document.activeElement;
-    if (focused instanceof HTMLElement && focused !== document.body) opener = focused;
+    // A dialog being replaced still holds focus here, on a button that is about to be removed.
+    if (focused instanceof HTMLElement && focused !== document.body && !focused.closest('dialog')) {
+      opener = focused;
+    }
     closedByUs.current = false;
     dialog.showModal();
     return () => {
@@ -47,6 +59,9 @@ export function Modal({ labelledBy, label, size, onClose, children }: ModalProps
       className="sb-modal-backdrop"
       aria-labelledby={labelledBy}
       aria-label={label}
+      onPointerDown={(event) => {
+        if (closeOnBackdrop && event.target === event.currentTarget) onClose();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

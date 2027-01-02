@@ -60,6 +60,15 @@ export function App() {
     }
   }, [navHidden]);
 
+  // "quay lại" hides the drill together with the button that was pressed
+  const backPressedRef = useRef(false);
+  const currentTabRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!backPressedRef.current) return;
+    backPressedRef.current = false;
+    (currentTabRef.current ?? navToggleRef.current)?.focus();
+  }, [mode]);
+
   const webglSupported = webglAvailable && !runtimeWebglFailed;
   const effectiveTableMode = resolveEffectiveTableMode({
     preferredMode: preferredTableMode,
@@ -120,9 +129,11 @@ export function App() {
   const backToTable =
     practiceSpot === undefined
       ? undefined
-      : practiceSpot.source === 'tournament'
-        ? openTournament
-        : openSandbox;
+      : () => {
+          backPressedRef.current = true;
+          if (practiceSpot.source === 'tournament') openTournament();
+          else openSandbox();
+        };
 
   const backToTableLabel =
     practiceSpot?.source === 'tournament' ? '← Quay lại Tournament' : undefined;
@@ -152,10 +163,20 @@ export function App() {
             <button type="button" aria-pressed={mode === 'drill'} onClick={openDrill}>
               Luyện tập
             </button>
-            <button type="button" aria-pressed={mode === 'sandbox'} onClick={openSandbox}>
+            <button
+              ref={mode === 'sandbox' ? currentTabRef : undefined}
+              type="button"
+              aria-pressed={mode === 'sandbox'}
+              onClick={openSandbox}
+            >
               Bàn Sandbox
             </button>
-            <button type="button" aria-pressed={mode === 'tournament'} onClick={openTournament}>
+            <button
+              ref={mode === 'tournament' ? currentTabRef : undefined}
+              type="button"
+              aria-pressed={mode === 'tournament'}
+              onClick={openTournament}
+            >
               Tournament
             </button>
             <button type="button" aria-pressed={mode === 'xidach'} onClick={openXidach}>
@@ -211,7 +232,13 @@ export function App() {
         </nav>
       )}
 
-      <Suspense fallback={<p className="accate-app-status" role="status">Đang mở chế độ chơi…</p>}>
+      <Suspense
+        fallback={
+          <p className="accate-app-status" role="status">
+            Đang mở chế độ chơi…
+          </p>
+        }
+      >
         {openedDrill && (
           <Activity mode={mode === 'drill' ? 'visible' : 'hidden'}>
             <DrillApp

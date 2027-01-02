@@ -225,6 +225,8 @@ export function DrillApp(props: DrillAppProps) {
   const attemptDurationRef = useRef(persistedState.clockSeconds);
   const submittedRef = useRef(false);
   const initialSpotRef = useRef(props.initialSpot);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const focusedSpotRef = useRef<DrillAppProps['initialSpot']>(undefined);
   const [initialSpotError, setInitialSpotError] = useState(() => props.initialSpot !== undefined && (props.initialSpot.hand.phase !== 'betting' || props.initialSpot.hand.activePlayerId !== props.initialSpot.heroId || !props.initialSpot.hand.seats.some(s => s.playerId === props.initialSpot!.heroId && s.status === 'active')));
   const [remainingSeconds, setRemainingSeconds] = useState<number>(persistedState.clockSeconds);
 
@@ -279,6 +281,14 @@ export function DrillApp(props: DrillAppProps) {
       resetInputsForSpot(nextSpot, selectedLevel === 0 ? 1 : selectedLevel);
     } catch { setInitialSpotError(true); }
   }, [props.initialSpot, resetInputsForSpot, selectedConcept, selectedLevel]);
+
+  // the table that held focus is hidden once its spot opens here; the ref keeps a later
+  // tab switch (Activity re-runs effects) from pulling focus again
+  useEffect(() => {
+    if (props.initialSpot === focusedSpotRef.current) return;
+    focusedSpotRef.current = props.initialSpot;
+    backButtonRef.current?.focus();
+  }, [props.initialSpot]);
 
   const loadNewSpot = useCallback(
     (
@@ -832,6 +842,7 @@ export function DrillApp(props: DrillAppProps) {
             </button>
             {props.onBackToSandbox !== undefined ? (
               <button
+                ref={backButtonRef}
                 type="button"
                 className="drill-btn"
                 onClick={props.onBackToSandbox}

@@ -2210,19 +2210,9 @@
   background: var(--sb-panel);
 }
 
-.accate-sandbox--clay .sb-clay-boundary {
-  position: absolute;
-  z-index: 10;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
+.accate-sandbox .sb-modal > .sb-boundary-panel {
+  border: 0;
   overflow: auto;
-  background: rgba(7, 12, 10, 0.78);
-}
-
-.accate-sandbox--clay .sb-clay-boundary > * {
-  width: min(720px, 100%);
 }
 
 .accate-sandbox .sb-boundary-panel:has(> .sb-boundary-panel__close) {

@@ -764,15 +764,6 @@ export function SandboxApp({
     if (session.phase !== 'between-hands') setSeatsClosed(false);
   }, [session.phase]);
 
-  useEffect(() => {
-    if (!clay || !seatsOpen || exchangeOpen || settingsOpen || ledgerOpen || reviewOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') handleCloseBoundary();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [clay, seatsOpen, exchangeOpen, settingsOpen, ledgerOpen, reviewOpen, handleCloseBoundary]);
-
   // Derived table view values
   const heroSeat = activeHand?.seats.find((s) => s.playerId === HERO_PLAYER_ID) ?? null;
   const potChips = activeHand?.pot ?? emptyChips();
@@ -1023,14 +1014,9 @@ export function SandboxApp({
         )}
         {notice}
         {seatsOpen && (
-          <div
-            className="sb-clay-boundary"
-            onPointerDown={(event) => {
-              if (event.target === event.currentTarget) handleCloseBoundary();
-            }}
-          >
+          <Modal label="Quản lý ghế" size="wide" closeOnBackdrop onClose={handleCloseBoundary}>
             {boundaryPanel}
-          </div>
+          </Modal>
         )}
         {modals}
       </div>
