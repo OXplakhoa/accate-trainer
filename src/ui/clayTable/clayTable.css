@@ -306,15 +306,13 @@
 :where(.clay-table) #moves button:active:not(:disabled),
 :where(.clay-table) #undo:active,
 :where(.clay-table) #next:active,
-:where(.clay-table) #peek[data-held='1'],
-:where(.clay-table) #spy button[data-held='1'] {
+:where(.clay-table) #peek[data-held='1'] {
   transform: scale(0.96);
   transition-duration: 0.07s;
 }
 :where(.clay-table) #undo,
 :where(.clay-table) #next,
-:where(.clay-table) #peek,
-:where(.clay-table) #spy button {
+:where(.clay-table) #peek {
   transition:
     transform 0.16s cubic-bezier(0.23, 1, 0.32, 1),
     background 0.16s,
@@ -470,34 +468,6 @@
   z-index: 20;
   padding: 0 24px;
   text-align: center;
-}
-:where(.clay-table) #spy {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  right: 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  pointer-events: none;
-}
-:where(.clay-table) #spy span {
-  display: none;
-}
-:where(.clay-table) #spy button {
-  pointer-events: auto;
-  width: 56px;
-  height: 72px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r);
-  background: var(--surf);
-  color: var(--ink);
-  touch-action: none;
-}
-:where(.clay-table) #spy button[data-held='1'] {
-  background: var(--accent);
-  color: var(--on);
 }
 
 /* Gạch: one solid bar, name and action over each head */
@@ -857,8 +827,7 @@
   outline: 3px solid var(--accent);
   outline-offset: 1px;
 }
-:where(.clay-table) #theme-t,
-:where(.clay-table) #voice-t {
+:where(.clay-table) #theme-t {
   color: var(--ink);
 }
 :where(.clay-table) #panel footer {
@@ -895,7 +864,7 @@
     min-height: 60px;
     box-shadow: 0 10px 24px -6px #000a;
   }
-  .clay-table[data-panel='open'] :is(#dock, #spy) {
+  .clay-table[data-panel='open'] #dock {
     right: 316px;
   }
   .clay-table[data-panel='open'] #result {

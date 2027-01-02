@@ -23,8 +23,8 @@ Quy ước trong tài liệu:
 | Hero (tay) | 18 | 4 984 | 8 | 3 |
 
 **Cái đang tốt, giữ lại:**
-- `createTaperedSleeveGeometry` + `addSculptedHand`: tay áo thuôn, cổ tay liền, bàn tay đặt trên rail không xuyên. Giữ ý tưởng, đổi sang rig 2 đốt (§1.2).
-- `createLeanWrapper`: pivot nghiêng ở điểm tì tay trên rail nên tay không trượt khi chồm. Giữ cho "planted lean".
+- `createTaperedSleeveGeometry` + `addSculptedHand` (cũ, nay đã gỡ `addSculptedHand`): tay áo thuôn, cổ tay liền, bàn tay đặt trên rail không xuyên. Giữ ý tưởng, đổi sang rig 2 đốt (§1.2).
+- `createLeanWrapper` (cũ, nay đã gỡ): pivot nghiêng ở điểm tì tay trên rail nên tay không trượt khi chồm. Giữ cho "planted lean".
 - Đầu Cá (vây lưng, vây má, môi chữ O), đầu Cáo (tai nhọn có chóp sẫm, má xù kem), đầu Nóng (ấm có quai và vòi, nắp xoay, hơi nước) có **silhouette mạnh**. Giữ hình, chỉ tối ưu và chỉnh màu.
 - Mọi pose chỉ đi theo **thông tin công khai** (thứ tự lượt, street). Giữ nguyên làm luật cứng (§4.4).
 
@@ -111,7 +111,7 @@ export interface RivalBodySpec {
 }
 ```
 
-- **Tay 2 đốt**: `upperArm` dài `0.20·w`, `foreArm` dài `0.20·w`, mỗi đốt là một lathe thuôn 10 segment (LOD1: 8) với một cầu khớp khuỷu cùng màu che chỗ nối. Bàn tay = palm + 4 ngón + ngón cái **merge thành 1 mesh** (dùng lại số đo `addSculptedHand`).
+- **Tay 2 đốt**: `upperArm` dài `0.20·w`, `foreArm` dài `0.20·w`, mỗi đốt là một lathe thuôn 10 segment (LOD1: 8) với một cầu khớp khuỷu cùng màu che chỗ nối. Bàn tay = palm + 4 ngón + ngón cái **merge thành 1 mesh** (dùng lại số đo từ `addSculptedHand` cũ, đã gỡ).
 - **IK**: two-bone analytic (định lý cos) trong mặt phẳng tay, pole hướng `(±1, -0.4, -0.3)` để khuỷu luôn chĩa ra ngoài-xuống. Không dùng thư viện IK.
 - **Tay nghỉ** (`armRest = 'rail'`) phải trùng vị trí hôm nay (`handY 0.168`, `handX ∓0.21`, `handZ 0.39`) để không phá test chiếu hình đã có.
 - Mọi điểm của tay và bàn tay khi nghỉ phải có `y ≥ 0.125` (trên mặt rail 0.117), như ràng buộc hiện tại.
@@ -283,7 +283,7 @@ export interface CharactersRig {
 ```
 
 Thay đổi chính xác:
-1. `buildCharacters.ts`: `buildCaCharacter`, `buildCaoCharacter`, `buildNongCharacter` chuyển thành `figures/ca.ts`, `figures/cao.ts`, `figures/nong.ts` trên rig mới. Hình đầu giữ, thân dùng `RivalBodySpec`. `buildHeroPresence` **không đổi**.
+1. `buildCharacters.ts`: `buildCaCharacter`, `buildCaoCharacter`, `buildNongCharacter` cũ (đã gỡ khỏi `characterBuilders.ts`) chuyển thành `figures/ca.ts`, `figures/cao.ts`, `figures/nong.ts` trên rig mới. Hình đầu giữ, thân dùng `RivalBodySpec`. `buildHeroPresence` **không đổi**.
 2. `applyPose(pose: CharacterPoseState)` vẫn nhận kiểu cũ. Adapter `legacyPoseToTargets(pose)` map `caLean → figures.ca.lean`, `caHeadRotY/X → lookAt` (tính từ yaw/pitch), `caoBrowLift → browLift`, `nongLidTilt/nongSteamScale/nongBrowTilt → Nóng`. Drill 3 phase (`arrival/decision/review`) vì vậy giữ nguyên hình như hôm nay.
 3. `motion.ts`: `getLiveCharacterPose` được thay bằng `computeLiveFigureTargets(seats, activeSeat, heroActive, street): Map<RivalId, Partial<FigurePoseTarget>>`, tổng quát cho N ghế, cùng luật "chỉ thông tin công khai". `CharacterPoseState` còn lại làm kiểu legacy cho Drill.
 4. `sceneController.ts`: phần lerp `MutableCharacterPoseState` (các dòng quanh 84–95, 329–408) chỉ còn chạy cho Drill. Live table gọi `characters.update(dt, frame)` mỗi frame; mỗi figure tự ease. Khi engine phát hành động của rival, controller gọi `characters.react(...)` **cùng lúc** với `tableMotion` lên kế hoạch chip/bài; không chờ nhau.

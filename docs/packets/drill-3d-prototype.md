@@ -18,7 +18,7 @@
 
 ## Giao diện giữa hai lane
 
-`src/ui/drill3d/contract.ts` thuộc Control. Scene lane export `DrillScene` từ `scene/DrillScene.tsx`. Lesson lane export `DrillLesson` từ `lesson/DrillLesson.tsx`. Tên props trong contract, shell hiển thị hai thành phần và quản lý state. Cấp 1 và 3 hiển thị từ cùng Lesson lane. Cả hai đi theo tiếng Việt và giữ thuật ngữ poker quen thuộc.
+`src/ui/drill3d/contract.ts` thuộc Control. Scene lane export `DrillScene` từ `scene/DrillScene.tsx`. Lesson lane từng export `DrillLesson` từ `lesson/DrillLesson.tsx` (nay đã gỡ cùng `Prototype.tsx`, `PrototypeSound.ts` và `DrillLessonProps` sau khi gộp vào ứng dụng chính; giữ lại `DrillScene`). Tên props trong contract, shell hiển thị hai thành phần và quản lý state. Cấp 1 và 3 hiển thị từ cùng Lesson lane. Cả hai đi theo tiếng Việt và giữ thuật ngữ poker quen thuộc.
 
 Scene owner Gemini 4 Neon High. Lesson owner GPT 6.1 Terra High. Mỗi lane dùng worktree riêng; Control tích hợp trên nhánh prototype. Hai model khác nhau review độc lập SHA tích hợp, ưu tiên Hydrogen High và Argon High. Preview là cổng duyệt trực quan.
 

@@ -111,15 +111,6 @@ export const FIGURE_COLORS = {
   brassCoin: 0xc79e59,
 } as const;
 
-export const CSS_COLORS = {
-  roomWall: '#F3E8D4',
-  tableFelt: '#34786D',
-  tableRim: '#533C31',
-  caBlue: '#4F9DD3',
-  caoOrange: '#E18A46',
-  nongRed: '#C95849',
-} as const;
-
 export interface MatteMaterialOptions {
   readonly roughness?: number;
   readonly metalness?: number;
