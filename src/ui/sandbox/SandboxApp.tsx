@@ -757,7 +757,6 @@ export function SandboxApp({
         ...visit.before,
         lastHandReview: now.lastHandReview,
         pendingReview: now.pendingReview,
-        statusNotice: now.statusNotice,
       });
     } else setSeatsClosed(true);
   }, []);

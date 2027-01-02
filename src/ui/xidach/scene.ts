@@ -431,6 +431,7 @@ export function createXidachScene(options: {
   el.addEventListener('pointermove', onPointerMove);
   el.addEventListener('pointerup', onPointerUp);
   el.addEventListener('pointercancel', onPointerCancel);
+  el.addEventListener('lostpointercapture', onPointerCancel);
 
   // Resize observer
   const resize = () => {
@@ -600,6 +601,7 @@ export function createXidachScene(options: {
       el.removeEventListener('pointermove', onPointerMove);
       el.removeEventListener('pointerup', onPointerUp);
       el.removeEventListener('pointercancel', onPointerCancel);
+      el.removeEventListener('lostpointercapture', onPointerCancel);
       window.removeEventListener('pointermove', stir);
       window.removeEventListener('pointerdown', stir);
       canvas.removeEventListener('webglcontextlost', onContextLost);

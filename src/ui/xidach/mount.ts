@@ -9,6 +9,7 @@ import { say, setVoices, speaks, stopVoices } from '../clayTable/voice';
 import { setSkin } from '../drill3d/scene/skin';
 import { formatChipsEv, formatEv, formatPct } from './adviceHelper';
 import { ROOMS } from '../table3d/cast';
+import { keepKeyboardFocus } from '../table3d/keyboardFocus';
 import type { XidachController } from './controller';
 import { createXidachScene } from './scene';
 import { XIDACH_SHELL } from './shell';
@@ -163,6 +164,7 @@ export async function mountXidachTable(
   let scene: ReturnType<typeof makeScene>;
   try {
     scene = makeScene();
+    scene.tabletop.setSpeed(ctrl.getState().appliedSettings.animSpeed);
   } catch (error) {
     setSkin(null); // no WebGL: the next table must not inherit this one's look
     throw error;
@@ -639,6 +641,7 @@ export async function mountXidachTable(
   };
 
   // --- Paint DOM from controller state ---
+  const keepFocus = keepKeyboardFocus(root, ['xd-deal', 'xd-hit', 'xd-next'], signal);
   const paint = () => {
     const st = ctrl.getState();
     syncPlateElements(st.seats);
@@ -787,6 +790,7 @@ export async function mountXidachTable(
     for (const refresh of debugRefreshers) refresh();
     paintOdds(st);
     showFeedbackToast(st);
+    keepFocus();
     scene.wake(800);
   };
 

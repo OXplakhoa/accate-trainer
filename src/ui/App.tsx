@@ -230,7 +230,7 @@ export function App() {
               initialSeed={urlParams.seed}
               active={mode === 'sandbox'}
               tableMode={effectiveTableMode}
-              webglAvailable={webglSupported}
+              webglAvailable={webglAvailable}
               onTableModeChange={handleTableModeChange}
               onWebglFailed={handleWebglFailed}
               onPracticeSpot={openPracticeFromSandbox}
@@ -243,7 +243,7 @@ export function App() {
               initialSeed={urlParams.seed}
               active={mode === 'tournament'}
               tableMode={effectiveTableMode}
-              webglAvailable={webglSupported}
+              webglAvailable={webglAvailable}
               onTableModeChange={handleTableModeChange}
               onWebglFailed={handleWebglFailed}
               audioUnlockRef={tournamentAudioUnlockRef}

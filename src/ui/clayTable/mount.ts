@@ -29,6 +29,7 @@ import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
 import type { CoachLevel, SandboxSessionState } from '../sandbox/types';
 import type { ChipCounts, CoachAction, Denomination, HandTimelineEvent } from '../../engine';
 import { ROOMS, SEAT_NAMES_VI as NAME } from '../table3d/cast';
+import { keepKeyboardFocus } from '../table3d/keyboardFocus';
 import './clayTable.css';
 
 /** the table always draws a live hand, never the drill's bare demo spot */
@@ -760,6 +761,7 @@ export async function mountClayTable(
 
   let resultFor = '',
     live = false;
+  const keepFocus = keepKeyboardFocus(root, ['next', 'main'], signal);
   function paint() {
     const h = s.hand,
       v = G.getHeroActionValidation(s),
@@ -904,6 +906,7 @@ export async function mountClayTable(
     const own = spot?.live?.seats.find((x) => x.id === 'hero');
     $('mine').hidden = !own;
     $('mine-n').textContent = String(sum(own?.stackChips));
+    keepFocus();
   }
   // ── action labels over heads ─────────────────────────────────────────
   const plates = new Map<string, HTMLElement>();

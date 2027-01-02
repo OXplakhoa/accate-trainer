@@ -1093,10 +1093,13 @@
   border: 0;
   color: inherit;
   background: rgba(7, 12, 10, 0.78);
-  display: flex;
   align-items: center;
   justify-content: center;
   padding: 14px;
+}
+
+.accate-sandbox .sb-modal-backdrop[open] {
+  display: flex;
 }
 
 .accate-sandbox .sb-modal {
@@ -2212,6 +2215,16 @@
 .accate-sandbox--clay .clay-host {
   position: absolute;
   inset: 0;
+}
+
+.accate-sandbox--clay > .accate-table3d-loading {
+  position: absolute;
+  inset: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
 .accate-sandbox--clay > .sb-notice {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CoachField, CoachGradeSummary } from '../../engine';
 import type { DrillAttemptRecord } from '../../engine/drill';
 import { RIVAL_IDS } from '../../engine';
@@ -62,6 +62,8 @@ export function ProgressView(props: {
   const hasHistory =
     !report.isEmpty || report.completedLessons.length > 0 || sandboxGrades.length > 0;
   const [confirmingReset, setConfirmingReset] = useState(false);
+  // cleanup also runs when another screen takes over, so the question is not left open
+  useEffect(() => () => setConfirmingReset(false), []);
 
   const rivalWithMostData = RIVAL_IDS.map((id) => metrics.byRival[id]).sort(
     (a, b) => b.measuredCount - a.measuredCount,

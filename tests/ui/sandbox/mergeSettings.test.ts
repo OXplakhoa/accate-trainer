@@ -17,4 +17,19 @@ describe('mergeChangedSettings', () => {
     expect(merged.audio.music).toBe(0.11);
     expect(merged.audio.muted).toBe(after.audio.muted);
   });
+
+  it('keeps the seats the other tab stored when the same rivals come back as a new array', () => {
+    const before = loadSandboxSettings(null).settings;
+    const stored = { ...before, playerCount: before.playerCount + 1 };
+    const after = {
+      ...before,
+      enabledRivalIds: [...before.enabledRivalIds],
+      tournamentTimerSeconds: 15 as const,
+    };
+
+    const merged = mergeChangedSettings(before, after, stored);
+
+    expect(merged.playerCount).toBe(stored.playerCount);
+    expect(merged.tournamentTimerSeconds).toBe(15);
+  });
 });
