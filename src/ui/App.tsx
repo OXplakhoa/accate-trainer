@@ -1,5 +1,6 @@
 import { Activity, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { HandState } from '../engine';
+import type { XidachController } from './xidach/controller';
 import {
   isWebGLAvailable,
   loadNavHidden,
@@ -34,6 +35,8 @@ export function App() {
   const [practiceSpot, setPracticeSpot] = useState<PracticeSpot>();
   const tournamentAudioUnlockRef = useRef<(() => boolean) | null>(null);
 
+  const xidachGameRef = useRef<XidachController | null>(null);
+
   const [webglAvailable] = useState<boolean>(() => isWebGLAvailable());
   const [runtimeWebglFailed, setRuntimeWebglFailed] = useState(false);
   const [preferredTableMode, setPreferredTableMode] = useState<TableViewMode>(
@@ -66,13 +69,14 @@ export function App() {
 
   const handleTableModeChange = useCallback(
     (next: TableViewMode) => {
-      if (!webglSupported && next === '3d') {
-        return;
+      if (next === '3d') {
+        if (!webglAvailable) return;
+        setRuntimeWebglFailed(false); // one failed start must not rule 3D out until a reload
       }
       setPreferredTableMode(next);
       saveTableViewMode(next);
     },
-    [webglSupported],
+    [webglAvailable],
   );
 
   const handleWebglFailed = useCallback(() => {
@@ -160,29 +164,36 @@ export function App() {
           </div>
 
           <div className="accate-mode-nav__table">
-            <div className="accate-table-toggle" role="group" aria-label="Kiểu bàn hiển thị">
-              <button
-                type="button"
-                data-table-toggle="3d"
-                aria-pressed={effectiveTableMode === '3d'}
-                disabled={!webglSupported}
-                onClick={() => handleTableModeChange('3d')}
-              >
-                Bàn 3D
-              </button>
-              <button
-                type="button"
-                data-table-toggle="2d"
-                aria-pressed={effectiveTableMode === '2d'}
-                onClick={() => handleTableModeChange('2d')}
-              >
-                Bàn 2D (nhẹ máy)
-              </button>
-            </div>
-            {!webglSupported && (
-              <span className="accate-webgl-note" role="status">
-                Trình duyệt không hỗ trợ WebGL — đang dùng bàn 2D nhẹ máy
-              </span>
+            {/* xì dách only has a 3D table */}
+            {mode !== 'xidach' && (
+              <>
+                <div className="accate-table-toggle" role="group" aria-label="Kiểu bàn hiển thị">
+                  <button
+                    type="button"
+                    data-table-toggle="3d"
+                    aria-pressed={effectiveTableMode === '3d'}
+                    disabled={!webglAvailable}
+                    onClick={() => handleTableModeChange('3d')}
+                  >
+                    Bàn 3D
+                  </button>
+                  <button
+                    type="button"
+                    data-table-toggle="2d"
+                    aria-pressed={effectiveTableMode === '2d'}
+                    onClick={() => handleTableModeChange('2d')}
+                  >
+                    Bàn 2D (nhẹ máy)
+                  </button>
+                </div>
+                {!webglSupported && (
+                  <span className="accate-webgl-note" role="status">
+                    {webglAvailable
+                      ? 'Bàn 3D không mở được. Bấm Bàn 3D để thử lại.'
+                      : 'Trình duyệt không hỗ trợ WebGL, đang dùng bàn 2D'}
+                  </span>
+                )}
+              </>
             )}
             <button
               ref={navToggleRef}
@@ -240,7 +251,7 @@ export function App() {
             />
           </Activity>
         )}
-        {mode === 'xidach' && <XidachApp initialSeed={urlParams.seed} />}
+        {mode === 'xidach' && <XidachApp initialSeed={urlParams.seed} gameRef={xidachGameRef} />}
       </Suspense>
     </>
   );

@@ -28,6 +28,7 @@ import { buildSandboxTableView } from '../sandbox/tableView';
 import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
 import type { CoachLevel, SandboxSessionState } from '../sandbox/types';
 import type { ChipCounts, CoachAction, Denomination, HandTimelineEvent } from '../../engine';
+import { ROOMS, SEAT_NAMES_VI as NAME } from '../table3d/cast';
 import './clayTable.css';
 
 /** the table always draws a live hand, never the drill's bare demo spot */
@@ -56,18 +57,6 @@ export interface ClayTable {
   dispose(): void;
 }
 
-const NAME: Record<string, string> = {
-  hero: 'Bạn',
-  da: 'Đá',
-  ca: 'Cá',
-  cao: 'Cáo',
-  soi: 'Sói',
-  dien: 'Điên',
-  'dai-gia': 'Đại gia',
-  tho: 'Thỏ',
-  bay: 'Bẫy',
-  nong: 'Nóng',
-};
 const DENOMS = [5, 10, 50, 100] as const;
 type ActionEvent = Extract<HandTimelineEvent, { type: 'player-action' }>;
 const THUMB = import.meta.glob<string>('./assets/themes/*.jpg', {
@@ -76,16 +65,7 @@ const THUMB = import.meta.glob<string>('./assets/themes/*.jpg', {
   import: 'default',
 });
 const GROUPS: Record<string, [string, string][]> = {
-  phong: [
-    ['lounge', 'Nhung đỏ'],
-    ['cellar', 'Hầm rượu'],
-    ['train', 'Tàu đêm'],
-    ['cafe', 'Cà phê'],
-    ['mua', 'Mái hiên mưa'],
-    ['living', 'Phòng khách'],
-    ['rooftop', 'Hoàng hôn'],
-    ['viahe', 'Vỉa hè'],
-  ],
+  phong: ROOMS,
   so: [
     ['tat', 'Tắt'],
     ['tu', 'Tự tính'],
@@ -569,16 +549,22 @@ export async function mountClayTable(
     }
     return nextPlan;
   }
-  /** `make` runs after the shuffle, so a setting changed meanwhile is not undone by the new hand */
+  /**
+   * `make` runs after the shuffle, so a setting changed meanwhile is not undone by the new hand.
+   * If the owner loaded another hand or session during the shuffle, there is nothing left to deal.
+   */
   function deal(make: () => SandboxSessionState | null) {
+    const from = s;
     shuffling = true;
     coach.clear();
     paint();
+    spaceUp(); // Space still held down from the last hand must not count as held in the next one
     T.setPeek(false);
     snd.playMuck(0);
     T.shuffle(
       () => {
         shuffling = false;
+        if (!sameHand(from, s)) return paint();
         const next = make();
         if (!next) return paint();
         gate = nextFor = nextPlan = null;
@@ -1612,6 +1598,7 @@ export async function mountClayTable(
         paint();
       } else {
         if (!sameHand(s, next)) {
+          foldAsk = allinAsk = false; // a "Fold thật?" from the old hand must not confirm a fold in this one
           coach.clear();
           heardHand = -1;
           turnKey = '';

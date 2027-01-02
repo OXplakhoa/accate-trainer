@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   addChips,
   chipValue,
@@ -49,8 +49,9 @@ import {
   type DrillSpot,
   type Level1StepId,
 } from '../../engine/drill';
-import type { DrillSceneProps } from '../drill3d/contract';
 import type { TableViewMode } from '../tableMode';
+import { LazyTable3d } from '../table3d/lazyLoader';
+import { loadSandboxSettings } from '../sandbox/settings';
 import { readAttemptClock } from './clock';
 import { buildDrillTableSnapshot } from './drillTableSnapshot';
 import { LessonView } from './LessonView';
@@ -59,19 +60,6 @@ import { readSandboxGrades, saveProgressState } from './progressStorage';
 import { DrillSoundController } from './sound';
 import { DRILL_SCOPED_CSS } from './styles';
 import { ChipToken, TableSnapshotView } from './VisualComponents';
-
-function FailedTable3dLoader({ onWebglFailed }: DrillSceneProps): ReactNode {
-  useEffect(() => {
-    onWebglFailed?.();
-  }, [onWebglFailed]);
-  return null;
-}
-
-const LazyTable3d = lazy(() =>
-  import('../table3d/LazyTable3d')
-    .then((m) => ({ default: m.LazyTable3d }))
-    .catch(() => ({ default: FailedTable3dLoader })),
-);
 
 export interface DrillAppProps {
   readonly initialSpot?: {
@@ -131,7 +119,8 @@ function safeNowMs(): number {
 export function DrillApp(props: DrillAppProps) {
   const soundRef = useRef<DrillSoundController | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const soundMutedRef = useRef(false);
+  const [appSettings] = useState(() => loadSandboxSettings().settings);
+  const soundMutedRef = useRef(appSettings.audio.muted);
   // One controller per mounted shell: unlock is scoped to this .drill-shell and
   // the controller (listeners, idle timer, AudioContext) is released on unmount.
   useLayoutEffect(() => {
@@ -196,8 +185,10 @@ export function DrillApp(props: DrillAppProps) {
     'generated',
   );
   const [seedCounter, setSeedCounter] = useState<number>(1);
-  const [muted, setMuted] = useState<boolean>(false);
-  const [reducedMotion, setReducedMotion] = useState<boolean>(false);
+  // without this part every reload deals the same exercises in the same order
+  const visitSeedRef = useRef<string | null>(null);
+  const [muted, setMuted] = useState<boolean>(appSettings.audio.muted);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(appSettings.reducedMotion);
 
   // Build initial spot (either from Sandbox `initialSpot` prop or canonical H1 #7 / concept spot)
   const [currentSpot, setCurrentSpot] = useState<DrillSpot>(() => {
@@ -259,8 +250,10 @@ export function DrillApp(props: DrillAppProps) {
     [persistedState.clockSeconds],
   );
 
-  // Freeze attempt clock while hidden by App <Activity> mode switch; runs before passive initialSpot import/reset
+  // Freeze attempt clock while the table is off screen (App <Activity> mode switch, or the "Tiến bộ" tab);
+  // runs before passive initialSpot import/reset
   useLayoutEffect(() => {
+    if (activeTab !== 'drill') return;
     if (pausedAtRef.current !== null) {
       spotStartTimeRef.current += Math.max(0, safeNowMs() - pausedAtRef.current);
       pausedAtRef.current = null;
@@ -270,7 +263,7 @@ export function DrillApp(props: DrillAppProps) {
         pausedAtRef.current = safeNowMs();
       }
     };
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     if (props.initialSpot === initialSpotRef.current) return;
@@ -293,10 +286,11 @@ export function DrillApp(props: DrillAppProps) {
       nextCounter: number,
       targetLevel: DrillLevel,
     ) => {
+      visitSeedRef.current ??= Math.random().toString(36).slice(2, 10);
       const nextSpot =
         mode === 'generated'
           ? generateDrillSpot({
-              seed: `drill-seed:${concept}:${nextCounter}`,
+              seed: `drill-seed:${visitSeedRef.current}:${concept}:${nextCounter}`,
               conceptId: concept,
             })
           : buildFixtureDrillSpot(mode, undefined, concept);
@@ -385,6 +379,12 @@ export function DrillApp(props: DrillAppProps) {
     [currentSpot.handState, currentSpot.heroId],
   );
 
+  /** the "Fold thêm một lần nữa" warning and its pending confirmation always go together */
+  const clearActionNotice = () => {
+    setActionErrorVi(null);
+    setConfirmingFreeFold(false);
+  };
+
   const handleAddChip = (denom: Denomination) => {
     if (availableHeroStack[denom] < 1 || session.phase !== 'answering') {
       return;
@@ -397,7 +397,7 @@ export function DrillApp(props: DrillAppProps) {
     };
     setSelectedChips((prev) => addChips(prev, delta));
     setChipHistory((prev) => [...prev, denom]);
-    setActionErrorVi(null);
+    clearActionNotice();
     soundRef.current?.play({ kind: 'chip', denomination: denom });
   };
 
@@ -417,18 +417,19 @@ export function DrillApp(props: DrillAppProps) {
     };
     setSelectedChips((prev) => subtractChips(prev, delta));
     setChipHistory((prev) => prev.slice(0, -1));
-    setActionErrorVi(null);
+    clearActionNotice();
   };
 
   const handleClearChips = () => {
     setSelectedChips(emptyChips());
     setChipHistory([]);
-    setActionErrorVi(null);
+    clearActionNotice();
   };
 
   const handleAutoPickChips = (targetAmount: number) => {
     const picked = selectPhysicalChipsForAmount(heroSeat.stack, targetAmount);
     if (picked === null) {
+      setConfirmingFreeFold(false);
       setActionErrorVi(
         `Stack hiện tại không đủ chip lẻ để ghép đúng ${targetAmount} điểm. Hãy bấm "Đổi chip" để đổi mệnh giá lớn lấy chip nhỏ!`,
       );
@@ -443,11 +444,12 @@ export function DrillApp(props: DrillAppProps) {
       }
     }
     setChipHistory(history);
-    setActionErrorVi(null);
+    clearActionNotice();
     soundRef.current?.play({ kind: 'chip', denomination: 10 });
   };
 
   const handleExecuteExchange = (opt: ChipExchangeHelperOption) => {
+    if (session.phase !== 'answering') return;
     const res = exchangeHandChips(currentSpot.handState, {
       fromPlayerId: currentSpot.heroId,
       target: opt.target,
@@ -467,7 +469,7 @@ export function DrillApp(props: DrillAppProps) {
     setSelectedChips(emptyChips());
     setChipHistory([]);
     setShowExchangeDrawer(false);
-    setActionErrorVi(null);
+    clearActionNotice();
     soundRef.current?.play({ kind: 'chip', denomination: 5 });
   };
 
@@ -1164,7 +1166,7 @@ export function DrillApp(props: DrillAppProps) {
                     </div>
 
                     {/* Equal-Value Chip Exchange Drawer (AC C3, D20, D21) */}
-                    {showExchangeDrawer ? (
+                    {showExchangeDrawer && session.phase === 'answering' ? (
                       <div
                         className="drill-feedback-card"
                         role="region"

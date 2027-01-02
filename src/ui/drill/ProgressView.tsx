@@ -35,10 +35,13 @@ function formatChipEv(value: number | null): string {
 
 const coachFieldLabels: Record<CoachField, string> = { outs: 'Outs', nextCardPercent: '% trúng 1 lá', toRiverPercent: '% tới river', potOddsPercent: 'Pot odds (%)' };
 
+/** the newest rows, newest first */
+const SHOWN_ROWS = 50;
+
 export function ProgressSourceRows({ source, attempts, sandboxGrades }: { source: 'all' | 'drill' | 'sandbox'; attempts: readonly DrillAttemptRecord[]; sandboxGrades: readonly CoachGradeSummary[] }) {
   return <section aria-label="Lịch sử theo nguồn">
-    {source !== 'sandbox' && attempts.map((attempt) => <p key={attempt.attemptId}>Drill · {DRILL_CONCEPT_TITLES_VI[attempt.conceptId] ?? 'Khái niệm không xác định'} · Cấp {attempt.level}</p>)}
-    {source !== 'drill' && sandboxGrades.map((grade, index) => <div key={index}>Sandbox · {grade.street} {Object.entries(grade.fields).map(([field, value]) => <span key={field}> · {coachFieldLabels[field as CoachField]}: {value.given} / {value.expected} · lệch {Math.abs(value.delta ?? 0).toFixed(1).replace('.', ',')}</span>)}</div>)}
+    {source !== 'sandbox' && attempts.slice(-SHOWN_ROWS).reverse().map((attempt) => <p key={attempt.attemptId}>Drill · {DRILL_CONCEPT_TITLES_VI[attempt.conceptId] ?? 'Khái niệm không xác định'} · Cấp {attempt.level}</p>)}
+    {source !== 'drill' && sandboxGrades.slice(-SHOWN_ROWS).reverse().map((grade, index) => <div key={index}>Sandbox · {grade.street} {Object.entries(grade.fields).map(([field, value]) => <span key={field}> · {coachFieldLabels[field as CoachField]}: {value.given === null ? 'Bỏ qua' : `${value.given} / ${value.expected} · lệch ${Math.abs(value.delta ?? 0).toFixed(1).replace('.', ',')}`}</span>)}</div>)}
   </section>;
 }
 
@@ -56,6 +59,9 @@ export function ProgressView(props: {
   const [source, setSource] = useState<'all' | 'drill' | 'sandbox'>('all');
   const attempts = props.attempts ?? [];
   const sandboxGrades = props.sandboxGrades ?? [];
+  const hasHistory =
+    !report.isEmpty || report.completedLessons.length > 0 || sandboxGrades.length > 0;
+  const [confirmingReset, setConfirmingReset] = useState(false);
 
   const rivalWithMostData = RIVAL_IDS.map((id) => metrics.byRival[id]).sort(
     (a, b) => b.measuredCount - a.measuredCount,
@@ -63,7 +69,32 @@ export function ProgressView(props: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="drill-nav-group" style={{ justifyContent: 'space-between' }}>
       <label>Nguồn <select aria-label="Nguồn tiến bộ" value={source} onChange={(event) => setSource(event.target.value as typeof source)}><option value="all">Tất cả</option><option value="drill">Drill</option><option value="sandbox">Sandbox</option></select></label>
+        {hasHistory && !confirmingReset && (
+          <button type="button" className="drill-btn drill-btn-danger" onClick={() => setConfirmingReset(true)}>
+            Xoá lịch sử luyện tập
+          </button>
+        )}
+        {confirmingReset && (
+          <div className="drill-nav-group" role="group" aria-label="Xác nhận xoá lịch sử">
+            <span>Xoá hết lượt Drill, bài học và điểm Sandbox?</span>
+            <button type="button" className="drill-btn" autoFocus onClick={() => setConfirmingReset(false)}>
+              Giữ lại
+            </button>
+            <button
+              type="button"
+              className="drill-btn drill-btn-danger"
+              onClick={() => {
+                setConfirmingReset(false);
+                onResetProgress();
+              }}
+            >
+              Xoá hết
+            </button>
+          </div>
+        )}
+      </div>
       <ProgressSourceRows source={source} attempts={attempts} sandboxGrades={sandboxGrades} />
       {source !== 'sandbox' && <>
       {!storageAvailable || storageWarningVi !== null ? (
@@ -98,7 +129,7 @@ export function ProgressView(props: {
       <div className="drill-controls-bar">
         <div>
           <h2 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '1.15rem' }}>
-            Màn Tiến bộ — 8 Chỉ số Theo dõi (Spec §10)
+            Tiến bộ
           </h2>
           <div style={{ fontSize: '0.84rem', color: 'var(--drill-text-muted)' }}>
             Tổng số lượt submit hợp lệ đã ghi nhận: <strong>{report.totalAttempts}</strong> · Bài học
@@ -113,15 +144,6 @@ export function ProgressView(props: {
           >
             Luyện tiếp ở Bàn Drill
           </button>
-          {!report.isEmpty ? (
-            <button
-              type="button"
-              className="drill-btn drill-btn-danger"
-              onClick={onResetProgress}
-            >
-              Xoá lịch sử luyện tập
-            </button>
-          ) : null}
         </div>
       </div>
 

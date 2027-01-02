@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createXidachController, type XidachController } from './controller';
 import { mountXidachTable, type XidachTableMount } from './mount';
 
 export interface XidachAppProps {
   readonly initialSeed?: string;
+  /** lives as long as the app, so the round is still there when the tab is opened again */
+  readonly gameRef: RefObject<XidachController | null>;
 }
 
 function detectSystemReducedMotion(): boolean {
@@ -16,7 +19,7 @@ function detectSystemReducedMotion(): boolean {
   return false;
 }
 
-export function XidachApp({ initialSeed }: XidachAppProps): ReactNode {
+export function XidachApp({ initialSeed, gameRef }: XidachAppProps): ReactNode {
   const hostRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<XidachTableMount | null>(null);
   const [reduced, setReduced] = useState<boolean>(detectSystemReducedMotion);
@@ -40,7 +43,9 @@ export function XidachApp({ initialSeed }: XidachAppProps): ReactNode {
     mountXidachTable(
       hostRef.current,
       {
-        seed: initialSeed,
+        controller: (gameRef.current ??= createXidachController({
+          seed: initialSeed ?? `xidach-${Math.floor(Date.now() / 1000)}`,
+        })),
         reduced: reducedRef.current,
         onWebglFailed: () => setWebglError(true),
       },
@@ -64,7 +69,7 @@ export function XidachApp({ initialSeed }: XidachAppProps): ReactNode {
       mounted?.dispose();
       tableRef.current = null;
     };
-  }, [initialSeed, webglError]);
+  }, [gameRef, initialSeed, webglError]);
 
   useEffect(() => {
     tableRef.current?.setReduced(reduced);
@@ -74,7 +79,10 @@ export function XidachApp({ initialSeed }: XidachAppProps): ReactNode {
     <div className="accate-xidach" data-mode="xidach">
       {webglError ? (
         <div className="accate-xidach__fallback" role="status">
-          Trình duyệt không mở được WebGL cho bàn Xì dách 3D.
+          <p>Không mở được bàn Xì dách 3D.</p>
+          <button type="button" onClick={() => setWebglError(false)}>
+            Thử lại
+          </button>
         </div>
       ) : (
         <div className="accate-xidach__host" ref={hostRef} />

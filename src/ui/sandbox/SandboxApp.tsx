@@ -22,7 +22,6 @@ import { startReviewJob } from './reviewJob';
 import { startReportJob } from './coach/reportJob';
 import { appendSandboxGrade } from '../drill/progressStorage';
 import { createCoachWorkerPayload } from './coach/payload';
-import type { DrillSceneProps } from '../drill3d/contract';
 import type { ClayTableViewProps } from '../clayTable/ClayTableView';
 import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
 import { buildSandboxTableView } from './tableView';
@@ -78,7 +77,12 @@ import {
   getPlayerName,
   tTerm,
 } from './format';
-import { loadSandboxSettings, sanitizeSettings, saveSandboxSettings } from './settings';
+import {
+  loadSandboxSettings,
+  mergeChangedSettings,
+  sanitizeSettings,
+  saveSandboxSettings,
+} from './settings';
 import {
   HERO_PLAYER_ID,
   type SandboxAppProps,
@@ -86,22 +90,21 @@ import {
   type SandboxSettings,
   type CoachLevel,
 } from './types';
+import { LazyTable3d } from '../table3d/lazyLoader';
 import './sandbox.css';
 
 const DEAL_ANIMATION_MS = 320;
 
-function FailedTable3dLoader({ onWebglFailed }: DrillSceneProps): ReactNode {
-  useEffect(() => {
-    onWebglFailed?.();
-  }, [onWebglFailed]);
-  return null;
+/** opening the seat panel finishes the hand's review in the background: that is not a change to it */
+const REVIEW_KEYS = ['lastHandReview', 'pendingReview', 'statusNotice'] as const;
+function seatsUntouched(opened: SandboxSessionState, now: SandboxSessionState): boolean {
+  const skip: readonly string[] = REVIEW_KEYS;
+  return [...new Set([...Object.keys(opened), ...Object.keys(now)])].every(
+    (key) =>
+      skip.includes(key) ||
+      opened[key as keyof SandboxSessionState] === now[key as keyof SandboxSessionState],
+  );
 }
-
-const LazyTable3d = lazy(() =>
-  import('../table3d/LazyTable3d')
-    .then((m) => ({ default: m.LazyTable3d }))
-    .catch(() => ({ default: FailedTable3dLoader })),
-);
 
 const LazyClayTable = lazy(() =>
   import('../clayTable/ClayTableView')
@@ -267,14 +270,15 @@ export function SandboxApp({
   }, [session.appliedSettings.audio]);
 
   useEffect(() => {
-    if (lastPersistedSettingsRef.current === persistedSettings) {
+    const before = lastPersistedSettingsRef.current;
+    if (before === persistedSettings) {
       return;
     }
     lastPersistedSettingsRef.current = persistedSettings;
+    const stored = loadSandboxSettings(storage).settings;
+    const merged = mergeChangedSettings(before, persistedSettings, stored);
     saveSandboxSettings(
-      mode === 'tournament'
-        ? { ...persistedSettings, uncapped: loadSandboxSettings(storage).settings.uncapped }
-        : persistedSettings,
+      mode === 'tournament' ? { ...merged, uncapped: stored.uncapped } : merged,
       storage,
     );
   }, [mode, persistedSettings, storage]);
@@ -747,8 +751,15 @@ export function SandboxApp({
   const handleCloseBoundary = useCallback(() => {
     const visit = seatsVisitRef.current;
     seatsVisitRef.current = null;
-    if (visit && sessionRef.current === visit.opened) setSession(visit.before);
-    else setSeatsClosed(true);
+    const now = sessionRef.current;
+    if (visit && seatsUntouched(visit.opened, now)) {
+      setSession({
+        ...visit.before,
+        lastHandReview: now.lastHandReview,
+        pendingReview: now.pendingReview,
+        statusNotice: now.statusNotice,
+      });
+    } else setSeatsClosed(true);
   }, []);
 
   useEffect(() => {
@@ -988,7 +999,11 @@ export function SandboxApp({
               graded={(report, grade) => {
                 appendSandboxGrade(buildCoachGradeSummary({ report, grade }));
               }}
-              commit={setSession}
+              commit={(next) => {
+                // the table can commit and open "Quản lý ghế" in one click, before React renders again
+                sessionRef.current = next;
+                setSession(next);
+              }}
               fresh={() => {
                 leaveSession();
                 const { appliedSettings, pendingSettings } = sessionRef.current;

@@ -382,3 +382,30 @@ export function hasTableRuleChanges(a: SandboxSettings, b: SandboxSettings): boo
     a.tournamentTimerSeconds !== b.tournamentTimerSeconds
   );
 }
+
+/**
+ * Sandbox and Tournament stay mounted side by side and share one stored record, so each of them
+ * writes only what changed in it and leaves the other's choices alone.
+ */
+export function mergeChangedSettings(
+  before: SandboxSettings,
+  after: SandboxSettings,
+  stored: SandboxSettings,
+): SandboxSettings {
+  const changed = <T extends object>(from: T, to: T): Partial<T> =>
+    Object.fromEntries(
+      Object.entries(to).filter(([key, value]) => from[key as keyof T] !== value),
+    ) as Partial<T>;
+  const patch = changed(before, after);
+  // a player count is only valid together with the players it was picked with
+  const table =
+    'playerCount' in patch || 'enabledRivalIds' in patch
+      ? { playerCount: after.playerCount, enabledRivalIds: after.enabledRivalIds }
+      : {};
+  return {
+    ...stored,
+    ...patch,
+    ...table,
+    audio: { ...stored.audio, ...changed(before.audio, after.audio) },
+  };
+}

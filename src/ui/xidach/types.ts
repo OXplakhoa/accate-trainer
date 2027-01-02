@@ -1,3 +1,4 @@
+import { SEAT_NAMES_VI } from '../table3d/cast';
 import type { Card, RivalId } from '../../engine';
 import type {
   BotStyle,
@@ -29,19 +30,6 @@ export const XIDACH_RIVAL_POOL: readonly RivalId[] = [
   'dai-gia',
   'bay',
 ] as const;
-
-export const SEAT_NAMES_VI: Readonly<Record<string, string>> = Object.freeze({
-  hero: 'Bạn',
-  da: 'Đá',
-  ca: 'Cá',
-  cao: 'Cáo',
-  soi: 'Sói',
-  dien: 'Điên',
-  'dai-gia': 'Đại gia',
-  tho: 'Thỏ',
-  bay: 'Bẫy',
-  nong: 'Nóng',
-});
 
 export function seatNameVi(seatId: string): string {
   return SEAT_NAMES_VI[seatId] ?? seatId;

@@ -378,10 +378,10 @@ export function createXidachScene(options: {
   };
 
   // Pointer drag + click-to-check
-  let drag: { x: number; y: number; downX: number; downY: number; moved: boolean } | null = null;
+  let drag: { id: number; x: number; y: number; downX: number; downY: number; moved: boolean } | null = null;
   const onPointerDown = (ev: PointerEvent) => {
-    if (ev.button !== 0) return;
-    drag = { x: ev.clientX, y: ev.clientY, downX: ev.clientX, downY: ev.clientY, moved: false };
+    if (ev.button !== 0 || drag) return; // one finger turns the view; a second one is ignored
+    drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, downX: ev.clientX, downY: ev.clientY, moved: false };
     try {
       el.setPointerCapture(ev.pointerId);
     } catch {
@@ -391,6 +391,7 @@ export function createXidachScene(options: {
   };
   const onPointerMove = (ev: PointerEvent) => {
     if (drag) {
+      if (ev.pointerId !== drag.id) return;
       const dx = ev.clientX - drag.x;
       const dy = ev.clientY - drag.y;
       if (Math.hypot(ev.clientX - drag.downX, ev.clientY - drag.downY) > 6) {
@@ -409,7 +410,7 @@ export function createXidachScene(options: {
     el.style.cursor = hoverTarget ? 'pointer' : '';
   };
   const onPointerUp = (ev: PointerEvent) => {
-    if (!drag) return;
+    if (ev.pointerId !== drag?.id) return;
     const wasClick = !drag.moved;
     drag = null;
     try {
@@ -422,8 +423,8 @@ export function createXidachScene(options: {
       if (target) onSeatClick(target);
     }
   };
-  const onPointerCancel = () => {
-    drag = null;
+  const onPointerCancel = (ev: PointerEvent) => {
+    if (ev.pointerId === drag?.id) drag = null;
   };
 
   el.addEventListener('pointerdown', onPointerDown);

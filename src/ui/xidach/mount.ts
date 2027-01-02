@@ -8,7 +8,8 @@ import { setAmbRoom, setSound, stopSound, table as snd } from '../clayTable/soun
 import { say, setVoices, speaks, stopVoices } from '../clayTable/voice';
 import { setSkin } from '../drill3d/scene/skin';
 import { formatChipsEv, formatEv, formatPct } from './adviceHelper';
-import { createXidachController } from './controller';
+import { ROOMS } from '../table3d/cast';
+import type { XidachController } from './controller';
 import { createXidachScene } from './scene';
 import { XIDACH_SHELL } from './shell';
 import {
@@ -27,16 +28,25 @@ export interface XidachTableMount {
   dispose(): void;
 }
 
-const ROOM_OPTIONS: readonly (readonly [string, string])[] = [
-  ['lounge', 'Nhung đỏ'],
-  ['cellar', 'Hầm rượu'],
-  ['train', 'Tàu đêm'],
-  ['cafe', 'Cà phê'],
-  ['mua', 'Mái hiên'],
-  ['living', 'Phòng khách'],
-  ['rooftop', 'Hoàng hôn'],
-  ['viahe', 'Vỉa hè'],
-];
+const ROOM_KEY = 'accate-trainer:xidach-room:v1';
+
+function loadRoom(): string {
+  try {
+    const saved = window.localStorage.getItem(ROOM_KEY);
+    if (ROOMS.some(([id]) => id === saved)) return saved!;
+  } catch {
+    // storage blocked: start in the first room
+  }
+  return ROOMS[0]![0];
+}
+
+function saveRoom(id: string): void {
+  try {
+    window.localStorage.setItem(ROOM_KEY, id);
+  } catch {
+    // storage blocked: the room just is not remembered
+  }
+}
 
 const FORCED_OPTIONS: readonly (readonly [ForcedHandKind, string])[] = [
   ['none', 'Ngẫu nhiên'],
@@ -77,7 +87,8 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export async function mountXidachTable(
   host: HTMLElement,
   options: {
-    readonly seed?: string;
+    /** the game itself: the owner keeps it, so leaving the tab only takes the 3D table away */
+    readonly controller: XidachController;
     readonly reduced: boolean;
     readonly onWebglFailed: () => void;
   },
@@ -98,15 +109,15 @@ export async function mountXidachTable(
   const signal = life.signal;
   const timers = new Set<number>();
   let gone = false;
-  let reduced = options.reduced;
-  let roomId = 'lounge';
+  let roomId = loadRoom();
   // The app's own mute setting counts here too.
-  const savedMute = loadSandboxSettings().settings.audio.muted;
+  const saved = loadSandboxSettings().settings;
+  const savedMute = saved.audio.muted;
+  let reduced = options.reduced || saved.reducedMotion;
   let roomSoundOn = !savedMute;
   let oddsOpen = false;
   let oddsFull = false;
   let shuffling = false;
-  let lastFeedbackId = 0;
   let toastTimer = 0;
 
   const wait = (fn: () => void, ms: number): number => {
@@ -118,9 +129,8 @@ export async function mountXidachTable(
     return id;
   };
 
-  const ctrl = createXidachController({
-    seed: options.seed ?? `xidach-${Math.floor(Date.now() / 1000)}`,
-  });
+  const ctrl = options.controller;
+  let lastFeedbackId = ctrl.getState().feedback?.id ?? 0; // already read before the tab was left
 
   // Install shared clay skin before building the 3D scene and piles.
   setSkin({ clay: true, cardBack, chip: chipGeo, shoulderX: shX, shoulderY: shY });
@@ -460,10 +470,11 @@ export async function mountXidachTable(
     );
   addSegGroup(
     'Phòng',
-    ROOM_OPTIONS,
+    ROOMS,
     () => roomId,
     (nextRoom) => {
       roomId = nextRoom;
+      saveRoom(nextRoom);
       scene.setRoom(nextRoom);
       setAmbRoom(nextRoom);
     },
@@ -614,6 +625,7 @@ export async function mountXidachTable(
   // --- Show short EV feedback toast after hero decisions ---
   const showFeedbackToast = (st: XidachDisplayState) => {
     const fb = st.feedback;
+    if (!fb && st.phase === 'betting') $('xd-ev-toast').hidden = true; // last round's verdict
     if (!fb || fb.id === lastFeedbackId) return;
     lastFeedbackId = fb.id;
     const el = $('xd-ev-toast');
@@ -1040,8 +1052,8 @@ export async function mountXidachTable(
 
   return {
     setReduced(v: boolean) {
-      reduced = v;
-      scene.setReduced(v);
+      reduced = v || saved.reducedMotion;
+      scene.setReduced(reduced);
     },
     dispose() {
       if (gone) return;
