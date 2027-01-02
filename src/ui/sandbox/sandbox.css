@@ -2150,3 +2150,9 @@
     background: rgba(255, 255, 255, 0.2);
   }
 }
+
+@media (pointer: coarse) {
+  .accate-sandbox.accate-sandbox :is(.sb-btn, .sb-topbar__actions .sb-btn--sm, .sb-hero-utility .sb-btn, .sb-seats-panel__expand-all, [aria-label^='Xem chi tiết chip']) {
+    min-height: 44px;
+  }
+}

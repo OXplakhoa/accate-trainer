@@ -823,7 +823,7 @@ export async function mountClayTable(
           : min
             ? `min ${min}`
             : capped
-              ? `đã chạm cap ${h.streetCap}`
+              ? `cap ${h.streetCap}`
               : '';
       const all = wholeStack();
       $<HTMLButtonElement>('allin').disabled = !all;
@@ -832,7 +832,7 @@ export async function mountClayTable(
       $('allin-n').textContent = all
         ? String(all.chips)
         : (st?.streetContribution ?? 0) + sum(st?.stack) > h.streetCap
-          ? `vướng cap ${h.streetCap}`
+          ? `cap ${h.streetCap}`
           : '';
       $('fold-t').textContent = foldAsk ? 'Fold thật?' : 'Fold';
       $<HTMLButtonElement>('fold').disabled = !v.canFold;
@@ -1058,6 +1058,9 @@ export async function mountClayTable(
     drawBets(now);
     const W = host.clientWidth,
       H = host.clientHeight;
+    // the two round buttons in the top right corner; nothing else sits there once the panel is open
+    const corner = panelOpen() ? 0 : W < 761 ? 132 : 218,
+      cornerBottom = 64;
     const put: { el: HTMLElement; x: number; y: number; w: number; h: number; ok: boolean }[] = [];
     for (const [id, el] of plates) {
       const l = T.layout(id);
@@ -1074,10 +1077,8 @@ export async function mountClayTable(
         ? W > 900
           ? 316
           : 0
-        : (H < 520 || W > 760) && x + w > W - (W < 761 ? 76 : 218)
-          ? W < 761
-            ? 76
-            : 218
+        : H < 520 && x + w > W - corner
+          ? corner
           : 0;
       put.push({
         el,
@@ -1085,10 +1086,8 @@ export async function mountClayTable(
         h: el.offsetHeight + 4,
         x: Math.max(w, Math.min(W - w - right, x)),
         y: Math.max(
-          !panelOpen() && H >= 520 && W <= 760 && x + w > W - (W < 761 ? 76 : 218)
-            ? W < 761
-              ? 100
-              : 124
+          corner && H >= 520 && x + w > W - corner
+            ? cornerBottom + el.offsetHeight + 6
             : Math.max(44, el.offsetHeight + 6),
           y,
         ),
@@ -1106,7 +1105,10 @@ export async function mountClayTable(
         );
         if (!hit) break;
         const nx = hit.x + hit.w + p.w - 7,
-          lim = W - p.w - (panelOpen() && W > 900 ? 316 : 0);
+          lim =
+            W -
+            p.w -
+            (panelOpen() && W > 900 ? 316 : p.y - p.h < cornerBottom ? corner : 0);
         if (nx <= lim && nx - p.x < 70) p.x = nx;
         else p.y = hit.y + Math.max(hit.h, p.h);
       }

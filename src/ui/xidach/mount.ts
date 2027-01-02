@@ -922,6 +922,7 @@ export async function mountXidachTable(
       y: number;
       w: number;
       h: number;
+      rightPad: number;
       ok: boolean;
     }[] = [];
 
@@ -934,16 +935,18 @@ export async function mountXidachTable(
       const h = (p.root.offsetHeight || 42) + 4;
       const topClear = mobile ? 64 : 10;
       const minY = topClear + h;
-      const rightPad = !mobile && rawY < 74 ? 156 : 8;
+      const y = Math.max(minY, Math.min(H - 135, rawY));
+      // beside the "Xác suất" button, which ends 64px down
+      const rightPad = !mobile && y - h < 64 ? 156 : 8;
       const leftPad = debugWrap.dataset.open === '1' && !mobile ? 276 : 8;
       const x = Math.max(w + leftPad, Math.min(W - w - rightPad, rawX));
-      const y = Math.max(minY, Math.min(H - 135, rawY));
       placed.push({
         el: p.root,
         x,
         y,
         w,
         h,
+        rightPad,
         ok: ok && rawX > -40 && rawX < W + 40 && rawY < H,
       });
     }
@@ -958,7 +961,7 @@ export async function mountXidachTable(
         );
         if (!hit) break;
         const nx = hit.x + hit.w + p.w - 4;
-        if (nx <= W - p.w - 8 && nx - p.x < 72) p.x = nx;
+        if (nx <= W - p.w - p.rightPad && nx - p.x < 72) p.x = nx;
         else p.y = hit.y + Math.max(hit.h, p.h);
       }
       done.push(p);

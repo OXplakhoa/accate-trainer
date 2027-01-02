@@ -27,6 +27,7 @@ export function XidachApp({ initialSeed, gameRef }: XidachAppProps): ReactNode {
   const reducedRef = useRef(reduced);
   reducedRef.current = reduced;
   const [webglError, setWebglError] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -58,6 +59,7 @@ export function XidachApp({ initialSeed, gameRef }: XidachAppProps): ReactNode {
           return;
         }
         mounted = tableRef.current = t;
+        setLoading(false);
       })
       .catch((error: unknown) => {
         if (cancel.signal.aborted) return;
@@ -69,6 +71,7 @@ export function XidachApp({ initialSeed, gameRef }: XidachAppProps): ReactNode {
       cancel.abort();
       mounted?.dispose();
       tableRef.current = null;
+      setLoading(true);
     };
   }, [gameRef, initialSeed, webglError]);
 
@@ -81,7 +84,14 @@ export function XidachApp({ initialSeed, gameRef }: XidachAppProps): ReactNode {
       {webglError ? (
         <Table3dFailed onRetry={() => setWebglError(false)}>Không mở được bàn Xì dách 3D.</Table3dFailed>
       ) : (
-        <div className="accate-xidach__host" ref={hostRef} />
+        <>
+          <div className="accate-xidach__host" ref={hostRef} />
+          {loading && (
+            <div className="accate-table3d-loading" role="status">
+              <p>Đang tải bàn Xì dách 3D…</p>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

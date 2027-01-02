@@ -2526,3 +2526,89 @@
   color: #2a1a08;
   border-color: #f6d583;
 }
+
+/* ── the action bar on narrower tables: the number goes under its word, so four moves fit the row ── */
+@media (max-width: 1400px) {
+  .clay-table.clay-table[data-kinh][data-ui] #moves button {
+    flex-direction: column;
+    gap: 3px;
+    min-width: 76px;
+    padding: 0 10px;
+    font-size: 16px;
+  }
+  .clay-table.clay-table[data-kinh][data-ui] #moves #main {
+    min-width: 96px;
+  }
+  .clay-table.clay-table[data-kinh][data-ui] #moves #raise {
+    min-width: 90px;
+  }
+  .clay-table.clay-table[data-kinh][data-ui] #moves button b {
+    font-size: 17px !important;
+  }
+}
+/* chips, moves and your own stack share one row: the bar goes left to leave the stack its corner */
+@media (min-width: 901px) and (max-width: 1190px) {
+  :where(.clay-table) #actions {
+    align-self: flex-start;
+  }
+  /* too narrow to shrink beside the open panel: the panel lies over the bar's end instead */
+  .clay-table[data-panel='open'] #dock {
+    right: 0;
+  }
+}
+@media (min-width: 901px) and (max-width: 1000px) {
+  .clay-table.clay-table[data-kinh] #peek {
+    font-size: 0;
+    gap: 0;
+    width: 60px;
+    padding: 0;
+    justify-content: center;
+  }
+  :where(.clay-table) #mine span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .clay-table.clay-table[data-kinh][data-ui] #moves button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 6px;
+  }
+  .clay-table.clay-table[data-kinh][data-ui] #moves #raise {
+    min-width: 0;
+  }
+  /* beside the peek button, off the two cards */
+  :where(.clay-table) #own {
+    flex-direction: row-reverse;
+    align-items: center;
+  }
+  /* undo joins the chip row, clear of the coach strip above the bar */
+  .clay-table.clay-table[data-kinh] #actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .clay-table.clay-table[data-kinh] #undo {
+    position: static;
+    min-width: 56px;
+    margin: 0;
+    padding: 0 4px;
+  }
+  :where(.clay-table) #moves {
+    grid-column: 1 / -1;
+  }
+  .clay-table.clay-table[data-kinh] #room-snd {
+    right: calc(72px + env(safe-area-inset-right));
+  }
+}
+@media (max-width: 380px) {
+  .clay-table.clay-table[data-kinh] #peek {
+    padding: 0 12px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .clay-table.clay-table #coach:not([data-kind='phieu']) :is(.head, .line1) {
+    gap: 6px;
+    font-size: 15px;
+  }
+}

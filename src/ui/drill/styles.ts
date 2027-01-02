@@ -656,6 +656,35 @@ export const DRILL_SCOPED_CSS = `
   transition-duration: 0.001ms !important;
 }
 
+@media (pointer: coarse) {
+  .drill-btn,
+  .drill-select {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  .drill-nav-group,
+  .drill-level-pills {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .drill-topbar .drill-btn,
+  .drill-level-pills .drill-btn {
+    padding: 7px 6px;
+    font-size: 0.84rem;
+  }
+  .drill-select-group {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    width: 100%;
+  }
+  .drill-select-group .drill-btn {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 420px) {
   .accate-drill-root {
     padding: 8px;

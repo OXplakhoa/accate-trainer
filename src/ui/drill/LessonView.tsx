@@ -80,11 +80,11 @@ export function LessonView(props: {
             </div>
             <div className="drill-badges-row">
               <span className="drill-badge drill-badge-accent">
-                ⏱ {lesson.estimatedMinutes} phút
+                {lesson.estimatedMinutes} phút
               </span>
               {lesson.lectureRefs.map((ref) => (
                 <span key={ref} className="drill-badge">
-                  📖 {ref}
+                  {ref}
                 </span>
               ))}
               {isCompleted ? (
@@ -190,7 +190,7 @@ export function LessonView(props: {
                   color: 'var(--drill-good)',
                 }}
               >
-                💡 Ghi nhớ: {lesson.accateExample.takeawayVi}
+                Ghi nhớ: {lesson.accateExample.takeawayVi}
               </div>
             </div>
           </section>

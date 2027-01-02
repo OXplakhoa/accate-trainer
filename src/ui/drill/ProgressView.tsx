@@ -102,7 +102,6 @@ export function ProgressView(props: {
       {!storageAvailable || storageWarningVi !== null ? (
         <div className="drill-banner drill-banner-warn" role="status">
           <span>
-            ⚠️{' '}
             {storageWarningVi ??
               'Trình duyệt đang chặn lưu trữ cục bộ (localStorage); tiến bộ vẫn được giữ trong phiên hiện tại.'}
           </span>
@@ -112,7 +111,7 @@ export function ProgressView(props: {
       {report.overallLevelUpSuggestion.shouldSuggestLevelUp &&
       report.overallLevelUpSuggestion.messageVi !== null ? (
         <div className="drill-banner drill-banner-good" role="status">
-          <span>🏆 {report.overallLevelUpSuggestion.messageVi}</span>
+          <span>{report.overallLevelUpSuggestion.messageVi}</span>
           {report.overallLevelUpSuggestion.suggestedNextLevel !== null ? (
             <button
               type="button"
@@ -261,8 +260,8 @@ export function ProgressView(props: {
                 {metrics.evLossPerDecision.measuredCount} lượt
                 {metrics.evLossPerDecision.isDecreasingTrend !== null
                   ? metrics.evLossPerDecision.isDecreasingTrend
-                    ? ' · ✓ Đang giảm'
-                    : ' · ⚠️ Cần giảm'
+                    ? ' · Đang giảm'
+                    : ' · Cần giảm'
                   : ''}
               </div>
             ) : null}

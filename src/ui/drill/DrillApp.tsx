@@ -88,16 +88,16 @@ const MILESTONE_OPTIONS: readonly {
   readonly value: 'generated' | DrillFixtureId;
   readonly labelVi: string;
 }[] = Object.freeze([
-  { value: 'generated', labelVi: '🎲 Sinh tình huống mới' },
-  { value: 'h1-step7', labelVi: '📌 Đôi J ở Flop' },
-  { value: 'h1-step13', labelVi: '📌 Đôi J ở Turn 5♠' },
-  { value: 'h1-step16', labelVi: '📌 Đôi J ở River K♣' },
-  { value: 'd8-chase-draw', labelVi: '📌 Quyết định ở Turn' },
-  { value: 'dirty-outs-flop-oesd', labelVi: '📌 Tình huống ở Flop' },
-  { value: 'clean-outs-turn-flush-draw', labelVi: '📌 Tình huống ở Turn' },
-  { value: 'side-pot-multiway', labelVi: '📌 Tình huống Side Pot' },
-  { value: 'nong-tilt-spot', labelVi: '📌 Tình huống với Nóng' },
-  { value: 'board-texture-wet-checkraise', labelVi: '📌 Tình huống Check-Raise' },
+  { value: 'generated', labelVi: 'Sinh tình huống mới' },
+  { value: 'h1-step7', labelVi: 'Đôi J ở Flop' },
+  { value: 'h1-step13', labelVi: 'Đôi J ở Turn 5♠' },
+  { value: 'h1-step16', labelVi: 'Đôi J ở River K♣' },
+  { value: 'd8-chase-draw', labelVi: 'Quyết định ở Turn' },
+  { value: 'dirty-outs-flop-oesd', labelVi: 'Tình huống ở Flop' },
+  { value: 'clean-outs-turn-flush-draw', labelVi: 'Tình huống ở Turn' },
+  { value: 'side-pot-multiway', labelVi: 'Tình huống Side Pot' },
+  { value: 'nong-tilt-spot', labelVi: 'Tình huống với Nóng' },
+  { value: 'board-texture-wet-checkraise', labelVi: 'Tình huống Check-Raise' },
 ]);
 
 function getBrowserLocalStorage(): Storage | null {
@@ -825,7 +825,7 @@ export function DrillApp(props: DrillAppProps) {
                 soundRef.current?.setMuted(next);
               }}
             >
-              {muted ? '🔇 Đang tắt âm' : '🔊 Âm thanh'}
+              {muted ? 'Âm thanh: Tắt' : 'Âm thanh: Bật'}
             </button>
             <button
               type="button"
@@ -833,7 +833,7 @@ export function DrillApp(props: DrillAppProps) {
               aria-pressed={reducedMotion}
               onClick={() => setReducedMotion((v) => !v)}
             >
-              {reducedMotion ? '🐢 Giảm motion: Bật' : '✨ Motion: Chuẩn'}
+              {reducedMotion ? 'Chuyển động: Ít' : 'Chuyển động: Đủ'}
             </button>
             {props.onBackToSandbox !== undefined ? (
               <button
@@ -852,7 +852,7 @@ export function DrillApp(props: DrillAppProps) {
         {progressReport.overallLevelUpSuggestion.shouldSuggestLevelUp &&
         progressReport.overallLevelUpSuggestion.messageVi !== null ? (
           <div className="drill-banner drill-banner-good" role="status">
-            <span>🏆 {progressReport.overallLevelUpSuggestion.messageVi}</span>
+            <span>{progressReport.overallLevelUpSuggestion.messageVi}</span>
             {progressReport.overallLevelUpSuggestion.suggestedNextLevel !== null &&
             progressReport.overallLevelUpSuggestion.suggestedNextLevel !== selectedLevel ? (
               <button
@@ -978,7 +978,7 @@ export function DrillApp(props: DrillAppProps) {
                       loadNewSpot(selectedSourceMode, selectedConcept, nextCount, selectedLevel);
                     }}
                   >
-                    ↻ Ván / Spot mới
+                    Ván mới
                   </button>
                 </div>
               ) : null}
@@ -1049,35 +1049,6 @@ export function DrillApp(props: DrillAppProps) {
                         </Table3dSlot>
                       ) : null}
                     </section>
-                  {(() => {
-                    const publicActions = currentSpot.publicTimeline.filter(
-                      (e) =>
-                        e.type === 'player-action' ||
-                        e.type === 'out-of-turn-declared' ||
-                        e.type === 'out-of-turn-cancelled',
-                    );
-                    if (publicActions.length === 0) return null;
-                    return (
-                      <section className="drill-feedback-card" aria-label="Lịch sử hành động công khai">
-                        <strong>Lịch sử hành động</strong>
-                        {publicActions.map((e, i) => (
-                          <div key={i}>
-                            {'street' in e ? e.street.toUpperCase() : ''} ·{' '}
-                            {'playerId' in e ? getDrillSeatName(currentSpot, e.playerId) : ''} ·{' '}
-                            {'action' in e ? e.action.type.toUpperCase() : ''}
-                            {e.type === 'out-of-turn-declared'
-                              ? ' (ngoài lượt)'
-                              : e.type === 'out-of-turn-cancelled'
-                                ? ' (hủy ngoài lượt)'
-                                : ''}
-                            {e.type === 'player-action' && e.addedAmount > 0
-                              ? ` ${e.addedAmount}`
-                              : ''}
-                          </div>
-                        ))}
-                      </section>
-                    );
-                  })()}
                   {/* Physical Chip Selection Tray (Hero clicks individual chips, D19, C2, C3) */}
                   <section
                     className="drill-hero-zone"
@@ -1111,7 +1082,7 @@ export function DrillApp(props: DrillAppProps) {
                             disabled={session.phase !== 'answering'}
                             onClick={() => handleAutoPickChips(legalActions.callAmount!)}
                           >
-                            ⚡ Ghép chip Call ({legalActions.callAmount})
+                            Ghép chip Call ({legalActions.callAmount})
                           </button>
                         ) : null}
                         {legalActions?.canBet && legalActions.betRange !== null ? (
@@ -1121,7 +1092,7 @@ export function DrillApp(props: DrillAppProps) {
                             disabled={session.phase !== 'answering'}
                             onClick={() => handleAutoPickChips(legalActions.betRange!.max)}
                           >
-                            ⚡ Ghép chip Cap ({legalActions.betRange.max})
+                            Ghép chip Cap ({legalActions.betRange.max})
                           </button>
                         ) : null}
                         <button
@@ -1130,7 +1101,7 @@ export function DrillApp(props: DrillAppProps) {
                           disabled={chipHistory.length === 0 || session.phase !== 'answering'}
                           onClick={handleUndoLastChip}
                         >
-                          ↩ Bỏ chip vừa chọn
+                          Bỏ chip vừa chọn
                         </button>
                         <button
                           type="button"
@@ -1146,7 +1117,7 @@ export function DrillApp(props: DrillAppProps) {
                           disabled={session.phase !== 'answering'}
                           onClick={() => setShowExchangeDrawer((v) => !v)}
                         >
-                          🔄 Đổi chip ({exchangeOptions.length})
+                          Đổi chip ({exchangeOptions.length})
                         </button>
                       </div>
                     </div>
@@ -1232,7 +1203,7 @@ export function DrillApp(props: DrillAppProps) {
                         className="drill-btn"
                         onClick={handleRequestHint}
                       >
-                        💡 {selectedLevel === 1 ? 'Gợi ý miễn phí' : 'Xem gợi ý (ghi chỉ số)'}
+                        {selectedLevel === 1 ? 'Gợi ý miễn phí' : 'Xem gợi ý (ghi chỉ số)'}
                       </button>
                     ) : null}
                   </div>
@@ -1245,7 +1216,7 @@ export function DrillApp(props: DrillAppProps) {
                       aria-live="polite"
                     >
                       <span>
-                        ⏱ Đồng hồ Cấp 3 (hết giờ tự {legalActions?.canCheck ? 'Check' : 'Fold'}):
+                        Đồng hồ Cấp 3 (hết giờ tự {legalActions?.canCheck ? 'Check' : 'Fold'}):
                       </span>
                       <strong style={{ fontSize: '1.15rem' }}>
                         {session.phase === 'answering'
@@ -1260,14 +1231,14 @@ export function DrillApp(props: DrillAppProps) {
                   {/* Active Hint Banner (Levels 1 & 2 only) */}
                   {session.lastHintVi !== null && selectedLevel !== 3 ? (
                     <div className="drill-banner drill-banner-warn" role="status">
-                      <span>💡 {session.lastHintVi}</span>
+                      <span>{session.lastHintVi}</span>
                     </div>
                   ) : null}
 
                   {/* Validation / Action Error Banner */}
                   {actionErrorVi !== null ? (
                     <div className="drill-banner drill-banner-bad" role="alert">
-                      <span>⚠️ {actionErrorVi}</span>
+                      <span>{actionErrorVi}</span>
                     </div>
                   ) : null}
 
@@ -1556,7 +1527,7 @@ export function DrillApp(props: DrillAppProps) {
                       aria-label="Phản hồi một dòng ngay sau hành động Cấp 2"
                     >
                       <div className="drill-banner drill-banner-good">
-                        <span>📌 {visibleFeedback.summaryLineVi}</span>
+                        <span>{visibleFeedback.summaryLineVi}</span>
                       </div>
                       <button
                         type="button"
@@ -1585,14 +1556,14 @@ export function DrillApp(props: DrillAppProps) {
                       >
                         <div>
                           <div style={{ fontWeight: 800, fontSize: '0.98rem' }}>
-                            🏷 {visibleFeedback.fullAnalysis.decisionVsOutcomeBadgeVi} (
+                            {visibleFeedback.fullAnalysis.decisionVsOutcomeBadgeVi} (
                             {visibleFeedback.fullAnalysis.streetDecisionBadgeVi})
                           </div>
                           <div style={{ marginTop: 2 }}>
                             {visibleFeedback.fullAnalysis.oneLineSummaryVi}
                           </div>
                           <div style={{ fontSize: '0.78rem', marginTop: 2, opacity: 0.9 }}>
-                            ⚖️ {visibleFeedback.fullAnalysis.independenceReminderVi}
+                            {visibleFeedback.fullAnalysis.independenceReminderVi}
                           </div>
                         </div>
                       </div>
@@ -1687,6 +1658,35 @@ export function DrillApp(props: DrillAppProps) {
                       </div>
                     </div>
                   ) : null}
+                  {(() => {
+                    const publicActions = currentSpot.publicTimeline.filter(
+                      (e) =>
+                        e.type === 'player-action' ||
+                        e.type === 'out-of-turn-declared' ||
+                        e.type === 'out-of-turn-cancelled',
+                    );
+                    if (publicActions.length === 0) return null;
+                    return (
+                      <section className="drill-feedback-card" aria-label="Lịch sử hành động công khai">
+                        <strong>Lịch sử hành động</strong>
+                        {publicActions.map((e, i) => (
+                          <div key={i}>
+                            {'street' in e ? e.street.toUpperCase() : ''} ·{' '}
+                            {'playerId' in e ? getDrillSeatName(currentSpot, e.playerId) : ''} ·{' '}
+                            {'action' in e ? e.action.type.toUpperCase() : ''}
+                            {e.type === 'out-of-turn-declared'
+                              ? ' (ngoài lượt)'
+                              : e.type === 'out-of-turn-cancelled'
+                                ? ' (hủy ngoài lượt)'
+                                : ''}
+                            {e.type === 'player-action' && e.addedAmount > 0
+                              ? ` ${e.addedAmount}`
+                              : ''}
+                          </div>
+                        ))}
+                      </section>
+                    );
+                  })()}
                 </aside>
               </div>
             )}
