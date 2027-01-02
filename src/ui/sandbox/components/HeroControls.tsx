@@ -5,7 +5,6 @@ import {
   type Card,
   type ChipCounts,
   type Denomination,
-  formatStreetCap,
 } from '../../../engine';
 import { ChipSvg } from '../assets/ChipSvg';
 import { PlayingCard } from '../assets/PlayingCard';
@@ -140,20 +139,16 @@ export function HeroControls({
 
           <div className="sb-hero-summary">
             <div className="sb-hero-summary__line">
-              <span className="sb-label">Stack còn lại:</span>
+              <span className="sb-label">Stack:</span>
               <strong className="sb-num">{formatNumberVi(chipValue(availableStack))} điểm</strong>
             </div>
-            <div className="sb-hero-summary__line">
-              <span className="sb-label">
-                {tTerm('cap', terminology)} street:
-              </span>
-              <span className="sb-num">{formatStreetCap(streetCap)}</span>
-              {requiredEquityPreview !== null && (
+            {requiredEquityPreview !== null && (
+              <div className="sb-hero-summary__line">
                 <span className="sb-odds-chip sb-num">
                   {tTerm('potOdds', terminology)}: {formatPercentVi(requiredEquityPreview)}
                 </span>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -189,7 +184,6 @@ export function HeroControls({
               onRequestLeave();
             }}
             disabled={!heroSeated || pendingHeroLeave}
-            title={!heroSeated ? 'Chỉ dùng được khi bạn đang ngồi bàn' : undefined}
           >
             {pendingHeroLeave && heroSeated ? 'Sẽ rời cuối ván' : 'Rời bàn'}
           </button>
@@ -216,7 +210,7 @@ export function HeroControls({
 
       {isHandComplete && (
         <div className="sb-console-banner sb-console-banner--complete">
-          <p>Ván đã kết thúc. Bạn có thể xem phân tích chi tiết hoặc chia ván tiếp theo.</p>
+          <p>Ván đã kết thúc.</p>
           <div className="sb-console-banner__actions">
             {onOpenReview && (
               <button type="button" className="sb-btn sb-btn--secondary" onClick={onOpenReview}>
@@ -246,7 +240,6 @@ export function HeroControls({
                     disabled={!canPickChips || count <= 0}
                     onClick={() => onStageChip(denom)}
                     aria-label={`Thêm 1 chip ${denom} (còn ${count}, phím ${idx + 1})`}
-                    title={`Phím tắt ${idx + 1}: thêm chip ${denom}`}
                   >
                     <ChipSvg denomination={denom} size={42} decorative />
                     <span className="sb-chip-btn__count sb-num">×{count}</span>
@@ -260,11 +253,9 @@ export function HeroControls({
                 <span className="sb-label">Chip đã chọn:</span>
                 <strong className="sb-staged-tray__total sb-num">{stagedValue} điểm</strong>
               </div>
-              <div className="sb-staged-tray__chips">
-                {stagedValue === 0 ? (
-                  <span className="sb-muted">Bấm từng chip để ghép khoản cược</span>
-                ) : (
-                  DENOMINATIONS.map((denom) =>
+              {stagedValue > 0 && (
+                <div className="sb-staged-tray__chips">
+                  {DENOMINATIONS.map((denom) =>
                     stagedChips[denom] > 0 ? (
                       <button
                         key={denom}
@@ -278,9 +269,9 @@ export function HeroControls({
                         <span aria-hidden="true">−</span>
                       </button>
                     ) : null,
-                  )
-                )}
-              </div>
+                  )}
+                </div>
+              )}
               <div className="sb-staged-tray__controls">
                 <button
                   type="button"
@@ -304,7 +295,7 @@ export function HeroControls({
 
           {validation.hasBindingDeclaration && (
             <div className="sb-console-note" role="status">
-              Bạn đã hô trước lượt. Lời hô đang có hiệu lực (không thể rút khi mức cược chưa đổi — luật X6).
+              Đã hô trước lượt — có hiệu lực nếu mức cược không đổi.
             </div>
           )}
 
@@ -409,7 +400,6 @@ export function HeroControls({
                 </>
               ) : validation.canDeclareOutOfTurn ? (
                 <>
-                  <span className="sb-oot-prefix">{tTerm('declareEarly', terminology)}:</span>
                   {validation.canCheck && (
                     <button
                       type="button"
@@ -461,10 +451,10 @@ export function HeroControls({
               ) : (
                 <span className="sb-muted">
                   {!heroSeated
-                    ? 'Bạn đang xem bàn (chưa ngồi ghế) — có thể ngồi lại ở ranh giới ván…'
+                    ? 'Bạn đang xem bàn'
                     : pendingHeroLeave
-                      ? 'Đang chờ các đối thủ kết thúc ván để rời bàn…'
-                      : 'Đang chờ lượt đối thủ…'}
+                      ? 'Sẽ rời sau ván này…'
+                      : 'Chờ lượt đối thủ…'}
                 </span>
               )}
             </div>

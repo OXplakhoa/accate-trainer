@@ -59,7 +59,7 @@ export function BoundaryPanel({
         <div>
           <h3>Quản lý ghế</h3>
           <p className="sb-muted">
-            Đang ngồi: <strong className="sb-num">{boundary.seats.length}</strong> người · Kho chip:{' '}
+            <strong className="sb-num">{boundary.seats.length}</strong> ghế · Kho{' '}
             <strong className="sb-num">{formatNumberVi(bankTotal)}</strong> ({formatChipBreakdown(boundary.bank)})
           </p>
         </div>
@@ -85,13 +85,13 @@ export function BoundaryPanel({
 
       {hasPendingSettings && (
         <div className="sb-inline-alert sb-inline-alert--info">
-          Có thay đổi Cài đặt đang chờ — sẽ được áp dụng trước khi chia ván mới.
+          Cài đặt mới áp dụng từ ván tiếp theo.
         </div>
       )}
 
       {!heroSeated && (
         <div className="sb-inline-alert sb-inline-alert--info">
-          <span>Bạn đã rời bàn và cash out. Bạn có thể ngồi lại bàn với buy-in 500.</span>
+          <span>Bạn đang ngoài bàn.</span>
           <button type="button" className="sb-btn sb-btn--accent sb-btn--sm" onClick={onSeatHeroBack}>
             Ngồi lại bàn (+500)
           </button>
@@ -101,9 +101,7 @@ export function BoundaryPanel({
       {readiness.needsPlayers > 0 && (
         <div className="sb-inline-alert sb-inline-alert--warning" role="alert">
           <span>
-            Bàn chỉ còn {readiness.playerCount} người, cần ít nhất 4. Bấm &quot;Chia ván tiếp
-            theo&quot; để tự mời thêm {readiness.needsPlayers} rival từ ghế chờ (+500 từ kho), hoặc
-            mời thủ công.
+            Còn {readiness.playerCount} ghế (tối thiểu 4) — tự mời thêm {readiness.needsPlayers} rival khi chia ván.
           </span>
           <button type="button" className="sb-btn sb-btn--accent sb-btn--sm" onClick={onInviteRival}>
             Mời rival mới (+500)
@@ -114,7 +112,7 @@ export function BoundaryPanel({
       {readiness.zeroStackPlayerIds.length > 0 && (
         <div className="sb-inline-alert sb-inline-alert--warning" role="alert">
           <div className="sb-boundary-list">
-            <strong>Ghế hết chip, cần Rebuy hoặc Rời bàn trước khi chia:</strong>
+            <strong>Hết chip — chọn Rebuy hoặc Rời bàn:</strong>
             {readiness.zeroStackPlayerIds.map((pid) => (
               <div key={pid} className="sb-boundary-item">
                 <span>{getPlayerName(pid, seatProfiles)}</span>
@@ -143,11 +141,10 @@ export function BoundaryPanel({
       {missingAnteIds.length > 0 && (
         <div className="sb-inline-alert sb-inline-alert--warning" role="alert">
           <span>
-            Thiếu chip 5 để đóng ante:{' '}
+            Thiếu chip 5 đóng ante:{' '}
             {missingAnteIds
               .map((pid) => getPlayerName(pid, seatProfiles))
-              .join(', ')}
-            . Hãy đổi chip với người chơi khác trên bàn.
+              .join(', ')}.
           </span>
           <button type="button" className="sb-btn sb-btn--accent sb-btn--sm" onClick={onOpenExchange}>
             Đổi chip ngay

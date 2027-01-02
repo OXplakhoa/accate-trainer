@@ -56,7 +56,7 @@ describe('P5 Tournament — UI Rendering, Accessibility, O6 Suppression & App Na
     expect(htmlDefault).toContain('role="timer"');
     expect(htmlDefault).toContain('tabindex="0"');
     expect(htmlDefault).toContain('20s');
-    expect(htmlDefault).toContain('Mỗi lượt 20s');
+    expect(htmlDefault).toContain('data-duration-seconds="20"');
     // Reuses Sandbox felt & controls
     expect(htmlDefault).toContain('sb-table-felt');
     expect(htmlDefault).toContain('Đổi chip');
@@ -71,7 +71,7 @@ describe('P5 Tournament — UI Rendering, Accessibility, O6 Suppression & App Na
       }),
     );
     expect(html15).toContain('15s');
-    expect(html15).toContain('Mỗi lượt 15s');
+    expect(html15).toContain('data-duration-seconds="15"');
     expect(html15).toContain('data-deal-state="ready"');
   });
 

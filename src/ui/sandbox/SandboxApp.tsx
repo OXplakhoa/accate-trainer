@@ -70,7 +70,6 @@ import {
   type PendingDealDescriptor,
 } from './dealAnimation';
 import {
-  formatChipBreakdown,
   formatNumberVi,
   formatStreetLabel,
   formatTimelineEventVi,
@@ -1169,25 +1168,35 @@ export function SandboxApp({
                   })}
                 </div>}
 
+                {((activeHand !== null &&
+                  activeHand.phase === 'betting' &&
+                  activeHand.activePlayerId &&
+                  (!hasExternalOr3dTable || activeHand.currentBet > 0 || heroStagingOutOfTurn)) ||
+                  (activeHand !== null && activeHand.phase === 'complete') ||
+                  latestEventText !== null) && (
                 <div className="sb-turn-status" aria-live="polite">
                   {activeHand !== null &&
                     activeHand.phase === 'betting' &&
-                    activeHand.activePlayerId && (
+                    activeHand.activePlayerId &&
+                    (!hasExternalOr3dTable || activeHand.currentBet > 0 || heroStagingOutOfTurn) && (
                       <p className="sb-turn-status__primary">
-                        Lượt hiện tại:{' '}
-                        <strong>
-                          {getPlayerName(activeHand.activePlayerId, session.seatProfiles)}
-                        </strong>
+                        {!hasExternalOr3dTable && (
+                          <>
+                            Lượt:{' '}
+                            <strong>
+                              {getPlayerName(activeHand.activePlayerId, session.seatProfiles)}
+                            </strong>
+                          </>
+                        )}
                         {activeHand.currentBet > 0 && (
                           <span className="sb-num">
-                            {' '}
-                            · Mức cược: <strong>{activeHand.currentBet}</strong> /{' '}
-                            {formatStreetCap(activeHand.streetCap)}
+                            {!hasExternalOr3dTable ? ' · ' : ''}
+                            Cược: <strong>{activeHand.currentBet}</strong>
                           </span>
                         )}
                         {heroStagingOutOfTurn && (
                           <span className="sb-pill sb-pill--pending">
-                            Bot tạm dừng khi bạn đang ghép chip hô sớm
+                            Đang ghép chip hô sớm
                           </span>
                         )}
                       </p>
@@ -1235,13 +1244,8 @@ export function SandboxApp({
                   {latestEventText && (
                     <p className="sb-turn-status__log">{latestEventText}</p>
                   )}
-
-                  {activeHand !== null && (
-                    <p className="sb-turn-status__bank sb-num">
-                      Kho chip: {formatNumberVi(chipValue(activeHand.bank))} ({formatChipBreakdown(activeHand.bank)})
-                    </p>
-                  )}
                 </div>
+                )}
               </section>
             </div>
           </div>
