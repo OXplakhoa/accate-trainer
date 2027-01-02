@@ -171,12 +171,7 @@ export function ExchangeModal({
   return (
     <Modal labelledBy="sb-exchange-title" size="wide" onClose={onClose}>
       <header className="sb-modal__header">
-        <div>
-          <h2 id="sb-exchange-title">Đổi chip (giữ nguyên tổng giá trị)</h2>
-          <p className="sb-muted">
-            Đổi chip lớn lấy chip nhỏ với người chơi khác hoặc với Pot (bất biến 6.500 điểm theo từng mệnh giá).
-          </p>
-        </div>
+        <h2 id="sb-exchange-title">Đổi chip</h2>
         <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={onClose}>
           Đóng
         </button>

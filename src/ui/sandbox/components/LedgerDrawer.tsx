@@ -79,12 +79,7 @@ export function LedgerDrawer({
   return (
     <Modal labelledBy="sb-ledger-title" size="xl" onClose={onClose}>
       <header className="sb-modal__header">
-        <div>
-          <h2 id="sb-ledger-title">Sổ phiên & Kho chip 6.500 điểm</h2>
-          <p className="sb-muted">
-            Theo dõi buy-in, rebuy, cash out và lãi/lỗ ròng từng người chơi theo AC C7.
-          </p>
-        </div>
+        <h2 id="sb-ledger-title">Sổ phiên</h2>
         <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={onClose}>
           Đóng
         </button>
@@ -170,16 +165,10 @@ export function LedgerDrawer({
         </div>
         {potTotal > 0 && (
           <p className="sb-muted">
-            Lưu ý: Ván đang diễn ra — {formatNumberVi(potTotal)} điểm đang nằm trong Pot chưa thanh toán.
+            {formatNumberVi(potTotal)} điểm trong pot chưa chia.
           </p>
         )}
       </div>
-
-      <footer className="sb-modal__footer">
-        <button type="button" className="sb-btn sb-btn--primary" onClick={onClose}>
-          Đóng sổ phiên
-        </button>
-      </footer>
     </Modal>
   );
 }

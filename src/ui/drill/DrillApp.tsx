@@ -53,6 +53,7 @@ import type { TableViewMode } from '../tableMode';
 import { LazyTable3d } from '../table3d/lazyLoader';
 import { loadSandboxSettings } from '../sandbox/settings';
 import { readAttemptClock } from './clock';
+import { getDrillSeatName } from './seatName';
 import { buildDrillTableSnapshot } from './drillTableSnapshot';
 import { LessonView } from './LessonView';
 import { ProgressView } from './ProgressView';
@@ -91,8 +92,8 @@ const MILESTONE_OPTIONS: readonly {
 }[] = Object.freeze([
   { value: 'generated', labelVi: '🎲 Sinh tình huống mới' },
   { value: 'h1-step7', labelVi: '📌 Đôi J ở Flop' },
-  { value: 'h1-step13', labelVi: '📌 H1 #13 — Turn 5♠' },
-  { value: 'h1-step16', labelVi: '📌 H1 #16 — River K♣' },
+  { value: 'h1-step13', labelVi: '📌 Đôi J ở Turn 5♠' },
+  { value: 'h1-step16', labelVi: '📌 Đôi J ở River K♣' },
   { value: 'd8-chase-draw', labelVi: '📌 Quyết định ở Turn' },
   { value: 'dirty-outs-flop-oesd', labelVi: '📌 Tình huống ở Flop' },
   { value: 'clean-outs-turn-flush-draw', labelVi: '📌 Tình huống ở Turn' },
@@ -1013,13 +1014,13 @@ export function DrillApp(props: DrillAppProps) {
                         </div>
                         <div className="drill-badges-row">
                           <span className="drill-badge drill-badge-accent">
-                            Street: {currentSpot.snapshot.street.toUpperCase()}
+                            {currentSpot.snapshot.street.toUpperCase()}
                           </span>
                           <span className="drill-badge">
-                            Cap street: {currentSpot.snapshot.streetCap}
+                            Cap: {currentSpot.snapshot.streetCap}
                           </span>
                           <span className="drill-badge">
-                            Mở lời ván: {displayedHandState.openerPlayerId}
+                            Mở lời: {getDrillSeatName(currentSpot, displayedHandState.openerPlayerId)}
                           </span>
                           <span className="drill-badge">{currentSpot.snapshot.position.label}</span>
                           {showShowdownCards && (
@@ -1056,12 +1057,35 @@ export function DrillApp(props: DrillAppProps) {
                     />
                   )}
 
-                  <section className="drill-feedback-card" aria-label="Lịch sử hành động công khai">
-                    <strong>Lịch sử hành động công khai</strong>
-                    {currentSpot.publicTimeline.filter(e => e.type === 'player-action' || e.type === 'out-of-turn-declared' || e.type === 'out-of-turn-cancelled').map((e, i) => (
-                      <div key={i}>{'street' in e ? e.street.toUpperCase() : ''} · {'playerId' in e ? e.playerId : ''} · {'action' in e ? e.action.type.toUpperCase() : ''}{e.type === 'out-of-turn-declared' ? ' (ngoài lượt)' : e.type === 'out-of-turn-cancelled' ? ' (hủy ngoài lượt)' : ''}{e.type === 'player-action' && e.addedAmount > 0 ? ` ${e.addedAmount}` : ''}</div>
-                    ))}
-                  </section>
+                  {(() => {
+                    const publicActions = currentSpot.publicTimeline.filter(
+                      (e) =>
+                        e.type === 'player-action' ||
+                        e.type === 'out-of-turn-declared' ||
+                        e.type === 'out-of-turn-cancelled',
+                    );
+                    if (publicActions.length === 0) return null;
+                    return (
+                      <section className="drill-feedback-card" aria-label="Lịch sử hành động công khai">
+                        <strong>Lịch sử hành động</strong>
+                        {publicActions.map((e, i) => (
+                          <div key={i}>
+                            {'street' in e ? e.street.toUpperCase() : ''} ·{' '}
+                            {'playerId' in e ? getDrillSeatName(currentSpot, e.playerId) : ''} ·{' '}
+                            {'action' in e ? e.action.type.toUpperCase() : ''}
+                            {e.type === 'out-of-turn-declared'
+                              ? ' (ngoài lượt)'
+                              : e.type === 'out-of-turn-cancelled'
+                                ? ' (hủy ngoài lượt)'
+                                : ''}
+                            {e.type === 'player-action' && e.addedAmount > 0
+                              ? ` ${e.addedAmount}`
+                              : ''}
+                          </div>
+                        ))}
+                      </section>
+                    );
+                  })()}
                   {/* Physical Chip Selection Tray (Hero clicks individual chips, D19, C2, C3) */}
                   <section
                     className="drill-hero-zone"
@@ -1076,19 +1100,15 @@ export function DrillApp(props: DrillAppProps) {
                         gap: 8,
                       }}
                     >
-                      <div>
-                        <strong style={{ color: 'var(--drill-accent)' }}>
-                          Khay bấm Chip vật lý (Mệnh giá 5 · 10 · 50 · 100)
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8 }}>
+                        <strong style={{ color: 'var(--drill-accent)', fontSize: '0.95rem' }}>
+                          Đã chọn: {selectedChipsTotal} điểm
                         </strong>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-                          Bấm từng chip từ stack để tạo khoản cược hợp lệ · Đang chọn:{' '}
-                          <strong style={{ color: 'var(--drill-accent)', fontSize: '0.95rem' }}>
-                            {selectedChipsTotal} điểm
-                          </strong>
-                          {legalActions?.callAmount ? (
-                            <span> (Cần Call: {legalActions.callAmount} điểm)</span>
-                          ) : null}
-                        </div>
+                        {legalActions?.callAmount ? (
+                          <span style={{ fontSize: '0.82rem', color: 'var(--drill-text-muted)' }}>
+                            Cần Call: {legalActions.callAmount}
+                          </span>
+                        ) : null}
                       </div>
 
                       <div className="drill-nav-group">
@@ -1173,7 +1193,7 @@ export function DrillApp(props: DrillAppProps) {
                         aria-label="Đổi chip lớn lấy chip nhỏ với Pot hoặc người chơi khác"
                       >
                         <div style={{ fontWeight: 700, color: 'var(--drill-accent)' }}>
-                          Đổi chip mệnh giá lớn lấy chip nhỏ (giữ nguyên tổng giá trị & INV-1):
+                          Đổi chip
                         </div>
                         {exchangeOptions.length === 0 ? (
                           <div style={{ fontSize: '0.82rem', color: 'var(--drill-text-muted)' }}>
@@ -1210,18 +1230,9 @@ export function DrillApp(props: DrillAppProps) {
                       gap: 8,
                     }}
                   >
-                    <div>
-                      <h3 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '1.05rem' }}>
-                        {DRILL_LEVEL_TITLES_VI[selectedLevel]}
-                      </h3>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-                        {selectedLevel === 1
-                          ? 'Trả lời từng bước theo thứ tự · Hint miễn phí · Feedback ngay sau mỗi bước'
-                          : selectedLevel === 2
-                            ? 'Nhập đầy đủ trong một lượt · Có hint (ghi vào chỉ số) · 1 dòng sau action, phân tích đủ sau ván'
-                            : 'Quyết định dưới áp lực đồng hồ · Không có hint · Feedback chỉ hiện sau khi kết thúc ván'}
-                      </div>
-                    </div>
+                    <h3 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '1.05rem' }}>
+                      {DRILL_LEVEL_TITLES_VI[selectedLevel]}
+                    </h3>
 
                     {selectedLevel !== 3 && session.phase === 'answering' ? (
                       <button
@@ -1302,12 +1313,12 @@ export function DrillApp(props: DrillAppProps) {
                             {session.currentStepId === 'outs'
                               ? `Bước 1 — Đếm Outs: ${(currentSpot.fixtureId === 'dirty-outs-flop-oesd' ? 'Có bao nhiêu clean outs thắng sạch trước range của Đá?' : currentSpot.outsQuestionPromptVi)}`
                               : session.currentStepId === 'unseen-cards'
-                                ? 'Bước 2 — Số lá chưa biết trong bộ bài hiện tại là bao nhiêu?'
+                                ? 'Bước 2 — Số lá chưa biết?'
                                 : session.currentStepId === 'turn-percent'
-                                  ? 'Bước 3 — Xác suất trúng ở 1 lá tiếp theo (Turn) là bao nhiêu %?'
+                                  ? 'Bước 3 — % trúng 1 lá (Turn)?'
                                   : session.currentStepId === 'river-percent'
-                                    ? 'Bước 4 — Xác suất trúng tới River là bao nhiêu %? (Có thể nhập chính xác hoặc Rule of 4)'
-                                    : `Bước 5 — Pot Odds (Equity cần để Call ${currentSpot.snapshot.callAmount} vào pot ${currentSpot.snapshot.potBeforeCall}) là bao nhiêu %?`}
+                                    ? 'Bước 4 — % trúng tới River?'
+                                    : `Bước 5 — Pot Odds (%) cho Call ${currentSpot.snapshot.callAmount} vào pot ${currentSpot.snapshot.potBeforeCall}?`}
                           </label>
                           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                             <input
@@ -1320,10 +1331,10 @@ export function DrillApp(props: DrillAppProps) {
                               style={{ flex: 1 }}
                               placeholder={
                                 session.currentStepId === 'outs'
-                                  ? 'Nhập số nguyên'
+                                  ? 'Số nguyên'
                                   : session.currentStepId === 'unseen-cards'
-                                    ? 'Nhập số lá (vd: 47 hoặc 46)'
-                                    : 'Nhập % (vd: 8.42 hoặc 30)'
+                                    ? 'Số lá'
+                                    : '%'
                               }
                               value={step1InputStr}
                               onChange={(e) => setStep1InputStr(e.target.value)}
@@ -1363,10 +1374,7 @@ export function DrillApp(props: DrillAppProps) {
                                 role="status"
                               >
                                 <div>
-                                  <strong>{ev.isCorrect ? '✓' : '✗'}</strong> {ev.feedbackVi}{' '}
-                                  <span style={{ fontSize: '0.75rem', opacity: 0.85 }}>
-                                    ({ev.lectureRef})
-                                  </span>
+                                  <strong>{ev.isCorrect ? '✓' : '✗'}</strong> {ev.feedbackVi}
                                 </div>
                               </div>
                             );
@@ -1379,11 +1387,8 @@ export function DrillApp(props: DrillAppProps) {
                   {/* LEVEL 2: One-Shot Input Grid */}
                   {selectedLevel === 2 && session.phase === 'answering' ? (
                     <div className="drill-feedback-card" aria-label="Biểu mẫu tự giải một lượt Cấp 2">
-                      <div style={{ fontWeight: 700, color: 'var(--drill-accent)' }}>
-                        Nhập thông số tự giải (một lượt) rồi chọn chip & hành động:
-                      </div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-                        Câu hỏi Outs: {(currentSpot.fixtureId === 'dirty-outs-flop-oesd' ? 'Có bao nhiêu clean outs thắng sạch trước range của Đá?' : currentSpot.outsQuestionPromptVi)}
+                      <div style={{ fontSize: '0.84rem', color: 'var(--drill-text-muted)' }}>
+                        {(currentSpot.fixtureId === 'dirty-outs-flop-oesd' ? 'Có bao nhiêu clean outs thắng sạch trước range của Đá?' : currentSpot.outsQuestionPromptVi)}
                       </div>
                       <div className="drill-field-grid">
                         {(currentSpot.snapshot.street === 'flop' || currentSpot.snapshot.street === 'turn') ? <><div className="drill-field">
@@ -1483,9 +1488,6 @@ export function DrillApp(props: DrillAppProps) {
                       </div>
 
                       {/* Legal Action Buttons (Enforcing engine legalActions & physical chip matching!) */}
-                      <div style={{ fontWeight: 700, color: 'var(--drill-accent)', marginTop: 4 }}>
-                        Chọn hành động hợp lệ (đã chọn {selectedChipsTotal} điểm chip vật lý):
-                      </div>
                       <div className="drill-nav-group" role="group" aria-label="Các nút hành động cược hợp lệ">
                         {/* FOLD */}
                         <button
@@ -1515,11 +1517,6 @@ export function DrillApp(props: DrillAppProps) {
                             className="drill-btn drill-btn-primary"
                             disabled={!isCallConfirmable}
                             onClick={() => handleConfirmAction('call')}
-                            title={
-                              isCallConfirmable
-                                ? `Xác nhận Call ${legalActions.callAmount}`
-                                : `Hãy chọn đúng ${legalActions.callAmount} điểm chip vật lý để mở khóa nút Call`
-                            }
                           >
                             {legalActions.isCallAllIn
                               ? `Call All-in ${legalActions.callAmount}`
@@ -1569,16 +1566,12 @@ export function DrillApp(props: DrillAppProps) {
                       <div className="drill-banner drill-banner-good">
                         <span>📌 {visibleFeedback.summaryLineVi}</span>
                       </div>
-                      <div style={{ fontSize: '0.82rem', color: 'var(--drill-text-muted)' }}>
-                        (Cấp 2 chỉ hiện 1 dòng tóm tắt ngay sau khi chọn hành động. Bấm nút bên dưới để
-                        lật nốt ván bài và xem toàn bộ phân tích sau ván.)
-                      </div>
                       <button
                         type="button"
                         className="drill-btn drill-btn-primary"
                         onClick={handleFinalizeLevel2Hand}
                       >
-                        Lật nốt ván & Xem phân tích đầy đủ sau ván →
+                        Lật nốt ván & Xem phân tích →
                       </button>
                     </div>
                   ) : null}
@@ -1668,22 +1661,19 @@ export function DrillApp(props: DrillAppProps) {
                         style={{
                           display: 'flex',
                           flexWrap: 'wrap',
-                          justifyContent: 'space-between',
+                          justifyContent: 'flex-end',
                           alignItems: 'center',
                           gap: 8,
                           marginTop: 6,
                         }}
                       >
-                        <span className="drill-badge">
-                          📖 Nguồn bài giảng: {currentSpot.solution.lectureRef}
-                        </span>
                         <div className="drill-nav-group">
                           <button
                             type="button"
                             className="drill-btn"
                             onClick={() => setActiveTab('progress')}
                           >
-                            📊 Xem 8 Chỉ số Tiến bộ
+                            Xem Tiến bộ
                           </button>
                           <button
                             type="button"

@@ -80,7 +80,7 @@ export function LessonView(props: {
             </div>
             <div className="drill-badges-row">
               <span className="drill-badge drill-badge-accent">
-                ⏱ {lesson.estimatedMinutes} phút đọc
+                ⏱ {lesson.estimatedMinutes} phút
               </span>
               {lesson.lectureRefs.map((ref) => (
                 <span key={ref} className="drill-badge">
@@ -126,7 +126,7 @@ export function LessonView(props: {
                   Cần Call: {lesson.accateExample.callAmount}
                 </span>
                 <span className="drill-badge">
-                  Cap street: {lesson.accateExample.streetCap}
+                  Cap: {lesson.accateExample.streetCap}
                 </span>
               </div>
             </div>
@@ -134,7 +134,7 @@ export function LessonView(props: {
             <div className="drill-board-zone">
               <div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--drill-text-muted)', marginBottom: 4 }}>
-                  Bài riêng của Hero
+                  Bài Hero
                 </div>
                 <div className="drill-cards-row">
                   <CardView card={lesson.accateExample.heroCards[0]} />
@@ -144,7 +144,7 @@ export function LessonView(props: {
 
               <div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--drill-text-muted)', marginBottom: 4 }}>
-                  Board chung trên bàn
+                  Board
                 </div>
                 <div className="drill-cards-row">
                   {lesson.accateExample.board.map((c, idx) => (
@@ -172,7 +172,7 @@ export function LessonView(props: {
 
             <div className="drill-feedback-card" style={{ background: 'rgba(16, 24, 21, 0.78)' }}>
               <div style={{ fontWeight: 700, color: 'var(--drill-accent)' }}>
-                Các bước tính toán theo luật Accate:
+                Cách tính:
               </div>
               <ol style={{ margin: '4px 0 0', paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {lesson.accateExample.calculationStepsVi.map((step, idx) => (
@@ -198,7 +198,7 @@ export function LessonView(props: {
           {/* Interactive In-Lesson Mini-Check (Spec §6: Feedback trong bài) */}
           <section className="drill-feedback-card" aria-label="Câu hỏi kiểm tra nhanh trong bài">
             <h3 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '0.98rem' }}>
-              Kiểm tra nhanh trong bài
+              Kiểm tra nhanh
             </h3>
             <p style={{ margin: '4px 0 8px', fontWeight: 600, fontSize: '0.92rem' }}>
               {lesson.miniCheck.questionVi}
@@ -245,7 +245,7 @@ export function LessonView(props: {
               className="drill-btn drill-btn-primary"
               onClick={() => onCompleteAndPractice(conceptId)}
             >
-              Đã hiểu bài — Luyện ngay khái niệm này ở Cấp 1 →
+              Luyện khái niệm này ở Cấp 1 →
             </button>
           </div>
         </article>

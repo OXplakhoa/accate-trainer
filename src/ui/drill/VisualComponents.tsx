@@ -10,6 +10,7 @@ import {
   type Suit,
 } from '../../engine';
 import type { DrillSpot } from '../../engine/drill';
+import { getDrillSeatName } from './seatName';
 
 const RANK_LABELS: Readonly<Record<number, string>> = Object.freeze({
   2: '2',
@@ -293,10 +294,12 @@ export function TableSnapshotView(props: {
         </div>
         <div className="drill-badges-row">
           <span className="drill-badge drill-badge-accent">
-            Street: {snapshot.street.toUpperCase()}
+            {snapshot.street.toUpperCase()}
           </span>
-          <span className="drill-badge">Cap street: {snapshot.streetCap}</span>
-          <span className="drill-badge">Mở lời ván: {currentHandState.openerPlayerId}</span>
+          <span className="drill-badge">Cap: {snapshot.streetCap}</span>
+          <span className="drill-badge">
+            Mở lời: {getDrillSeatName(spot, currentHandState.openerPlayerId)}
+          </span>
           <span className="drill-badge">{snapshot.position.label}</span>
           {showShowdownCards && <span className="drill-badge">Board: {solution.boardTexture.labelVi}</span>}
         </div>
@@ -306,14 +309,14 @@ export function TableSnapshotView(props: {
       <div className="drill-board-zone">
         <div>
           <div style={{ fontSize: '0.78rem', color: 'var(--drill-text-muted)', marginBottom: 6 }}>
-            Lá chung đã lật ({visibleBoard.length} lá)
+            Board ({visibleBoard.length} lá)
           </div>
           <div className="drill-cards-row">
             {visibleBoard.length > 0 ? (
               visibleBoard.map((card, idx) => <CardView key={`${card.rank}-${card.suit}-${idx}`} card={card} />)
             ) : (
               <span style={{ fontSize: '0.85rem', color: 'var(--drill-text-muted)' }}>
-                Chưa lật Flop (Vòng Preflop)
+                Chưa lật Flop
               </span>
             )}
           </div>
@@ -384,15 +387,13 @@ export function TableSnapshotView(props: {
                 )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="drill-seat-name">
-                    Ghế {seat.playerId}: {isHero ? 'Bạn (Hero)' : (rivalMeta?.name ?? seat.playerId)}
+                    {getDrillSeatName(spot, seat.playerId)}
                     {isDealer ? ' (D)' : ''}
                     {isOpener ? ' ★' : ''}
                   </div>
                   {!isHero && rivalMeta !== undefined ? (
                     <div className="drill-seat-style">{rivalMeta.styleLabel}</div>
-                  ) : (
-                    <div className="drill-seat-style">Người chơi</div>
-                  )}
+                  ) : null}
                 </div>
               </div>
 
@@ -404,7 +405,7 @@ export function TableSnapshotView(props: {
 
               <div className="drill-seat-meta">
                 <span>Stack: <strong>{chipValue(seat.stack)}</strong></span>
-                <span>Góp street: <strong>{seat.streetContribution}</strong></span>
+                <span>Góp: <strong>{seat.streetContribution}</strong></span>
                 <span>
                   {seat.status === 'folded'
                     ? 'Đã Fold'
@@ -418,8 +419,8 @@ export function TableSnapshotView(props: {
 
               {seat.declaration !== null ? (
                 <div className="drill-oot-bubble">
-                  💬 {formatOutOfTurnActionVi(seat.declaration.action)} (đẩy{' '}
-                  {chipValue(seat.declaration.reservedChips)} ra trước mặt)
+                  💬 {formatOutOfTurnActionVi(seat.declaration.action)} (giữ{' '}
+                  {chipValue(seat.declaration.reservedChips)})
                 </div>
               ) : null}
 

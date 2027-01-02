@@ -48,7 +48,8 @@ describe('live Sandbox table integration', () => {
     expect(Object.keys(view ?? {})).not.toContain('hand');
     expect(html).toContain('data-test-table="live"');
     expect(html).not.toContain('class="sb-board"');
-    expect(html).toContain('Lượt hiện tại:');
+    expect(view?.activePlayerName).toBeTruthy();
+    expect(html).not.toContain('Lượt hiện tại:');
     expect(html).toContain('Sổ phiên');
     expect(html).toContain('Đổi chip');
   });

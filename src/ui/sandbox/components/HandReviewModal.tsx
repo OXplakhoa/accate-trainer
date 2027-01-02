@@ -81,7 +81,7 @@ export function HandReviewModal({
           className={`sb-tab ${activeTab === 'timeline' ? 'sb-tab--active' : ''}`}
           onClick={() => setActiveTab('timeline')}
         >
-          Timeline chính xác ({review.timeline.length})
+          Timeline ({review.timeline.length})
         </button>
       </div>
 
@@ -90,7 +90,7 @@ export function HandReviewModal({
           <div className="sb-review-decisions">
             {review.decisions.length === 0 ? (
               <p className="sb-muted">
-                Bạn chưa có quyết định chủ động nào trong ván này (ví dụ all-in từ ante hoặc không ngồi bàn).
+                Không có quyết định nào trong ván này.
               </p>
             ) : (
               review.decisions.map((item) => {
@@ -186,7 +186,7 @@ export function HandReviewModal({
                     <p className="sb-decision-card__explain">{item.explanationVi}</p>
 
                     <details className="sb-assumptions">
-                      <summary>Giả định tính toán & range đối thủ</summary>
+                      <summary>Giả định & range</summary>
                       <ul>
                         {item.assumptionsVi.map((note, idx) => (
                           <li key={idx}>{note}</li>
@@ -310,16 +310,13 @@ export function HandReviewModal({
         )}
       </div>
 
-      <footer className="sb-modal__footer">
-        <button type="button" className="sb-btn sb-btn--ghost" onClick={onClose}>
-          Đóng
-        </button>
-        {onNextHand && (
+      {onNextHand && (
+        <footer className="sb-modal__footer">
           <button type="button" className="sb-btn sb-btn--primary" onClick={onNextHand}>
             Ván tiếp theo
           </button>
-        )}
-      </footer>
+        </footer>
+      )}
     </Modal>
   );
 }

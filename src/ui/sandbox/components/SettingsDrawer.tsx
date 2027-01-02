@@ -99,12 +99,7 @@ export function SettingsDrawer({
   return (
     <Modal labelledBy="sb-settings-title" size="xl" onClose={onClose}>
       <header className="sb-modal__header">
-        <div>
-          <h2 id="sb-settings-title">Cài đặt Bàn Sandbox & Tùy chọn</h2>
-          <p className="sb-muted">
-            Tùy chọn giao diện/âm thanh áp dụng ngay. Thay đổi luật và số ghế áp dụng ở ranh giới ván tiếp theo.
-          </p>
-        </div>
+        <h2 id="sb-settings-title">Cài đặt</h2>
         <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={onClose}>
           Đóng
         </button>
@@ -112,10 +107,10 @@ export function SettingsDrawer({
 
       <div className="sb-modal__body sb-settings-grid">
         <section className="sb-settings-section">
-          <h3>1. Bàn chơi & Cơ cấu chip</h3>
+          <h3>Bàn chơi</h3>
 
           <div className="sb-field">
-            <span>Số người chơi trên bàn (4–10 người, gồm Hero)</span>
+            <span>Số người chơi</span>
             <div className="sb-seat-count-bar" role="group" aria-label="Chọn số người chơi từ 4 đến 10">
               {[4, 5, 6, 7, 8, 9, 10].map((n) => (
                 <button
@@ -133,15 +128,15 @@ export function SettingsDrawer({
 
           <div className="sb-chip-dist-card">
             <div className="sb-chip-dist-card__row">
-              <span>Buy-in cố định:</span>
-              <strong className="sb-num">{BUY_IN} điểm / người (Kho tổng 6.500 điểm)</strong>
+              <span>Buy-in:</span>
+              <strong className="sb-num">{BUY_IN} điểm / người</strong>
             </div>
             <div className="sb-chip-dist-card__row">
-              <span>Phát mỗi người ({selectedDist.playerCount} ghế):</span>
+              <span>Mỗi người ({selectedDist.playerCount} ghế):</span>
               <strong className="sb-num">{formatChipBreakdown(selectedDist.perPlayer)}</strong>
             </div>
             <div className="sb-chip-dist-card__row">
-              <span>Kho còn lại ban đầu:</span>
+              <span>Kho còn:</span>
               <span className="sb-num">{formatChipBreakdown(selectedDist.bank)}</span>
             </div>
             <button
@@ -149,7 +144,7 @@ export function SettingsDrawer({
               className="sb-btn sb-btn--ghost sb-btn--xs"
               onClick={() => setShowFullDistTable((prev) => !prev)}
             >
-              {showFullDistTable ? 'Ẩn bảng phát chip 4–10 ghế' : 'Xem đủ bảng phát chip 4–10 ghế'}
+              {showFullDistTable ? 'Ẩn bảng chip' : 'Bảng chip 4–10 ghế'}
             </button>
 
             {showFullDistTable && (
@@ -189,8 +184,7 @@ export function SettingsDrawer({
 
           <div className="sb-field">
             <span>
-              Danh sách rival được phép ngồi bàn ({draft.enabledRivalIds.length}/9 — cần tối thiểu{' '}
-              {minRivalsRequired})
+              Rival ({draft.enabledRivalIds.length}/9 · tối thiểu {minRivalsRequired})
             </span>
             <div className="sb-rival-grid">
               {RIVAL_IDS.map((id) => {
@@ -223,7 +217,7 @@ export function SettingsDrawer({
         </section>
 
         <section className="sb-settings-section">
-          <h3>2. Luật Accate & Đồng hồ</h3>
+          <h3>Luật & Đồng hồ</h3>
 
           <label className="sb-check-row">
             <input
@@ -232,7 +226,7 @@ export function SettingsDrawer({
               onChange={(e) => setDraft({ ...draft, enablePreflopBetting: e.target.checked })}
             />
             <span>
-              <strong>Cược trước flop (Preflop)</strong> — mặc định tắt (lật flop trước rồi mới cược)
+              <strong>Cược trước flop</strong>
             </span>
           </label>
 
@@ -244,13 +238,13 @@ export function SettingsDrawer({
                 onChange={(e) => setDraft({ ...draft, uncapped: e.target.checked })}
               />
               <span>
-                <strong>Bỏ cap 50 mỗi vòng</strong> — từ flop trở đi được raise tới all-in
+                <strong>Bỏ cap 50 mỗi vòng</strong>
               </span>
             </label>
           )}
 
           <label className="sb-field">
-            <span>Cap preflop (5–50, bước 5)</span>
+            <span>Cap preflop</span>
             <select
               value={draft.preflopCap}
               disabled={!draft.enablePreflopBetting}
@@ -274,7 +268,7 @@ export function SettingsDrawer({
                   checked={draft.tieBreakMode === 'bai-cao'}
                   onChange={() => setDraft({ ...draft, tieBreakMode: 'bai-cao' })}
                 />
-                <span>Bài cào (mặc định)</span>
+                <span>Bài cào</span>
               </label>
               <label className="sb-radio-pill">
                 <input
@@ -283,7 +277,7 @@ export function SettingsDrawer({
                   checked={draft.tieBreakMode === 'split'}
                   onChange={() => setDraft({ ...draft, tieBreakMode: 'split' })}
                 />
-                <span>Chia đều (chip lẻ 5 ngẫu nhiên)</span>
+                <span>Chia đều</span>
               </label>
             </div>
           </div>
@@ -295,12 +289,12 @@ export function SettingsDrawer({
               onChange={(e) => setDraft({ ...draft, allowOutOfTurn: e.target.checked })}
             />
             <span>
-              <strong>Bật hô sớm trước lượt</strong> (cho cả rival và Hero theo luật X1–X7)
+              <strong>Hô sớm trước lượt</strong>
             </span>
           </label>
 
           <div className="sb-field">
-            <span>Thời gian đồng hồ mỗi lượt (thiết lập cho Tournament)</span>
+            <span>Đồng hồ Tournament</span>
             <div className="sb-seat-count-bar" role="group" aria-label="Chọn thời gian đồng hồ">
               {VALID_TOURNAMENT_TIMERS.map((sec: TournamentTimerSeconds) => (
                 <button
@@ -317,14 +311,14 @@ export function SettingsDrawer({
           </div>
 
           <label className="sb-field">
-            <span>Tốc độ lượt rival</span>
+            <span>Tốc độ rival</span>
             <select
               value={draft.botSpeedMs}
               onChange={(e) => setDraft({ ...draft, botSpeedMs: Number(e.target.value) })}
             >
-              <option value={300}>Nhanh (0,3 giây)</option>
-              <option value={700}>Tiêu chuẩn (0,7 giây)</option>
-              <option value={1200}>Chậm rãi dễ đọc (1,2 giây)</option>
+              <option value={300}>Nhanh (0,3s)</option>
+              <option value={700}>Tiêu chuẩn (0,7s)</option>
+              <option value={1200}>Chậm (1,2s)</option>
             </select>
           </label>
 
@@ -338,22 +332,22 @@ export function SettingsDrawer({
                 }
               />
               <span>
-                <strong>Gợi ý dừng ở spot quan trọng</strong> (hiện nút nhanh chuyển sang Drill)
+                <strong>Gợi ý dừng ở spot quan trọng</strong>
               </span>
             </label>
           )}
         </section>
 
         <section className="sb-settings-section">
-          <h3>3. Kiểu bàn, Âm thanh, Chuyển động & Ngôn ngữ</h3>
+          <h3>Giao diện & Âm thanh</h3>
 
           {onTableModeChange && (
             <div className="sb-field">
-              <span>Kiểu bàn (3D mặc định / 2D nhẹ máy)</span>
+              <span>Kiểu bàn</span>
               <div
                 className="sb-seat-count-bar"
                 role="group"
-                aria-label="Kiểu bàn (3D mặc định / 2D nhẹ máy)"
+                aria-label="Kiểu bàn"
               >
                 <button
                   type="button"
@@ -362,7 +356,7 @@ export function SettingsDrawer({
                   disabled={!webglAvailable}
                   onClick={() => onTableModeChange('3d')}
                 >
-                  Bàn 3D (mặc định)
+                  Bàn 3D
                 </button>
                 <button
                   type="button"
@@ -388,20 +382,20 @@ export function SettingsDrawer({
               onChange={(e) => setDraft({ ...draft, reducedMotion: e.target.checked })}
             />
             <span>
-              <strong>Giảm chuyển động (Reduced motion)</strong> — tắt animation bay chip/lật bài
+              <strong>Giảm chuyển động</strong>
             </span>
           </label>
 
           <label className="sb-field">
-            <span>Ngôn ngữ thuật ngữ poker</span>
+            <span>Thuật ngữ poker</span>
             <select
               value={draft.terminology}
               onChange={(e) =>
                 setDraft({ ...draft, terminology: e.target.value as TerminologyLanguage })
               }
             >
-              <option value="en-standard">Thuật ngữ tiếng Anh chuẩn (Bet / Call / Raise / Pot odds)</option>
-              <option value="vi-bilingual">Song ngữ Việt–Anh (Cược / Theo / Tố kèm tiếng Anh)</option>
+              <option value="en-standard">Tiếng Anh chuẩn (Bet / Call / Raise)</option>
+              <option value="vi-bilingual">Song ngữ Việt–Anh</option>
             </select>
           </label>
 
@@ -417,16 +411,16 @@ export function SettingsDrawer({
               }
             />
             <span>
-              <strong>Tắt toàn bộ âm thanh</strong>
+              <strong>Tắt âm thanh</strong>
             </span>
           </label>
 
           {(
             [
               ['chips', 'Âm lượng chip'],
-              ['cards', 'Âm lượng chia/lật bài'],
+              ['cards', 'Âm lượng bài'],
               ['timer', 'Âm lượng đồng hồ'],
-              ['music', 'Nhạc nền dịu (lounge)'],
+              ['music', 'Nhạc nền'],
             ] as const
           ).map(([channel, label]) => (
             <label key={channel} className="sb-slider-row">
