@@ -87,11 +87,11 @@ describe('P3 Drill — UI export, standalone rendering, and Sandbox initialSpot 
     const htmlSandbox = renderStaticWithFixedClock(
       createElement(DrillApp, {
         initialSpot: { hand: step13TurnC, heroId: 'C' },
+        defaultLevel: 2,
       }),
     );
     expect(htmlSandbox).toContain('Tình huống');
-    expect(htmlSandbox).toContain('Pot: 170 điểm');
-    expect(htmlSandbox).toContain('Cần Call:');
+    expect(htmlSandbox).toContain('Call 50');
 
     const d8 = buildD8TurnState();
     expect(checkHandInvariants(d8.beforeHeroBet).ok).toBe(true);
@@ -101,7 +101,6 @@ describe('P3 Drill — UI export, standalone rendering, and Sandbox initialSpot 
         defaultLevel: 2,
       }),
     );
-    expect(htmlD8).toContain('Pot: 300 điểm');
     expect(htmlD8).toContain('Check (0)');
   });
 

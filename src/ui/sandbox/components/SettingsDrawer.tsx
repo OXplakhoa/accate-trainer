@@ -16,7 +16,6 @@ import {
   hasTableRuleChanges,
   VALID_TOURNAMENT_TIMERS,
 } from '../settings';
-import type { TableViewMode } from '../../tableMode';
 import type { SandboxSettings, TerminologyLanguage, TournamentTimerSeconds } from '../types';
 import { Modal } from './Modal';
 
@@ -26,10 +25,6 @@ export interface SettingsDrawerProps {
   readonly isInHand: boolean;
   /** only the Sandbox may play without the street cap */
   readonly canUncap?: boolean;
-  readonly hasPracticeSpotCallback: boolean;
-  readonly tableMode?: TableViewMode;
-  readonly webglAvailable?: boolean;
-  readonly onTableModeChange?: (mode: TableViewMode) => void;
   readonly onApply: (next: SandboxSettings, mode: 'apply-boundary' | 'new-session') => void;
   readonly onTestAudio?: (channel: 'chips' | 'cards' | 'timer', next: SandboxSettings) => void;
   readonly onClose: () => void;
@@ -40,10 +35,6 @@ export function SettingsDrawer({
   pendingSettings,
   isInHand,
   canUncap = false,
-  hasPracticeSpotCallback,
-  tableMode = '3d',
-  webglAvailable = true,
-  onTableModeChange,
   onApply,
   onTestAudio,
   onClose,
@@ -322,58 +313,10 @@ export function SettingsDrawer({
             </select>
           </label>
 
-          {hasPracticeSpotCallback && (
-            <label className="sb-check-row">
-              <input
-                type="checkbox"
-                checked={draft.pauseOnImportantSpot}
-                onChange={(e) =>
-                  setDraft({ ...draft, pauseOnImportantSpot: e.target.checked })
-                }
-              />
-              <span>
-                <strong>Gợi ý dừng ở spot quan trọng</strong>
-              </span>
-            </label>
-          )}
         </section>
 
         <section className="sb-settings-section">
           <h3>Giao diện & Âm thanh</h3>
-
-          {onTableModeChange && (
-            <div className="sb-field">
-              <span>Kiểu bàn</span>
-              <div
-                className="sb-seat-count-bar"
-                role="group"
-                aria-label="Kiểu bàn"
-              >
-                <button
-                  type="button"
-                  className={`sb-pill-btn sb-pill-btn--wide ${tableMode === '3d' ? 'sb-pill-btn--active' : ''}`}
-                  aria-pressed={tableMode === '3d'}
-                  disabled={!webglAvailable}
-                  onClick={() => onTableModeChange('3d')}
-                >
-                  Bàn 3D
-                </button>
-                <button
-                  type="button"
-                  className={`sb-pill-btn sb-pill-btn--wide ${tableMode === '2d' ? 'sb-pill-btn--active' : ''}`}
-                  aria-pressed={tableMode === '2d'}
-                  onClick={() => onTableModeChange('2d')}
-                >
-                  Bàn 2D (nhẹ máy)
-                </button>
-              </div>
-              {!webglAvailable && (
-                <p className="sb-validation-hint" role="status">
-                  Trình duyệt không hỗ trợ WebGL — đang dùng bàn 2D nhẹ máy.
-                </p>
-              )}
-            </div>
-          )}
 
           <label className="sb-check-row">
             <input

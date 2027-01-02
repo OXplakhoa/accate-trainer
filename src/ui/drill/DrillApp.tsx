@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   addChips,
   chipValue,
@@ -49,8 +49,8 @@ import {
   type DrillSpot,
   type Level1StepId,
 } from '../../engine/drill';
-import type { TableViewMode } from '../tableMode';
-import { LazyTable3d } from '../table3d/lazyLoader';
+import { loadSceneTable } from '../table3d/loaders';
+import { Table3dSlot } from '../table3d/Table3dSlot';
 import { loadSandboxSettings } from '../sandbox/settings';
 import { readAttemptClock } from './clock';
 import { getDrillSeatName } from './seatName';
@@ -60,7 +60,7 @@ import { ProgressView } from './ProgressView';
 import { readSandboxGrades, saveProgressState } from './progressStorage';
 import { DrillSoundController } from './sound';
 import { DRILL_SCOPED_CSS } from './styles';
-import { ChipToken, TableSnapshotView } from './VisualComponents';
+import { ChipToken } from './VisualComponents';
 
 export interface DrillAppProps {
   readonly initialSpot?: {
@@ -73,8 +73,6 @@ export interface DrillAppProps {
   readonly onBackToSandbox?: () => void;
   readonly backToTableLabel?: string;
   readonly active?: boolean;
-  readonly tableMode?: TableViewMode;
-  readonly onWebglFailed?: () => void;
 }
 
 const STEP_LABELS_VI: Readonly<Record<Level1StepId, string>> = Object.freeze({
@@ -773,21 +771,18 @@ export function DrillApp(props: DrillAppProps) {
         : currentSpot.handState;
 
   const isActive = props.active ?? true;
-  const effectiveTableMode: TableViewMode = props.tableMode ?? '2d';
   const showShowdownCards = session.phase === 'hand-completed';
   const hideSpotPrompt = session.phase !== 'hand-completed';
 
   const drill3dSnapshot = useMemo(
     () =>
-      effectiveTableMode === '3d'
-        ? buildDrillTableSnapshot({
-            spot: currentSpot,
-            handState: displayedHandState,
-            showShowdownCards,
-            reducedMotion,
-          })
-        : null,
-    [effectiveTableMode, currentSpot, displayedHandState, showShowdownCards, reducedMotion],
+      buildDrillTableSnapshot({
+        spot: currentSpot,
+        handState: displayedHandState,
+        showShowdownCards,
+        reducedMotion,
+      }),
+    [currentSpot, displayedHandState, showShowdownCards, reducedMotion],
   );
 
   return (
@@ -1010,9 +1005,8 @@ export function DrillApp(props: DrillAppProps) {
               />
             ) : (
               <div className="drill-workspace">
-                {/* Left Column: Accate 3D or 2D Felt Table & Hero Physical Chips */}
+                {/* Left Column: Accate 3D Table & Hero Physical Chips */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {effectiveTableMode === '3d' ? (
                     <section className="drill-3d-panel" aria-label="Bàn Accate 3D luyện tập">
                       <div className="drill-spot-header">
                         <div>
@@ -1041,33 +1035,20 @@ export function DrillApp(props: DrillAppProps) {
                           )}
                         </div>
                       </div>
-                      {isActive && drill3dSnapshot !== null ? (
-                        <Suspense
-                          fallback={
-                            <div className="accate-table3d-loading" role="status">
-                              Đang tải bàn poker 3D…
-                            </div>
-                          }
-                        >
-                          <LazyTable3d
-                            phase={showShowdownCards ? 'review' : 'decision'}
-                            highlight={null}
-                            spot={drill3dSnapshot}
-                            reducedMotion={reducedMotion}
-                            onWebglFailed={props.onWebglFailed}
-                          />
-                        </Suspense>
+                      {isActive ? (
+                        <Table3dSlot load={loadSceneTable}>
+                          {(Table, onFailed) => (
+                            <Table
+                              phase={showShowdownCards ? 'review' : 'decision'}
+                              highlight={null}
+                              spot={drill3dSnapshot}
+                              reducedMotion={reducedMotion}
+                              onWebglFailed={onFailed}
+                            />
+                          )}
+                        </Table3dSlot>
                       ) : null}
                     </section>
-                  ) : (
-                    <TableSnapshotView
-                      spot={currentSpot}
-                      currentHandState={displayedHandState}
-                      showShowdownCards={showShowdownCards}
-                      hidePrompt={hideSpotPrompt}
-                    />
-                  )}
-
                   {(() => {
                     const publicActions = currentSpot.publicTimeline.filter(
                       (e) =>

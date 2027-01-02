@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { DrillSceneProps, ScenePhase } from '../contract';
-import { FallbackScene } from './FallbackScene';
 import { getUnseenHearts, parseCard } from './outs';
 import type { DrillSceneController } from './sceneController';
 import {
@@ -54,7 +53,6 @@ export function DrillScene({
 }: DrillSceneProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<DrillSceneController | null>(null);
-  const [webglFailed, setWebglFailed] = useState(false);
 
   const latestPropsRef = useRef({ phase, highlight, spot, reducedMotion });
   latestPropsRef.current = { phase, highlight, spot, reducedMotion };
@@ -62,7 +60,7 @@ export function DrillScene({
   const onWebglFailedRef = useRef(onWebglFailed);
   onWebglFailedRef.current = onWebglFailed;
 
-  // Mount Three.js controller on client; fall back cleanly to 2D illustration if WebGL is unavailable
+  // Mount Three.js controller on client; tell the parent if WebGL is unavailable
   useEffect(() => {
     const container = stageRef.current;
     if (!container) {
@@ -70,7 +68,6 @@ export function DrillScene({
     }
 
     const notifyWebglFailed = () => {
-      setWebglFailed(true);
       onWebglFailedRef.current?.();
     };
 
@@ -114,16 +111,8 @@ export function DrillScene({
 
   // Push reactive updates (phase camera cut/transition, spot chips/cards, active rival pose, highlight rings)
   useEffect(() => {
-    if (webglFailed) {
-      const active = controllerRef.current;
-      controllerRef.current = null;
-      active?.dispose();
-      return;
-    }
-    if (controllerRef.current) {
-      controllerRef.current.update({ phase, highlight, spot, reducedMotion });
-    }
-  }, [phase, highlight, spot, reducedMotion, webglFailed]);
+    controllerRef.current?.update({ phase, highlight, spot, reducedMotion });
+  }, [phase, highlight, spot, reducedMotion]);
 
   const isLive = isLiveSnapshot(spot);
   const live = spot.live;
@@ -190,20 +179,9 @@ export function DrillScene({
       data-active-rival={live?.activeRival ?? 'none'}
       data-highlight={effectiveHighlight ?? 'none'}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
-      data-webgl={webglFailed ? 'fallback' : 'active'}
       aria-label={isLive ? 'Cảnh bàn poker Sandbox 3D' : 'Cảnh bàn poker luyện tập 3D'}
     >
-      {/* 3D WebGL stage or accessible 2D SVG fallback */}
-      <div className="drill3d-stage" ref={stageRef}>
-        {webglFailed && (
-          <FallbackScene
-            phase={phase}
-            highlight={effectiveHighlight}
-            spot={spot}
-            reducedMotion={reducedMotion}
-          />
-        )}
-      </div>
+      <div className="drill3d-stage" ref={stageRef} />
 
       {/* Scannable, accessible DOM overlay synced with Three.js scene & live/lesson state */}
       <div className="drill3d-hud">

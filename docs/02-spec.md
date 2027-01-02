@@ -240,7 +240,7 @@ Thứ tự khái niệm gợi ý: outs → % trúng → pot odds → so sánh �
 ---
 
 ## 7. Mode Bàn Sandbox
-Chơi trọn ván liên tục theo luật mục 3. Cuối mỗi ván có màn xem lại (timeline action, pot odds tại mỗi quyết định của hero, EV, nhãn chất lượng). Hero có thể bật **"dừng ở spot quan trọng"** để biến spot thành drill cấp 1 ngay trên bàn (🟡).
+Chơi trọn ván liên tục theo luật mục 3. Cuối mỗi ván có màn xem lại (timeline action, pot odds tại mỗi quyết định của hero, EV, nhãn chất lượng). Từ màn xem lại hoặc ngay tại lượt của hero có thể đem spot sang Drill để luyện.
 
 ### 7.1 Bảng số (✅ D47, D48)
 Một panel cạnh bàn, hiện ở mỗi lượt quyết định của hero. Hero chỉnh mức ngay trên bàn; app nhớ lựa chọn.
@@ -289,9 +289,9 @@ Màn hình Tiến bộ hiển thị theo khái niệm, theo cấp và theo rival
 - **Trợ năng**: giảm motion, tắt âm từng kênh; con số có thể đọc được không phụ thuộc màu.
 - Responsive: điện thoại dọc và máy tính.
 
-### 11.1 Một app, bàn 3D (✅ D46, D49)
+### 11.1 Một app, bàn 3D (✅ D46, D49, D56)
 - Drill, Sandbox và Tournament nằm trong **một app** (`index.html`), dùng chung một bàn.
-- **Bàn 3D là mặc định.** Bàn 2D là lựa chọn "nhẹ máy" trong Cài đặt và tự bật khi trình duyệt không có WebGL. Thư viện 3D chỉ tải khi mở bàn 3D.
+- **Chỉ có bàn 3D.** Khi trình duyệt không mở được WebGL thì chỗ bàn hiện thông báo kèm nút "Thử lại". Thư viện 3D chỉ tải khi mở bàn.
 - Bàn 3D hỗ trợ **4–10 người** (mục 3.1): ghế tự xếp quanh bàn theo số người; chip, bài, badge hành động và vòng "đang tới lượt" bám theo ghế; camera tự chỉnh theo số ghế và khung hình, desktop và điện thoại dọc.
 - Đủ **9 nhân vật** (mục 4.1), dựng bằng code, không dùng model tải ngoài:
   - mỗi người có dáng, màu và phụ kiện theo kiểu chơi, khớp với avatar 2D;

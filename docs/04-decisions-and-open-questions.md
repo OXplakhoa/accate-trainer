@@ -64,13 +64,14 @@
 | D46 | Vai trò 3 mode: **Drill** để luyện, **Sandbox** để chơi (có Bảng số), **Tournament** để chơi dưới áp lực. Cả ba nằm trong một app, dùng chung một bàn | ✅ (kế hoạch v2) |
 | D47 | Sandbox có **Bảng số** 3 mức: Tắt / **Tự tính** (mặc định) / Hiện số. Chấm bằng đúng bộ tính toán của Drill. Equity tính với seed cố định theo ván | ✅ (kế hoạch v2, câu 1) |
 | D48 | Kết quả mức Tự tính được ghi vào màn Tiến bộ với nguồn **"Sandbox"**, lọc riêng được, không tính vào gợi ý lên cấp Drill | ✅ (kế hoạch v2, câu 2) |
-| D49 | Bàn **3D là mặc định**. Bàn 2D giữ làm lựa chọn "nhẹ máy" và tự bật khi không có WebGL. Bỏ hai trang riêng `sandbox-3d.html` và `prototype-3d.html`. 3D hỗ trợ 4–10 người và đủ 9 nhân vật. **Sandbox** dùng bàn 3D mới (`src/ui/clayTable/`): nhân vật, chip và phòng dựng bằng Blender, đóng gói sẵn trong repo; Drill và Tournament vẫn dùng bàn 3D dựng bằng code. Không tải model từ ngoài khi chạy | ✅ (kế hoạch v2, câu 3; người dùng chốt sửa 2026-12-25) |
+| D49 | Bàn **3D là mặc định** (phần giữ bàn 2D đã thay bằng D56). Bỏ hai trang riêng `sandbox-3d.html` và `prototype-3d.html`. 3D hỗ trợ 4–10 người và đủ 9 nhân vật. **Sandbox** dùng bàn 3D mới (`src/ui/clayTable/`): nhân vật, chip và phòng dựng bằng Blender, đóng gói sẵn trong repo; Drill và Tournament vẫn dùng bàn 3D dựng bằng code. Không tải model từ ngoài khi chạy | ✅ (kế hoạch v2, câu 3; người dùng chốt sửa 2026-12-25) |
 | D50 | Âm thanh tự tổng hợp, không dùng file âm thanh của bên ngoài. Bàn mới trong Sandbox phát tiếng bàn và giọng nhân vật đã render sẵn, đóng gói trong repo; nhạc và tiếng phòng tạo bằng code khi chơi. Chủ sản phẩm duyệt bằng tai | ✅ (kế hoạch v2, câu 4; người dùng chốt sửa 2026-12-25) |
 | D51 | Tournament: Bảng số luôn tắt trong ván, chỉ xem lại đầy đủ sau ván (giữ mục 8) | ✅ (kế hoạch v2, câu 5) |
 | D52 | Pot odds trong mọi mode tính theo phần pot gọi được (bỏ chip sẽ trả lại), khớp với coach | ✅ (người dùng chốt 2026-11-24) |
 | D53 | Sandbox có tùy chọn **"Không cap"**: bỏ cap 50 ở mọi vòng cược, chỉ còn stack của mỗi người giới hạn. Mặc định vẫn cap 50 (D9, D13b giữ nguyên), đổi thì áp dụng từ ván sau. Tournament và Luyện tập luôn cap 50 | ✅ (người dùng yêu cầu 2026-12-27) |
 | D54 | Sandbox: hero đã fold thì xem lại được bài của mình. Tùy chọn **"Xem bài mọi người"** (mặc định tắt) lật bài các rival, chỉ sau khi hero đã fold | ✅ (người dùng yêu cầu 2026-12-27) |
 | D55 | Bàn 3D vẽ theo nhu cầu để đỡ GPU: tối đa 120 fps khi có vật chuyển động hoặc chuột đang di, 60 fps khi bàn yên, 30 fps khi cửa sổ khác đang ở trước. Thay cho lựa chọn "không giới hạn fps" ngày 2026-12-27 | ✅ (người dùng chốt 2027-01-01 sau khi chơi thử) |
+| D56 | Bỏ hẳn bàn 2D, chỉ còn bàn 3D. Không mở được WebGL thì hiện thông báo kèm nút "Thử lại". Tùy chọn "dừng ở spot quan trọng" bỏ theo vì chỉ chạy trên bàn 2D; vẫn đem được spot sang Drill từ bàn Sandbox và màn xem lại | ✅ (người dùng chốt 2027-01-02) |
 
 ## 2. Câu hỏi còn mở
 

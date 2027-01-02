@@ -1820,7 +1820,7 @@ export function getPersistedSettingsForSession(session: SandboxSessionState): Sa
 
 /**
  * Applies settings changes:
- * - UI preferences (motion, audio, terminology, bot pacing, pauseOnImportantSpot) apply immediately.
+ * - UI preferences (motion, audio, terminology, bot pacing) apply immediately.
  * - Table/rule settings apply at hand boundary (queued in `pendingSettings` if mid-hand),
  *   or start a fresh session if `mode === 'new-session'`.
  */
@@ -1843,7 +1843,6 @@ export function applySettingsUpdate(
     reducedMotion: settings.reducedMotion,
     audio: settings.audio,
     terminology: settings.terminology,
-    pauseOnImportantSpot: settings.pauseOnImportantSpot,
     botSpeedMs: settings.botSpeedMs,
   });
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createXidachController, type XidachController } from './controller';
+import { Table3dFailed } from '../table3d/Table3dFailed';
 import { mountXidachTable, type XidachTableMount } from './mount';
 
 export interface XidachAppProps {
@@ -78,12 +79,7 @@ export function XidachApp({ initialSeed, gameRef }: XidachAppProps): ReactNode {
   return (
     <div className="accate-xidach" data-mode="xidach">
       {webglError ? (
-        <div className="accate-xidach__fallback" role="status">
-          <p>Không mở được bàn Xì dách 3D.</p>
-          <button type="button" onClick={() => setWebglError(false)}>
-            Thử lại
-          </button>
-        </div>
+        <Table3dFailed onRetry={() => setWebglError(false)}>Không mở được bàn Xì dách 3D.</Table3dFailed>
       ) : (
         <div className="accate-xidach__host" ref={hostRef} />
       )}

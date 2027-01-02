@@ -47,7 +47,6 @@ export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = Object.freeze({
   reducedMotion: false,
   audio: DEFAULT_AUDIO_SETTINGS,
   terminology: 'en-standard',
-  pauseOnImportantSpot: false,
   botSpeedMs: 700,
 });
 
@@ -265,16 +264,6 @@ export function sanitizeSettings(raw: unknown): {
     }
   }
 
-  // pauseOnImportantSpot
-  let pauseOnImportantSpot = DEFAULT_SANDBOX_SETTINGS.pauseOnImportantSpot;
-  if (raw['pauseOnImportantSpot'] !== undefined) {
-    if (typeof raw['pauseOnImportantSpot'] === 'boolean') {
-      pauseOnImportantSpot = raw['pauseOnImportantSpot'];
-    } else {
-      recovered = true;
-    }
-  }
-
   // botSpeedMs
   let botSpeedMs = DEFAULT_SANDBOX_SETTINGS.botSpeedMs;
   if (raw['botSpeedMs'] !== undefined) {
@@ -304,7 +293,6 @@ export function sanitizeSettings(raw: unknown): {
       reducedMotion,
       audio,
       terminology,
-      pauseOnImportantSpot,
       botSpeedMs,
     }),
     recoveredFromCorrupt: recovered,

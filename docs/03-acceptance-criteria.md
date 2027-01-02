@@ -190,8 +190,8 @@ Kiểm tra bộ tính toán tại #7 (J-J, flop 9♥7♥2♣):
 | ID | Tình huống | Kỳ vọng |
 |---|---|---|
 | V1 | Mở app trên trình duyệt có WebGL | Sandbox, Tournament và Drill hiện bàn 3D trong cùng một app |
-| V2 | Trình duyệt không có WebGL, hoặc chọn "nhẹ máy" | Bàn 2D, chơi đầy đủ như 3D |
-| V3 | Mở bàn 2D | Thư viện 3D không được tải |
+| V2 | Trình duyệt không mở được WebGL | Chỗ bàn hiện thông báo và nút "Thử lại"; bấm thì mở lại bàn 3D |
+| V3 | Mở app | Gói JS tải đầu tiên không chứa thư viện 3D; thư viện chỉ tải khi có bàn 3D cần hiện |
 | V4 | Bàn 4, 7 và 10 người, ở 1440×900, 390×844 và 320×700 | Mọi ghế, chip, bài và badge nằm trong khung; không thứ gì che lá chung, bài hero, pot, call hoặc stack hero (test chiếu hình thật như badge Hero) |
 | V5 | Bàn 10 người | Đủ 9 nhân vật khác nhau, mỗi người đúng ngoại hình theo kiểu (B4) |
 | V6 | Nóng chuyển sang tilt (B5) | Nhân vật 3D của Nóng đổi biểu cảm ngay ván đó |

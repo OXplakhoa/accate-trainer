@@ -18,17 +18,14 @@
   inset: 0;
 }
 
-.accate-xidach__fallback {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  padding: 24px;
-  color: #f3e8dc;
-  font:
-    600 18px/1.4 'Alegreya Sans',
-    system-ui,
-    sans-serif;
-  text-align: center;
+.accate-xidach > .accate-table3d-loading {
+  position: absolute;
+  inset: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
 :where(.xd-root, .xd-root *) {
