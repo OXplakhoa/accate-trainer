@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CoachField, CoachGradeSummary } from '../../engine';
 import type { DrillAttemptRecord } from '../../engine/drill';
 import { RIVAL_IDS } from '../../engine';
@@ -35,10 +35,13 @@ function formatChipEv(value: number | null): string {
 
 const coachFieldLabels: Record<CoachField, string> = { outs: 'Outs', nextCardPercent: '% trúng 1 lá', toRiverPercent: '% tới river', potOddsPercent: 'Pot odds (%)' };
 
+/** the newest rows, newest first */
+const SHOWN_ROWS = 50;
+
 export function ProgressSourceRows({ source, attempts, sandboxGrades }: { source: 'all' | 'drill' | 'sandbox'; attempts: readonly DrillAttemptRecord[]; sandboxGrades: readonly CoachGradeSummary[] }) {
   return <section aria-label="Lịch sử theo nguồn">
-    {source !== 'sandbox' && attempts.map((attempt) => <p key={attempt.attemptId}>Drill · {DRILL_CONCEPT_TITLES_VI[attempt.conceptId] ?? 'Khái niệm không xác định'} · Cấp {attempt.level}</p>)}
-    {source !== 'drill' && sandboxGrades.map((grade, index) => <div key={index}>Sandbox · {grade.street} {Object.entries(grade.fields).map(([field, value]) => <span key={field}> · {coachFieldLabels[field as CoachField]}: {value.given} / {value.expected} · lệch {Math.abs(value.delta ?? 0).toFixed(1).replace('.', ',')}</span>)}</div>)}
+    {source !== 'sandbox' && attempts.slice(-SHOWN_ROWS).reverse().map((attempt) => <p key={attempt.attemptId}>Drill · {DRILL_CONCEPT_TITLES_VI[attempt.conceptId] ?? 'Khái niệm không xác định'} · Cấp {attempt.level}</p>)}
+    {source !== 'drill' && sandboxGrades.slice(-SHOWN_ROWS).reverse().map((grade, index) => <div key={index}>Sandbox · {grade.street} {Object.entries(grade.fields).map(([field, value]) => <span key={field}> · {coachFieldLabels[field as CoachField]}: {value.given === null ? 'Bỏ qua' : `${value.given} / ${value.expected} · lệch ${Math.abs(value.delta ?? 0).toFixed(1).replace('.', ',')}`}</span>)}</div>)}
   </section>;
 }
 
@@ -56,6 +59,11 @@ export function ProgressView(props: {
   const [source, setSource] = useState<'all' | 'drill' | 'sandbox'>('all');
   const attempts = props.attempts ?? [];
   const sandboxGrades = props.sandboxGrades ?? [];
+  const hasHistory =
+    !report.isEmpty || report.completedLessons.length > 0 || sandboxGrades.length > 0;
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  // cleanup also runs when another screen takes over, so the question is not left open
+  useEffect(() => () => setConfirmingReset(false), []);
 
   const rivalWithMostData = RIVAL_IDS.map((id) => metrics.byRival[id]).sort(
     (a, b) => b.measuredCount - a.measuredCount,
@@ -63,13 +71,37 @@ export function ProgressView(props: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="drill-nav-group" style={{ justifyContent: 'space-between' }}>
       <label>Nguồn <select aria-label="Nguồn tiến bộ" value={source} onChange={(event) => setSource(event.target.value as typeof source)}><option value="all">Tất cả</option><option value="drill">Drill</option><option value="sandbox">Sandbox</option></select></label>
+        {hasHistory && !confirmingReset && (
+          <button type="button" className="drill-btn drill-btn-danger" onClick={() => setConfirmingReset(true)}>
+            Xoá lịch sử luyện tập
+          </button>
+        )}
+        {confirmingReset && (
+          <div className="drill-nav-group" role="group" aria-label="Xác nhận xoá lịch sử">
+            <span>Xoá hết lượt Drill, bài học và điểm Sandbox?</span>
+            <button type="button" className="drill-btn" autoFocus onClick={() => setConfirmingReset(false)}>
+              Giữ lại
+            </button>
+            <button
+              type="button"
+              className="drill-btn drill-btn-danger"
+              onClick={() => {
+                setConfirmingReset(false);
+                onResetProgress();
+              }}
+            >
+              Xoá hết
+            </button>
+          </div>
+        )}
+      </div>
       <ProgressSourceRows source={source} attempts={attempts} sandboxGrades={sandboxGrades} />
       {source !== 'sandbox' && <>
       {!storageAvailable || storageWarningVi !== null ? (
         <div className="drill-banner drill-banner-warn" role="status">
           <span>
-            ⚠️{' '}
             {storageWarningVi ??
               'Trình duyệt đang chặn lưu trữ cục bộ (localStorage); tiến bộ vẫn được giữ trong phiên hiện tại.'}
           </span>
@@ -79,7 +111,7 @@ export function ProgressView(props: {
       {report.overallLevelUpSuggestion.shouldSuggestLevelUp &&
       report.overallLevelUpSuggestion.messageVi !== null ? (
         <div className="drill-banner drill-banner-good" role="status">
-          <span>🏆 {report.overallLevelUpSuggestion.messageVi}</span>
+          <span>{report.overallLevelUpSuggestion.messageVi}</span>
           {report.overallLevelUpSuggestion.suggestedNextLevel !== null ? (
             <button
               type="button"
@@ -98,11 +130,11 @@ export function ProgressView(props: {
       <div className="drill-controls-bar">
         <div>
           <h2 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '1.15rem' }}>
-            Màn Tiến bộ — 8 Chỉ số Theo dõi (Spec §10)
+            Tiến bộ
           </h2>
           <div style={{ fontSize: '0.84rem', color: 'var(--drill-text-muted)' }}>
-            Tổng số lượt submit hợp lệ đã ghi nhận: <strong>{report.totalAttempts}</strong> · Bài học
-            Cấp 0 đã hoàn thành: <strong>{report.completedLessons.length}/7</strong>
+            <strong>{report.totalAttempts}</strong> lượt · Bài học:{' '}
+            <strong>{report.completedLessons.length}/7</strong>
           </div>
         </div>
         <div className="drill-nav-group">
@@ -111,51 +143,37 @@ export function ProgressView(props: {
             className="drill-btn drill-btn-primary"
             onClick={() => onStartPractice(1)}
           >
-            Luyện tiếp ở Bàn Drill
+            Luyện tiếp
           </button>
-          {!report.isEmpty ? (
-            <button
-              type="button"
-              className="drill-btn drill-btn-danger"
-              onClick={onResetProgress}
-            >
-              Xoá lịch sử luyện tập
-            </button>
-          ) : null}
         </div>
       </div>
 
       {report.isEmpty ? (
         <div className="drill-action-panel" role="status" aria-label="Trạng thái trống màn Tiến bộ">
           <h3 style={{ margin: 0, color: 'var(--drill-accent)' }}>
-            Chưa có lượt luyện tập nào được ghi nhận
+            Chưa có lượt luyện tập nào
           </h3>
-          <p style={{ margin: '4px 0 10px', color: 'var(--drill-text-muted)', fontSize: '0.9rem' }}>
-            Chỉ số chỉ được cập nhật khi bạn xác nhận một hành động hợp lệ với đúng mệnh giá chip vật
-            lý ở Cấp 1, Cấp 2 hoặc Cấp 3. Hãy bắt đầu từ bài học Cấp 0 hoặc giải thử một spot trên bàn
-            Accate!
-          </p>
           <div className="drill-nav-group">
             <button
               type="button"
               className="drill-btn drill-btn-primary"
               onClick={() => onStartPractice(1, 'outs')}
             >
-              Bắt đầu Cấp 1 (Tính từng bước)
+              Luyện Cấp 1
             </button>
             <button
               type="button"
               className="drill-btn"
               onClick={() => onStartPractice(0, 'outs')}
             >
-              Xem bài học Cấp 0 (2–3 phút)
+              Bài học Cấp 0
             </button>
           </div>
         </div>
       ) : null}
 
-      {/* 8 Core Metrics Grid (Spec §10) */}
-      <section aria-label="8 chỉ số cốt lõi theo khóa Johns Hopkins">
+      {/* 8 Core Metrics Grid */}
+      <section aria-label="8 chỉ số cốt lõi">
         <div className="drill-progress-grid">
           {/* #1: Đếm outs đúng */}
           <div className="drill-metric-card">
@@ -166,17 +184,14 @@ export function ProgressView(props: {
             <div className="drill-metric-value">
               {formatMetricPct(metrics.outsAccuracy.accuracyPercent)}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-              Đo trên {metrics.outsAccuracy.measuredCount} câu có đếm outs (đúng{' '}
-              {metrics.outsAccuracy.correctCount}/{metrics.outsAccuracy.measuredCount} · sai số TB:{' '}
-              {metrics.outsAccuracy.meanAbsoluteError !== null
-                ? `${metrics.outsAccuracy.meanAbsoluteError.toFixed(2).replace('.', ',')} lá`
-                : '—'}
-              ).
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--drill-accent)' }}>
-              📖 {metrics.outsAccuracy.sourceRef}
-            </div>
+            {metrics.outsAccuracy.measuredCount > 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
+                {metrics.outsAccuracy.correctCount}/{metrics.outsAccuracy.measuredCount}
+                {metrics.outsAccuracy.meanAbsoluteError !== null
+                  ? ` · sai số TB ${metrics.outsAccuracy.meanAbsoluteError.toFixed(2).replace('.', ',')} lá`
+                  : ''}
+              </div>
+            ) : null}
           </div>
 
           {/* #2: Sai số outs -> % */}
@@ -188,13 +203,11 @@ export function ProgressView(props: {
             <div className="drill-metric-value">
               {formatMetricPp(metrics.outsPercentError.meanAbsoluteErrorPp)}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-              Đo trên {metrics.outsPercentError.measuredCount} câu (đạt mục tiêu ≤ 3%:{' '}
-              {metrics.outsPercentError.withinTargetCount}/{metrics.outsPercentError.measuredCount}).
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--drill-accent)' }}>
-              📖 {metrics.outsPercentError.sourceRef}
-            </div>
+            {metrics.outsPercentError.measuredCount > 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
+                {metrics.outsPercentError.withinTargetCount}/{metrics.outsPercentError.measuredCount} đạt ≤ 3%
+              </div>
+            ) : null}
           </div>
 
           {/* #3: Sai số pot odds */}
@@ -206,13 +219,11 @@ export function ProgressView(props: {
             <div className="drill-metric-value">
               {formatMetricPp(metrics.potOddsError.meanAbsoluteErrorPp)}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-              Đo trên {metrics.potOddsError.measuredCount} câu (đạt mục tiêu ≤ 3%:{' '}
-              {metrics.potOddsError.withinTargetCount}/{metrics.potOddsError.measuredCount}).
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--drill-accent)' }}>
-              📖 {metrics.potOddsError.sourceRef}
-            </div>
+            {metrics.potOddsError.measuredCount > 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
+                {metrics.potOddsError.withinTargetCount}/{metrics.potOddsError.measuredCount} đạt ≤ 3%
+              </div>
+            ) : null}
           </div>
 
           {/* #4: Quyết định đúng ở spot rõ */}
@@ -224,14 +235,15 @@ export function ProgressView(props: {
             <div className="drill-metric-value">
               {formatMetricPct(metrics.clearSpotAccuracy.accuracyPercent)}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-              Ngưỡng chặt &gt; {metrics.clearSpotAccuracy.thresholdPp} điểm %: đo trên{' '}
-              {metrics.clearSpotAccuracy.measuredCount} spot rõ (đã loại trừ{' '}
-              {metrics.clearSpotAccuracy.excludedMarginalCount} spot sát nút ≤ 5%).
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--drill-accent)' }}>
-              📖 {metrics.clearSpotAccuracy.sourceRef}
-            </div>
+            {metrics.clearSpotAccuracy.measuredCount > 0 ||
+            metrics.clearSpotAccuracy.excludedMarginalCount > 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
+                {metrics.clearSpotAccuracy.measuredCount} spot rõ
+                {metrics.clearSpotAccuracy.excludedMarginalCount > 0
+                  ? ` · bỏ qua ${metrics.clearSpotAccuracy.excludedMarginalCount} sát nút`
+                  : ''}
+              </div>
+            ) : null}
           </div>
 
           {/* #5: EV mất / quyết định */}
@@ -243,17 +255,16 @@ export function ProgressView(props: {
             <div className="drill-metric-value">
               {formatChipEv(metrics.evLossPerDecision.meanEvLoss)}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-              Đo trên {metrics.evLossPerDecision.measuredCount} quyết định · Xu hướng:{' '}
-              {metrics.evLossPerDecision.isDecreasingTrend === null
-                ? 'Cần ≥ 2 lượt để so xu hướng'
-                : metrics.evLossPerDecision.isDecreasingTrend
-                  ? '✓ Đang giảm dần'
-                  : '⚠️ Cần giảm EV mất'}
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--drill-accent)' }}>
-              📖 {metrics.evLossPerDecision.sourceRef}
-            </div>
+            {metrics.evLossPerDecision.measuredCount > 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
+                {metrics.evLossPerDecision.measuredCount} lượt
+                {metrics.evLossPerDecision.isDecreasingTrend !== null
+                  ? metrics.evLossPerDecision.isDecreasingTrend
+                    ? ' · Đang giảm'
+                    : ' · Cần giảm'
+                  : ''}
+              </div>
+            ) : null}
           </div>
 
           {/* #6: Tốc độ trung vị câu đúng */}
@@ -269,13 +280,11 @@ export function ProgressView(props: {
                 ? `${metrics.medianSpeedCorrect.medianSeconds.toFixed(1).replace('.', ',')}s`
                 : 'Chưa đo'}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-              Chỉ tính trên câu đúng: đo được {metrics.medianSpeedCorrect.measuredCount} câu đúng có
-              ghi thời gian.
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--drill-accent)' }}>
-              📖 {metrics.medianSpeedCorrect.sourceRef}
-            </div>
+            {metrics.medianSpeedCorrect.measuredCount > 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
+                {metrics.medianSpeedCorrect.measuredCount} câu đúng
+              </div>
+            ) : null}
           </div>
 
           {/* #7: Đọc board texture */}
@@ -287,14 +296,11 @@ export function ProgressView(props: {
             <div className="drill-metric-value">
               {formatMetricPct(metrics.boardTextureAccuracy.accuracyPercent)}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-              Đo trên {metrics.boardTextureAccuracy.measuredCount} câu có phân loại Dry / Wet / Nhiều
-              draw ({metrics.boardTextureAccuracy.correctCount}/
-              {metrics.boardTextureAccuracy.measuredCount}).
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--drill-accent)' }}>
-              📖 {metrics.boardTextureAccuracy.sourceRef}
-            </div>
+            {metrics.boardTextureAccuracy.measuredCount > 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
+                {metrics.boardTextureAccuracy.correctCount}/{metrics.boardTextureAccuracy.measuredCount}
+              </div>
+            ) : null}
           </div>
 
           {/* #8: Đọc theo kiểu rival */}
@@ -308,12 +314,11 @@ export function ProgressView(props: {
                 ? `${rivalWithMostData.name}: ${formatMetricPct(rivalWithMostData.accuracyPercent)}`
                 : 'Chưa đo'}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
-              {rivalWithMostData.insightVi}
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--drill-accent)' }}>
-              📖 L5 slide 25, 41, 65
-            </div>
+            {rivalWithMostData.measuredCount > 0 ? (
+              <div style={{ fontSize: '0.8rem', color: 'var(--drill-text-muted)' }}>
+                {rivalWithMostData.insightVi}
+              </div>
+            ) : null}
           </div>
         </div>
       </section>
@@ -321,7 +326,7 @@ export function ProgressView(props: {
       {/* Breakdown 1: Theo Cấp độ (Level 1, 2, 3) */}
       <section className="drill-action-panel" aria-label="Tiến bộ theo cấp độ">
         <h3 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '1.02rem' }}>
-          1. Tiến bộ theo Cấp độ (Cấp 1 · Cấp 2 · Cấp 3)
+          Theo cấp độ
         </h3>
         <div className="drill-progress-grid">
           {([1, 2, 3] as const).map((lvl: ActiveDrillLevel) => {
@@ -348,8 +353,8 @@ export function ProgressView(props: {
                   </strong>
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--drill-text-muted)' }}>
-                  Cửa sổ 20 lần gần nhất: {item.levelUpSuggestion.recentCorrectCount}/
-                  {item.levelUpSuggestion.recentAttemptCount} (cần ≥ 16/20 = 80% để gợi ý lên cấp)
+                  20 lượt gần nhất: {item.levelUpSuggestion.recentCorrectCount}/
+                  {item.levelUpSuggestion.recentAttemptCount}
                 </div>
                 <button
                   type="button"
@@ -367,7 +372,7 @@ export function ProgressView(props: {
       {/* Breakdown 2: Theo Khái niệm (7 concepts) */}
       <section className="drill-action-panel" aria-label="Tiến bộ theo khái niệm">
         <h3 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '1.02rem' }}>
-          2. Tiến bộ theo Khái niệm (Spec §6)
+          Theo khái niệm
         </h3>
         <div style={{ overflowX: 'auto' }}>
           <table className="drill-table">
@@ -428,7 +433,7 @@ export function ProgressView(props: {
       {/* Breakdown 3: Theo từng Rival (9 characters) */}
       <section className="drill-action-panel" aria-label="Tiến bộ theo từng nhân vật Rival">
         <h3 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '1.02rem' }}>
-          3. Tiến bộ theo từng Nhân vật Rival (9 tính cách)
+          Theo từng Rival
         </h3>
         <div className="drill-progress-grid">
           {RIVAL_IDS.map((rid) => {
@@ -482,7 +487,7 @@ export function ProgressView(props: {
       {/* Breakdown 4: Xu hướng theo Thời gian (byTime) */}
       <section className="drill-action-panel" aria-label="Xu hướng theo thời gian">
         <h3 style={{ margin: 0, color: 'var(--drill-accent)', fontSize: '1.02rem' }}>
-          4. Xu hướng theo Thời gian (Các lần thử gần nhất)
+          Theo thời gian
         </h3>
         {report.byTime.length === 0 ? (
           <div style={{ color: 'var(--drill-text-muted)', fontSize: '0.86rem' }}>

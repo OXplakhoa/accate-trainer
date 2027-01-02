@@ -56,7 +56,7 @@ describe('P5 Tournament — UI Rendering, Accessibility, O6 Suppression & App Na
     expect(htmlDefault).toContain('role="timer"');
     expect(htmlDefault).toContain('tabindex="0"');
     expect(htmlDefault).toContain('20s');
-    expect(htmlDefault).toContain('Mỗi lượt 20s');
+    expect(htmlDefault).toContain('data-duration-seconds="20"');
     // Reuses Sandbox felt & controls
     expect(htmlDefault).toContain('sb-table-felt');
     expect(htmlDefault).toContain('Đổi chip');
@@ -71,7 +71,7 @@ describe('P5 Tournament — UI Rendering, Accessibility, O6 Suppression & App Na
       }),
     );
     expect(html15).toContain('15s');
-    expect(html15).toContain('Mỗi lượt 15s');
+    expect(html15).toContain('data-duration-seconds="15"');
     expect(html15).toContain('data-deal-state="ready"');
   });
 
@@ -159,7 +159,6 @@ describe('P5 Tournament — UI Rendering, Accessibility, O6 Suppression & App Na
         playerCount: 4,
         enabledRivalIds: ['dien', 'da', 'ca'],
         allowOutOfTurn: false,
-        pauseOnImportantSpot: true,
       },
       fixtures: { openerId: HERO_PLAYER_ID },
     });
@@ -256,7 +255,6 @@ describe('P5 Tournament — UI Rendering, Accessibility, O6 Suppression & App Na
         initialSeed: 'p5-o6-sb',
         initialSettings: {
           playerCount: 4,
-          pauseOnImportantSpot: true,
         },
         mode: 'tournament',
         disableMidHandFeedback: true,
@@ -268,13 +266,12 @@ describe('P5 Tournament — UI Rendering, Accessibility, O6 Suppression & App Na
     expect(tournamentSandboxHtml).not.toContain('muốn chuyển nhanh sang Drill');
     expect(s.hand).not.toBeNull();
 
-    // SettingsDrawer exposes 10/15/20/25s options and hides mid-hand Drill hint toggle when disabled
+    // SettingsDrawer exposes 10/15/20/25s options
     const settingsHtml = renderToStaticMarkup(
       createElement(SettingsDrawer, {
         appliedSettings: s.appliedSettings,
         pendingSettings: null,
         isInHand: true,
-        hasPracticeSpotCallback: false,
         onApply: () => undefined,
         onClose: () => undefined,
       }),
@@ -283,7 +280,6 @@ describe('P5 Tournament — UI Rendering, Accessibility, O6 Suppression & App Na
     expect(settingsHtml).toContain('15s');
     expect(settingsHtml).toContain('20s');
     expect(settingsHtml).toContain('25s');
-    expect(settingsHtml).not.toContain('Gợi ý dừng ở spot quan trọng');
   });
 
   it('DrillApp shows "← Quay lại Tournament" when opened from Tournament while preserving "← Quay lại Bàn Sandbox" for Sandbox', () => {

@@ -3,8 +3,8 @@
  * - Figure local space: origin at seat position, y = 0 at table felt level, +Z faces forward
  *   into table center, +Y is up.
  * - Character's LEFT side is +X local (`L`); character's RIGHT side is -X local (`R`).
- *   (Legacy characterBuilders.ts named left/right from the viewer's perspective; this shared rig
- *   uses the character's anatomical left/right consistently throughout.)
+ *   (Removed legacy rival builders in characterBuilders.ts named left/right from the viewer's
+ *   perspective; this shared rig uses the character's anatomical left/right consistently throughout.)
  * - Nóng's teapot spout stays at +X local (character's left / viewer's right when facing Nóng).
  */
 
@@ -438,7 +438,6 @@ const REDUCED_MOTION_HOLD_MS = 900;
 /** Exact `'rail'` hand rest position in root local space (matches legacy ±0.005 u). */
 export const RAIL_HAND_REST_L: readonly [number, number, number] = [0.21, 0.168, 0.39];
 export const RAIL_HAND_REST_R: readonly [number, number, number] = [-0.21, 0.168, 0.39];
-export const ARM_MIN_REST_Y = 0.125;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));

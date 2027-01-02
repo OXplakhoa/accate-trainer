@@ -1,9 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildCoachGradeSummary,
   calculatePots,
-  type CoachAnswers,
-  type CoachReport,
   chipValue,
   DENOMINATIONS,
   emptyChips,
@@ -15,25 +13,20 @@ import {
   type TableSeat as BoundarySeat,
   formatStreetCap,
 } from '../../engine';
-import { createChangeGate } from './coach/changeGate';
-import { CoachPanel } from './coach/CoachPanel';
-import { createGradeFlow, EMPTY_FEEDBACK, feedbackAtHeroTurnStart, type CoachFeedbackState, type GradeFlow, type HeroActionType } from './coach/gradeFlow';
+import { applyGuardedHeroAction, type HeroActionType } from './coach/guardedAction';
 import { startReviewJob } from './reviewJob';
-import { startReportJob } from './coach/reportJob';
 import { appendSandboxGrade } from '../drill/progressStorage';
 import { createCoachWorkerPayload } from './coach/payload';
-import type { DrillSceneProps } from '../drill3d/contract';
-import type { ClayTableViewProps } from '../clayTable/ClayTableView';
 import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
 import { buildSandboxTableView } from './tableView';
 import { ChipSvg } from './assets/ChipSvg';
-import { PlayingCard } from './assets/PlayingCard';
 import { resolveHeroTurnCue, SANDBOX_SEAT_PAN, SandboxAudioEngine } from './audio';
 import { BoundaryPanel } from './components/BoundaryPanel';
 import { ExchangeModal } from './components/ExchangeModal';
 import { HandReviewModal } from './components/HandReviewModal';
 import { HeroControls } from './components/HeroControls';
 import { LedgerDrawer } from './components/LedgerDrawer';
+import { Modal } from './components/Modal';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { TableSeat } from './components/TableSeat';
 import {
@@ -70,14 +63,17 @@ import {
   type PendingDealDescriptor,
 } from './dealAnimation';
 import {
-  formatChipBreakdown,
-  formatNumberVi,
   formatStreetLabel,
   formatTimelineEventVi,
   getPlayerName,
   tTerm,
 } from './format';
-import { loadSandboxSettings, sanitizeSettings, saveSandboxSettings } from './settings';
+import {
+  loadSandboxSettings,
+  mergeChangedSettings,
+  sanitizeSettings,
+  saveSandboxSettings,
+} from './settings';
 import {
   HERO_PLAYER_ID,
   type SandboxAppProps,
@@ -85,32 +81,21 @@ import {
   type SandboxSettings,
   type CoachLevel,
 } from './types';
+import { loadClayTable, loadSceneTable } from '../table3d/loaders';
+import { Table3dSlot } from '../table3d/Table3dSlot';
 import './sandbox.css';
 
 const DEAL_ANIMATION_MS = 320;
 
-function FailedTable3dLoader({ onWebglFailed }: DrillSceneProps): ReactNode {
-  useEffect(() => {
-    onWebglFailed?.();
-  }, [onWebglFailed]);
-  return null;
-}
-
-const LazyTable3d = lazy(() =>
-  import('../table3d/LazyTable3d')
-    .then((m) => ({ default: m.LazyTable3d }))
-    .catch(() => ({ default: FailedTable3dLoader })),
-);
-
-const LazyClayTable = lazy(() =>
-  import('../clayTable/ClayTableView')
-    .then((m) => ({ default: m.ClayTableView }))
-    .catch(() => ({ default: FailedClayTable })),
-);
-
-function FailedClayTable({ webglFailed }: ClayTableViewProps): ReactNode {
-  useEffect(() => webglFailed(), [webglFailed]);
-  return null;
+/** opening the seat panel finishes the hand's review in the background: that is not a change to it */
+const REVIEW_KEYS = ['lastHandReview', 'pendingReview', 'statusNotice'] as const;
+function seatsUntouched(opened: SandboxSessionState, now: SandboxSessionState): boolean {
+  const skip: readonly string[] = REVIEW_KEYS;
+  return [...new Set([...Object.keys(opened), ...Object.keys(now)])].every(
+    (key) =>
+      skip.includes(key) ||
+      opened[key as keyof SandboxSessionState] === now[key as keyof SandboxSessionState],
+  );
 }
 
 function detectSystemReducedMotion(): boolean {
@@ -139,13 +124,7 @@ export function SandboxApp({
   onControllerReady,
   disableMidHandFeedback = false,
   storage,
-  renderTableView,
-  hideTableSettings = false,
   active = true,
-  tableMode = '2d',
-  webglAvailable = true,
-  onTableModeChange,
-  onWebglFailed,
 }: SandboxAppProps) {
   const [session, setSession] = useState<SandboxSessionState>(() => {
     const loaded = loadSandboxSettings(storage);
@@ -175,10 +154,6 @@ export function SandboxApp({
     return created;
   });
 
-  const [coachAnswers, setCoachAnswers] = useState<CoachAnswers>({});
-  const [coachFeedbackState, setCoachFeedbackState] = useState<CoachFeedbackState>(EMPTY_FEEDBACK);
-  const coachFeedback = coachFeedbackState.shown;
-  const previousCoachFeedback = coachFeedbackState.previous;
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
@@ -191,7 +166,7 @@ export function SandboxApp({
   );
 
   /** The clay table steps the bots, plays the sounds and runs the coach itself, so none of that runs here with it. */
-  const clay = mode === 'sandbox' && renderTableView === undefined && tableMode === '3d';
+  const clay = mode === 'sandbox';
   const effectiveReducedMotion = session.appliedSettings.reducedMotion || systemReducedMotion;
   const lang = session.appliedSettings.terminology;
 
@@ -266,14 +241,15 @@ export function SandboxApp({
   }, [session.appliedSettings.audio]);
 
   useEffect(() => {
-    if (lastPersistedSettingsRef.current === persistedSettings) {
+    const before = lastPersistedSettingsRef.current;
+    if (before === persistedSettings) {
       return;
     }
     lastPersistedSettingsRef.current = persistedSettings;
+    const stored = loadSandboxSettings(storage).settings;
+    const merged = mergeChangedSettings(before, persistedSettings, stored);
     saveSandboxSettings(
-      mode === 'tournament'
-        ? { ...persistedSettings, uncapped: loadSandboxSettings(storage).settings.uncapped }
-        : persistedSettings,
+      mode === 'tournament' ? { ...merged, uncapped: stored.uncapped } : merged,
       storage,
     );
   }, [mode, persistedSettings, storage]);
@@ -379,15 +355,6 @@ export function SandboxApp({
       ? `${session.sessionSeed}:${session.handNumber}:${activeHand.phase}:${activeHand.activePlayerId}:${activeHand.timeline.length}:${dealGenerationRef.current}`
       : 'between';
 
-  // Controller turn identity: unchanged by chip exchanges inside the same Hero turn.
-  const heroTurnIdentity = getHeroTurnIdentity(session, dealGenerationRef.current);
-  const [isNewHeroTurn] = useState(() => createChangeGate<string | null>(null));
-  useEffect(() => {
-    if (heroTurnIdentity === null || !isNewHeroTurn(heroTurnIdentity)) return;
-    setCoachAnswers({});
-    setCoachFeedbackState(feedbackAtHeroTurnStart);
-  }, [heroTurnIdentity, isNewHeroTurn]);
-
   const buildPayload = useCallback((current: SandboxSessionState) => {
     const hand = current.hand!;
     const seatRivalIds: Record<string, NonNullable<(typeof current.seatProfiles)[string]['rivalId']>> = {};
@@ -405,41 +372,6 @@ export function SandboxApp({
       decisionIndex: current.heroDecisionsCurrentHand.length,
     });
   }, []);
-  const gradeFlowRef = useRef<GradeFlow | null>(null);
-  if (gradeFlowRef.current === null) {
-    gradeFlowRef.current = createGradeFlow({
-      getSession: () => sessionRef.current,
-      getGeneration: () => dealGenerationRef.current,
-      buildPayload: (before) => buildPayload(before),
-      save: (summary) => appendSandboxGrade(summary),
-      setFeedback: setCoachFeedbackState,
-    });
-  }
-  // No cleanup here on purpose: hiding the tab must not cancel a grading job. Each job is one finite
-  // report whose worker stops itself, so an old job is only cancelled when the session is replaced.
-  const [isNewSession] = useState(() => createChangeGate(session.sessionSeed));
-  useEffect(() => {
-    if (!isNewSession(session.sessionSeed)) return;
-    gradeFlowRef.current?.dispose();
-    setCoachFeedbackState(EMPTY_FEEDBACK);
-  }, [session.sessionSeed, isNewSession]);
-  useEffect(() => { gradeFlowRef.current?.flush(session); }, [session]);
-  const [coachResult, setCoachResult] = useState<{ key: string; report: CoachReport | null; done: number; total: number; error?: boolean } | null>(null);
-  const showCoach = mode === 'sandbox' && !clay && session.appliedSettings.coachLevel === 'show' && isHeroTurn;
-  useEffect(() => {
-    if (!showCoach || heroTurnIdentity === null) return;
-    const key = heroTurnIdentity;
-    const payload = buildPayload(sessionRef.current);
-    setCoachResult({ key, report: null, done: 0, total: 0 });
-    return startReportJob(payload, {
-      result: (report) => setCoachResult({ key, report, done: 0, total: 0 }),
-      progress: (done, total) => setCoachResult({ key, report: null, done, total }),
-      error: () => setCoachResult({ key, report: null, done: 0, total: 0, error: true }),
-    }, { fallback: false });
-  }, [showCoach, heroTurnIdentity, buildPayload]);
-  const visibleCoachReport = showCoach && coachResult?.key === heroTurnIdentity ? coachResult.report : null;
-  const coachProgress = showCoach && !visibleCoachReport && !(coachResult?.key === heroTurnIdentity && coachResult.error) ? coachResult?.key === heroTurnIdentity ? coachResult : { done: 0, total: 0 } : null;
-
   // Soft cue once per Hero turn identity (AudioCore stays silent until a user gesture unlocks it).
   useEffect(() => {
     const decision = resolveHeroTurnCue(heroTurnCueKeyRef.current, isHeroTurn, heroTurnKey);
@@ -518,18 +450,10 @@ export function SandboxApp({
   const validation = useMemo(() => getHeroActionValidation(session), [session]);
   const availableHeroStack = useMemo(() => getAvailableHeroStackAfterStaged(session), [session]);
 
-  // Keyboard shortcuts (Escape closes modals; 1-4 stage chips; Backspace undoes last chip)
+  // Keyboard shortcuts (1-4 stage chips; Backspace undoes last chip)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       unlockAudio();
-      if (event.key === 'Escape') {
-        if (exchangeOpen) setExchangeOpen(false);
-        else if (settingsOpen) setSettingsOpen(false);
-        else if (ledgerOpen) setLedgerOpen(false);
-        else if (reviewOpen) setReviewOpen(false);
-        return;
-      }
-
       if (clay || exchangeOpen || settingsOpen || ledgerOpen || reviewOpen) {
         return;
       }
@@ -614,15 +538,10 @@ export function SandboxApp({
       unlockAudio();
       const current = sessionRef.current;
       const generation = dealGenerationRef.current;
-      const updater = gradeFlowRef.current!.heroActionUpdater(
-        type,
-        getHeroTurnIdentity(current, generation),
-        generation,
-        { mode, level: current.appliedSettings.coachLevel, answers: coachAnswers, visibleReport: visibleCoachReport },
-      );
-      setSession(updater);
+      const turnKey = getHeroTurnIdentity(current, generation);
+      setSession((prev) => applyGuardedHeroAction(prev, type, turnKey, generation));
     },
-    [unlockAudio, mode, coachAnswers, visibleCoachReport],
+    [unlockAudio],
   );
 
   const handleHeroOutOfTurn = useCallback(
@@ -664,7 +583,6 @@ export function SandboxApp({
   }, [unlockAudio]);
 
   const leaveSession = useCallback(() => {
-    gradeFlowRef.current?.replaceSession();
     audioRef.current?.clearPlayedHistory();
     completedDealKeyRef.current = null;
     dealGenerationRef.current += 1;
@@ -701,8 +619,6 @@ export function SandboxApp({
       appliedSettings: { ...prev.appliedSettings, coachLevel: level },
       pendingSettings: prev.pendingSettings ? { ...prev.pendingSettings, coachLevel: level } : null,
     }));
-    setCoachFeedbackState(EMPTY_FEEDBACK);
-    setCoachAnswers({});
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -754,22 +670,19 @@ export function SandboxApp({
   const handleCloseBoundary = useCallback(() => {
     const visit = seatsVisitRef.current;
     seatsVisitRef.current = null;
-    if (visit && sessionRef.current === visit.opened) setSession(visit.before);
-    else setSeatsClosed(true);
+    const now = sessionRef.current;
+    if (visit && seatsUntouched(visit.opened, now)) {
+      setSession({
+        ...visit.before,
+        lastHandReview: now.lastHandReview,
+        pendingReview: now.pendingReview,
+      });
+    } else setSeatsClosed(true);
   }, []);
 
   useEffect(() => {
     if (session.phase !== 'between-hands') setSeatsClosed(false);
   }, [session.phase]);
-
-  useEffect(() => {
-    if (!clay || !seatsOpen || exchangeOpen || settingsOpen || ledgerOpen || reviewOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') handleCloseBoundary();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [clay, seatsOpen, exchangeOpen, settingsOpen, ledgerOpen, reviewOpen, handleCloseBoundary]);
 
   // Derived table view values
   const heroSeat = activeHand?.seats.find((s) => s.playerId === HERO_PLAYER_ID) ?? null;
@@ -822,34 +735,21 @@ export function SandboxApp({
       ? activeHand.seats
       : (session.boundary?.seats ?? []);
 
-  const use3dTable = renderTableView === undefined && tableMode === '3d';
-  const hasExternalOr3dTable = renderTableView !== undefined || use3dTable;
-  const tableView =
-    renderTableView !== undefined
-      ? renderTableView(
-          buildSandboxTableView(session, validation.callAmount ?? 0, effectiveReducedMotion),
-        )
-      : use3dTable && active
-        ? (
-          <Suspense
-            fallback={
-              <div className="accate-table3d-loading" role="status">
-                Đang tải bàn poker 3D…
-              </div>
-            }
-          >
-            <LazyTable3d
-              phase="decision"
-              highlight={null}
-              spot={toLiveSceneSnapshot(
-                buildSandboxTableView(session, validation.callAmount ?? 0, effectiveReducedMotion),
-              )}
-              reducedMotion={effectiveReducedMotion}
-              onWebglFailed={onWebglFailed}
-            />
-          </Suspense>
-        )
-        : null;
+  const tableView = active ? (
+    <Table3dSlot load={loadSceneTable}>
+      {(Table, onFailed) => (
+        <Table
+          phase="decision"
+          highlight={null}
+          spot={toLiveSceneSnapshot(
+            buildSandboxTableView(session, validation.callAmount ?? 0, effectiveReducedMotion),
+          )}
+          reducedMotion={effectiveReducedMotion}
+          onWebglFailed={onFailed}
+        />
+      )}
+    </Table3dSlot>
+  ) : null;
 
   const canPracticeCurrentSpot =
     onPracticeSpot !== undefined &&
@@ -859,13 +759,6 @@ export function SandboxApp({
     heroSeat !== null &&
     activeHand.activePlayerId === HERO_PLAYER_ID &&
     getLegalActions(activeHand) !== null;
-
-  const importantSpotBanner =
-    !disableMidHandFeedback &&
-    session.appliedSettings.pauseOnImportantSpot &&
-    canPracticeCurrentSpot &&
-    activeHand !== null &&
-    activeHand.currentBet > 0;
 
   const notice = session.statusNotice !== null && (
     <div
@@ -928,10 +821,6 @@ export function SandboxApp({
           pendingSettings={session.pendingSettings}
           isInHand={session.phase === 'in-hand' && session.hand?.phase === 'betting'}
           canUncap={mode === 'sandbox'}
-          hasPracticeSpotCallback={onPracticeSpot !== undefined && !disableMidHandFeedback}
-          tableMode={tableMode}
-          webglAvailable={webglAvailable}
-          onTableModeChange={onTableModeChange}
           onApply={handleApplySettings}
           onTestAudio={handleTestAudio}
           onClose={() => {
@@ -963,10 +852,10 @@ export function SandboxApp({
         />
       )}
       {reviewOpen && session.lastHandReview === null && session.pendingReview && (
-        <div className="sb-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xem lại ván">
-          <div className="sb-modal"><p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
-            <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={() => setReviewOpen(false)}>Đóng</button></div>
-        </div>
+        <Modal label="Xem lại ván" onClose={() => setReviewOpen(false)}>
+          <p role="status">{reviewError ? 'Không thể tính phân tích ván.' : 'Đang tính…'}</p>
+          <button type="button" className="sb-btn sb-btn--ghost sb-btn--sm" onClick={() => setReviewOpen(false)}>Đóng</button>
+        </Modal>
       )}
     </>
   );
@@ -977,17 +866,11 @@ export function SandboxApp({
         className={`accate-sandbox${active ? ' accate-sandbox--clay' : ''}`}
         data-mode={mode}
         data-phase={session.phase}
-        data-table-mode="3d"
       >
         {active && (
-          <Suspense
-            fallback={
-              <div className="accate-table3d-loading" role="status">
-                Đang tải bàn poker 3D…
-              </div>
-            }
-          >
-            <LazyClayTable
+          <Table3dSlot load={loadClayTable}>
+            {(Table, onFailed) => (
+            <Table
               session={session}
               reduced={effectiveReducedMotion}
               paused={exchangeOpen || settingsOpen || ledgerOpen || reviewOpen || seatsOpen}
@@ -995,15 +878,19 @@ export function SandboxApp({
               graded={(report, grade) => {
                 appendSandboxGrade(buildCoachGradeSummary({ report, grade }));
               }}
-              commit={setSession}
+              commit={(next) => {
+                // the table can commit and open "Quản lý ghế" in one click, before React renders again
+                sessionRef.current = next;
+                setSession(next);
+              }}
               fresh={() => {
                 leaveSession();
                 const { appliedSettings, pendingSettings } = sessionRef.current;
                 return applySettingsUpdate(sessionRef.current, pendingSettings ?? appliedSettings, 'new-session');
               }}
               setLevel={handleCoachLevel}
-              setUncapped={mode === 'sandbox' ? handleUncapped : undefined}
-              webglFailed={() => onWebglFailed?.()}
+              setUncapped={handleUncapped}
+              webglFailed={onFailed}
               open={(what) => {
                 if (what === 'exchange') setExchangeOpen(true);
                 else if (what === 'ledger') setLedgerOpen(true);
@@ -1013,18 +900,14 @@ export function SandboxApp({
                 else if (canPracticeCurrentSpot && activeHand) onPracticeSpot(activeHand, HERO_PLAYER_ID);
               }}
             />
-          </Suspense>
+            )}
+          </Table3dSlot>
         )}
         {notice}
         {seatsOpen && (
-          <div
-            className="sb-clay-boundary"
-            onPointerDown={(event) => {
-              if (event.target === event.currentTarget) handleCloseBoundary();
-            }}
-          >
+          <Modal label="Quản lý ghế" size="wide" closeOnBackdrop onClose={handleCloseBoundary}>
             {boundaryPanel}
-          </div>
+          </Modal>
         )}
         {modals}
       </div>
@@ -1033,15 +916,14 @@ export function SandboxApp({
 
   return (
     <div
-      className={`accate-sandbox${hasExternalOr3dTable ? ' accate-sandbox--3d' : ''}${effectiveReducedMotion ? ' is-reduced-motion' : ''}`}
+      className={`accate-sandbox accate-sandbox--3d${effectiveReducedMotion ? ' is-reduced-motion' : ''}`}
       onPointerDown={unlockAudio}
       data-mode={mode}
       data-phase={session.phase}
-      data-table-mode={hasExternalOr3dTable ? '3d' : '2d'}
     >
       <header className="sb-topbar">
         <div className="sb-topbar__title">
-          <h1>{mode === 'tournament' ? 'Accate Tournament' : 'Bàn Sandbox Accate'}</h1>
+          <h1>Accate Tournament</h1>
           <span className="sb-pill sb-pill--street sb-num">
             Ván #{session.handNumber}
             {activeHand
@@ -1079,30 +961,17 @@ export function SandboxApp({
           >
             Sổ phiên
           </button>
-          {!hideTableSettings && <button
+          <button
             type="button"
             className="sb-btn sb-btn--secondary sb-btn--sm"
             onClick={() => setSettingsOpen(true)}
           >
             Cài đặt
-          </button>}
+          </button>
         </nav>
       </header>
 
       {notice}
-
-      {importantSpotBanner && onPracticeSpot && activeHand && (
-        <div className="sb-notice sb-notice--info" role="status">
-          <span>Spot đối mặt cược {activeHand.currentBet} điểm — muốn chuyển nhanh sang Drill?</span>
-          <button
-            type="button"
-            className="sb-btn sb-btn--accent sb-btn--xs"
-            onClick={() => onPracticeSpot(activeHand, HERO_PLAYER_ID)}
-          >
-            Luyện spot này
-          </button>
-        </div>
-      )}
 
       <main className="sb-main">
         <div className="sb-primary-stage">
@@ -1113,15 +982,9 @@ export function SandboxApp({
                 aria-label="Khu vực bài chung và Pot"
                 data-deal-state={dealAnimState}
               >
-                {hasExternalOr3dTable && tableView}
-                {(!hasExternalOr3dTable || potValue > 0 || potSlices.length > 1) && (
+                {tableView}
+                {(potValue > 0 || potSlices.length > 1) && (
                 <div className="sb-pot-display">
-                  {!hasExternalOr3dTable && (
-                  <div className="sb-pot-display__main">
-                    <span className="sb-label">{tTerm('pot', lang)}</span>
-                    <strong className="sb-pot-value sb-num">{formatNumberVi(potValue)}</strong>
-                  </div>
-                  )}
                   {potValue > 0 && (
                     <div className="sb-pot-display__chips">
                       {DENOMINATIONS.map((d) =>
@@ -1146,41 +1009,26 @@ export function SandboxApp({
                 </div>
                 )}
 
-                {!hasExternalOr3dTable && <div className="sb-board" aria-label="5 lá bài chung">
-                  {[0, 1, 2, 3, 4].map((slotIdx) => {
-                    const card = activeHand?.board[slotIdx] ?? null;
-                    return card !== null ? (
-                      <PlayingCard
-                        key={`${session.handNumber}-${slotIdx}-${card.rank}-${card.suit}`}
-                        card={card}
-                        size="lg"
-                        animated={!effectiveReducedMotion}
-                      />
-                    ) : (
-                      <div key={slotIdx} className="sb-board-slot" aria-hidden="true" />
-                    );
-                  })}
-                </div>}
-
+                {((activeHand !== null &&
+                  activeHand.phase === 'betting' &&
+                  activeHand.activePlayerId &&
+                  (activeHand.currentBet > 0 || heroStagingOutOfTurn)) ||
+                  (activeHand !== null && activeHand.phase === 'complete') ||
+                  latestEventText !== null) && (
                 <div className="sb-turn-status" aria-live="polite">
                   {activeHand !== null &&
                     activeHand.phase === 'betting' &&
-                    activeHand.activePlayerId && (
+                    activeHand.activePlayerId &&
+                    (activeHand.currentBet > 0 || heroStagingOutOfTurn) && (
                       <p className="sb-turn-status__primary">
-                        Lượt hiện tại:{' '}
-                        <strong>
-                          {getPlayerName(activeHand.activePlayerId, session.seatProfiles)}
-                        </strong>
                         {activeHand.currentBet > 0 && (
                           <span className="sb-num">
-                            {' '}
-                            · Mức cược: <strong>{activeHand.currentBet}</strong> /{' '}
-                            {formatStreetCap(activeHand.streetCap)}
+                            Cược: <strong>{activeHand.currentBet}</strong>
                           </span>
                         )}
                         {heroStagingOutOfTurn && (
                           <span className="sb-pill sb-pill--pending">
-                            Bot tạm dừng khi bạn đang ghép chip hô sớm
+                            Đang ghép chip hô sớm
                           </span>
                         )}
                       </p>
@@ -1228,22 +1076,11 @@ export function SandboxApp({
                   {latestEventText && (
                     <p className="sb-turn-status__log">{latestEventText}</p>
                   )}
-
-                  {activeHand !== null && (
-                    <p className="sb-turn-status__bank sb-num">
-                      Kho chip: {formatNumberVi(chipValue(activeHand.bank))} ({formatChipBreakdown(activeHand.bank)})
-                    </p>
-                  )}
                 </div>
+                )}
               </section>
             </div>
           </div>
-
-          {mode === 'sandbox' && <CoachPanel turnKey={heroTurnIdentity ?? undefined} level={session.appliedSettings.coachLevel}
-            onLevel={handleCoachLevel} pot={potValue} call={validation.callAmount ?? 0} street={activeHand?.street ?? null}
-            handInProgress={session.phase === 'in-hand'} active={isHeroTurn} answers={coachAnswers} onAnswers={setCoachAnswers}
-            report={visibleCoachReport} feedback={coachFeedback} previousFeedback={previousCoachFeedback} progress={coachProgress} error={showCoach && coachResult?.key === heroTurnIdentity && !!coachResult.error}
-            playerNames={Object.fromEntries(Object.values(session.seatProfiles).map((profile) => [profile.playerId, profile.displayName]))} />}
 
           {session.phase === 'in-hand' && activeHand !== null ? (
             <HeroControls
@@ -1259,7 +1096,7 @@ export function SandboxApp({
               pendingHeroLeave={session.pendingHeroLeave}
               isAwaitingPayout={activeHand.phase === 'awaiting-payout'}
               isHandComplete={activeHand.phase === 'complete'}
-              disableMidHandFeedback={disableMidHandFeedback || (mode === 'sandbox' && session.appliedSettings.coachLevel !== 'show')}
+              disableMidHandFeedback={disableMidHandFeedback}
               timerSlot={timerSlot}
               canPracticeSpot={canPracticeCurrentSpot}
               onStageChip={handleStageChip}

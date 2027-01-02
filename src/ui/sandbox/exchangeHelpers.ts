@@ -3,7 +3,6 @@ import {
   chipValue,
   defaultBreakdown,
   DENOMINATIONS,
-  emptyChips,
   planFiveChipSwap,
   planPotPayouts,
   subtractChips,
@@ -272,8 +271,4 @@ export function isValidCustomExchange(
     }
   }
   return { ok: true };
-}
-
-export function emptyExchangeSelection(): ChipCounts {
-  return emptyChips();
 }

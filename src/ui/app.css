@@ -1,3 +1,7 @@
+:root {
+  color-scheme: dark;
+}
+
 body {
   margin: 0;
   background: #101815;
@@ -23,12 +27,6 @@ body {
   gap: 8px;
 }
 
-.accate-table-toggle {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .accate-mode-nav button {
   min-height: 44px;
   padding: 8px 14px;
@@ -43,11 +41,6 @@ body {
 .accate-mode-nav button[aria-pressed='true'] {
   border-color: #edc28d;
   color: #edc28d;
-}
-
-.accate-mode-nav button:disabled {
-  opacity: 0.48;
-  cursor: not-allowed;
 }
 
 .accate-mode-nav button:focus-visible {
@@ -113,13 +106,6 @@ body {
   }
 }
 
-.accate-webgl-note {
-  color: #f4c668;
-  font-size: 0.82rem;
-  font-weight: 500;
-  line-height: 1.35;
-}
-
 .accate-app-status {
   margin: 24px 12px;
   color: #f5eee2;
@@ -128,8 +114,10 @@ body {
 
 .accate-table3d-loading {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 14px;
   width: 100%;
   min-height: 310px;
   aspect-ratio: 4 / 3;
@@ -141,6 +129,26 @@ body {
   font: 600 0.95rem/1.4 system-ui, sans-serif;
 }
 
+.accate-table3d-loading p {
+  margin: 0;
+}
+
+.accate-table3d-loading button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid #42564b;
+  border-radius: 8px;
+  background: #1b2923;
+  color: #f5eee2;
+  font: inherit;
+  cursor: pointer;
+}
+
+.accate-table3d-loading button:focus-visible {
+  outline: 2px solid #edc28d;
+  outline-offset: 2px;
+}
+
 @media (max-width: 480px) {
   .accate-mode-nav {
     padding: 6px 8px;
@@ -148,12 +156,36 @@ body {
     font-size: 0.84rem;
   }
 
-  .accate-mode-nav button {
-    padding: 8px 10px;
+  /* the four tabs and the hide button share one row */
+  .accate-mode-nav {
+    flex-wrap: nowrap;
+  }
+
+  .accate-mode-nav__tabs {
+    flex: 1;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .accate-mode-nav__tabs button {
+    flex: 1 1 auto;
+    padding: 8px 4px;
+    white-space: nowrap;
+  }
+
+  .accate-mode-nav .accate-nav-hide {
+    flex: none;
+    width: 40px;
   }
 
   .accate-table3d-loading {
     aspect-ratio: 6 / 5;
     border-radius: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .accate-mode-nav {
+    font-size: 0.76rem;
   }
 }

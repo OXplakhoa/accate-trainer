@@ -107,8 +107,12 @@
 :where(.clay-table) #stage:active {
   cursor: grabbing;
 }
+/* The renderer only sizes the buffer (stage x pixel ratio), so CSS has to stretch the canvas to
+   the stage. Said here because drillScene.css, which also says it, loads only with the Drill. */
 :where(.clay-table) #stage canvas {
   display: block;
+  width: 100%;
+  height: 100%;
 }
 :where(.clay-table) #loading {
   position: absolute;
@@ -302,15 +306,13 @@
 :where(.clay-table) #moves button:active:not(:disabled),
 :where(.clay-table) #undo:active,
 :where(.clay-table) #next:active,
-:where(.clay-table) #peek[data-held='1'],
-:where(.clay-table) #spy button[data-held='1'] {
+:where(.clay-table) #peek[data-held='1'] {
   transform: scale(0.96);
   transition-duration: 0.07s;
 }
 :where(.clay-table) #undo,
 :where(.clay-table) #next,
-:where(.clay-table) #peek,
-:where(.clay-table) #spy button {
+:where(.clay-table) #peek {
   transition:
     transform 0.16s cubic-bezier(0.23, 1, 0.32, 1),
     background 0.16s,
@@ -436,7 +438,7 @@
 :where(.clay-table) #why[hidden] {
   display: none;
 }
-:where(.clay-table) #new {
+:where(.clay-table) :is(#new, #khoe) {
   min-height: 52px;
   padding: 0 20px;
   border-radius: calc(var(--r) - 2px);
@@ -445,7 +447,7 @@
   font-weight: 700;
   font-size: 18px;
 }
-[data-ui='phan'] #new {
+[data-ui='phan'] :is(#new, #khoe) {
   border-radius: 999px;
 }
 :where(.clay-table) #swap {
@@ -466,34 +468,6 @@
   z-index: 20;
   padding: 0 24px;
   text-align: center;
-}
-:where(.clay-table) #spy {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  right: 12px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  pointer-events: none;
-}
-:where(.clay-table) #spy span {
-  display: none;
-}
-:where(.clay-table) #spy button {
-  pointer-events: auto;
-  width: 56px;
-  height: 72px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r);
-  background: var(--surf);
-  color: var(--ink);
-  touch-action: none;
-}
-:where(.clay-table) #spy button[data-held='1'] {
-  background: var(--accent);
-  color: var(--on);
 }
 
 /* Gạch: one solid bar, name and action over each head */
@@ -853,8 +827,7 @@
   outline: 3px solid var(--accent);
   outline-offset: 1px;
 }
-:where(.clay-table) #theme-t,
-:where(.clay-table) #voice-t {
+:where(.clay-table) #theme-t {
   color: var(--ink);
 }
 :where(.clay-table) #panel footer {
@@ -891,7 +864,7 @@
     min-height: 60px;
     box-shadow: 0 10px 24px -6px #000a;
   }
-  .clay-table[data-panel='open'] :is(#dock, #spy) {
+  .clay-table[data-panel='open'] #dock {
     right: 316px;
   }
   .clay-table[data-panel='open'] #result {
@@ -1734,7 +1707,7 @@
     inset 0 0 14px #ffffff1c;
   --lift: 0 14px 30px -12px #0009;
 }
-.clay-table.clay-table[data-kinh] :is(#dock, #result, #toggle, #room-snd) {
+.clay-table.clay-table[data-kinh] :is(#dock, #result, #toggle, #room-snd, #tidy) {
   --ink: #fff;
   --mute: #ffffffd1;
   --up: #ffffff24;
@@ -1746,6 +1719,7 @@
     #peek,
     #toggle,
     #room-snd,
+    #tidy,
     #swap,
     #result,
     #coach:not([data-kind='phieu']) .head,
@@ -1861,7 +1835,7 @@
 }
 
 /* corners */
-.clay-table.clay-table[data-kinh] :is(#peek, #toggle, #room-snd) {
+.clay-table.clay-table[data-kinh] :is(#peek, #toggle, #room-snd, #tidy) {
   border-radius: 999px;
 }
 .clay-table.clay-table[data-kinh] #peek[data-held='1'] {
@@ -1897,10 +1871,50 @@
 .clay-table[data-panel='open'] #room-snd {
   right: 332px;
 }
+/* beside the peanut bowl: the top edge belongs to the seats, whose chip counts sit there */
+:where(.clay-table) #tidy {
+  position: absolute;
+  right: calc(12px + env(safe-area-inset-right));
+  top: 42%;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  opacity: 0;
+  transform: scale(0.9);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out,
+    visibility 0s linear 180ms,
+    right 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+:where(.clay-table) #tidy[data-on='1'] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out,
+    visibility 0s,
+    right 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.clay-table[data-panel='open'] #tidy {
+  right: 328px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.clay-table) #tidy {
+    transform: none !important;
+    transition-delay: 0s !important;
+  }
+}
 .clay-table.clay-table[data-kinh] #result {
   border-radius: 26px;
 }
-.clay-table.clay-table[data-kinh] #result :is(#next, #new) {
+.clay-table.clay-table[data-kinh] #result :is(#next, #new, #khoe) {
   border-radius: 999px;
   text-shadow: none;
 }
@@ -2338,7 +2352,7 @@
   outline-offset: -3px;
 }
 
-.clay-table.clay-table[data-kinh] :is(#moves button, #peek, #next, #new) {
+.clay-table.clay-table[data-kinh] :is(#moves button, #peek, #next, #new, #khoe) {
   position: relative;
 }
 
@@ -2346,14 +2360,14 @@
    The light is a pseudo-element that only moves and fades, so the blur behind the glass is never
    painted again for a hover. */
 .clay-table.clay-table[data-kinh]
-  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new) {
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new, #khoe) {
   transition:
     transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 160ms ease,
     color 160ms ease;
 }
 .clay-table.clay-table[data-kinh]
-  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new)::after {
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #tidy, #next, #new, #khoe)::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -2367,22 +2381,22 @@
   pointer-events: none;
 }
 .clay-table.clay-table[data-kinh]
-  :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new):active:not(:disabled) {
+  :is(#moves button, #undo, #peek, #toggle, #room-snd, #tidy, #next, #new, #khoe):active:not(:disabled) {
   transform: scale(0.97);
 }
 @media (hover: hover) and (pointer: fine) {
   .clay-table.clay-table[data-kinh]
-    :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new):hover:not(:disabled)::after {
+    :is(#moves button, #undo, #peek, #toggle, #room-snd, #tidy, #next, #new, #khoe):hover:not(:disabled)::after {
     opacity: 1;
   }
   .clay-table.clay-table[data-kinh]
-    :is(#moves button, #next, #new):hover:not(:disabled):not(:active) {
+    :is(#moves button, #next, #new, #khoe):hover:not(:disabled):not(:active) {
     transform: translateY(-2px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .clay-table.clay-table[data-kinh]
-    :is(#moves button, #undo, #peek, #toggle, #room-snd, #next, #new) {
+    :is(#moves button, #undo, #peek, #toggle, #room-snd, #tidy, #next, #new, #khoe) {
     transform: none !important;
   }
 }
@@ -2503,4 +2517,98 @@
 /* graded: right and wrong keep their own colours */
 .clay-table.clay-table[data-kinh] #coach :is(.slide, .got):is(.ok, .bad) b {
   color: inherit;
+}
+
+/* PROTOTYPE: showing the cards is the fun option after everyone folds, so it looks like one */
+.clay-table #khoe,
+#khoe {
+  background: #e9b949;
+  color: #2a1a08;
+  border-color: #f6d583;
+}
+
+/* ── the action bar on narrower tables: the number goes under its word, so four moves fit the row ── */
+@media (max-width: 1400px) {
+  .clay-table.clay-table[data-kinh][data-ui] #moves button {
+    flex-direction: column;
+    gap: 3px;
+    min-width: 76px;
+    padding: 0 10px;
+    font-size: 16px;
+  }
+  .clay-table.clay-table[data-kinh][data-ui] #moves #main {
+    min-width: 96px;
+  }
+  .clay-table.clay-table[data-kinh][data-ui] #moves #raise {
+    min-width: 90px;
+  }
+  .clay-table.clay-table[data-kinh][data-ui] #moves button b {
+    font-size: 17px !important;
+  }
+}
+/* chips, moves and your own stack share one row: the bar goes left to leave the stack its corner */
+@media (min-width: 901px) and (max-width: 1190px) {
+  :where(.clay-table) #actions {
+    align-self: flex-start;
+  }
+  /* too narrow to shrink beside the open panel: the panel lies over the bar's end instead */
+  .clay-table[data-panel='open'] #dock {
+    right: 0;
+  }
+}
+@media (min-width: 901px) and (max-width: 1000px) {
+  .clay-table.clay-table[data-kinh] #peek {
+    font-size: 0;
+    gap: 0;
+    width: 60px;
+    padding: 0;
+    justify-content: center;
+  }
+  :where(.clay-table) #mine span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .clay-table.clay-table[data-kinh][data-ui] #moves button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 6px;
+  }
+  .clay-table.clay-table[data-kinh][data-ui] #moves #raise {
+    min-width: 0;
+  }
+  /* beside the peek button, off the two cards */
+  :where(.clay-table) #own {
+    flex-direction: row-reverse;
+    align-items: center;
+  }
+  /* undo joins the chip row, clear of the coach strip above the bar */
+  .clay-table.clay-table[data-kinh] #actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .clay-table.clay-table[data-kinh] #undo {
+    position: static;
+    min-width: 56px;
+    margin: 0;
+    padding: 0 4px;
+  }
+  :where(.clay-table) #moves {
+    grid-column: 1 / -1;
+  }
+  .clay-table.clay-table[data-kinh] #room-snd {
+    right: calc(72px + env(safe-area-inset-right));
+  }
+}
+@media (max-width: 380px) {
+  .clay-table.clay-table[data-kinh] #peek {
+    padding: 0 12px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .clay-table.clay-table #coach:not([data-kind='phieu']) :is(.head, .line1) {
+    gap: 6px;
+    font-size: 15px;
+  }
 }

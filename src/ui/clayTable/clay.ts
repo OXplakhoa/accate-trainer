@@ -10,6 +10,7 @@ import cao from './assets/models/cao.glb?url';
 import chipUrl from './assets/models/chip.glb?url';
 import da from './assets/models/da.glb?url';
 import daiGia from './assets/models/dai-gia.glb?url';
+import dau from './assets/models/dau.glb?url';
 import dien from './assets/models/dien.glb?url';
 import ghe from './assets/models/ghe.glb?url';
 import nong from './assets/models/nong.glb?url';
@@ -25,6 +26,7 @@ const MODELS: Record<string, string> = {
   chip: chipUrl,
   da,
   'dai-gia': daiGia,
+  dau,
   dien,
   ghe,
   nong,
@@ -183,6 +185,8 @@ export function stepLids(joints: RivalFigureJoints, id: string) {
 /** The new bodies have narrower shoulders; the game's arm solver starts from wherever this puts them. */
 export const shX = (id: string, x: number) => lidInfo[id]?.shoulder?.[0] || x;
 export const shY = (id: string, y: number) => lidInfo[id]?.shoulder?.[1] || y;
+/** One loaded model part by name (prototype props). */
+export const clayGeo = (id: string, part: string) => bank[id]![part]!;
 /** Swap every mesh whose name the model provides; `on = false` puts the original geometry back. */
 export function dress(root: THREE.Object3D, id: string, on: boolean) {
   const geos = bank[id];

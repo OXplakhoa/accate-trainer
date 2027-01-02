@@ -95,7 +95,7 @@ export function TableSeat({
           <div className="sb-seat__avatar-wrap">
             <RivalAvatar rivalId={rivalMetadata?.rivalId ?? null} isTilted={isTilted} size={36} />
             {isDealer && (
-              <span className="sb-badge sb-badge--dealer" title="Dealer">
+              <span className="sb-badge sb-badge--dealer">
                 D
               </span>
             )}
@@ -104,23 +104,19 @@ export function TableSeat({
             <div className="sb-seat__name-row">
               <span className="sb-seat__name">{displayName}</span>
               {isOpener && (
-                <span className="sb-badge sb-badge--opener" title="Người mở lời ván này">
+                <span className="sb-badge sb-badge--opener">
                   Mở lời
                 </span>
               )}
             </div>
-            {rivalMetadata !== null ? (
-              <div className="sb-seat__style" title={rivalMetadata.styleSummaryVi}>
+            {rivalMetadata !== null && (
+              <div className="sb-seat__style">
                 <span className="sb-seat__style-label">{rivalMetadata.styleLabel}</span>
                 {rivalMetadata.rivalId === 'nong' && isTilted && (
                   <span className="sb-badge sb-badge--tilt" role="status">
                     {rivalMetadata.publicStatusLabelVi}
                   </span>
                 )}
-              </div>
-            ) : (
-              <div className="sb-seat__style">
-                <span className="sb-seat__style-label">Người chơi chính</span>
               </div>
             )}
           </div>
@@ -166,9 +162,6 @@ export function TableSeat({
             )
           )}
         </div>
-        {rivalMetadata !== null && (
-          <p className="sb-seat__style-summary">{rivalMetadata.styleSummaryVi}</p>
-        )}
       </div>
 
       {hasFooterPills && (

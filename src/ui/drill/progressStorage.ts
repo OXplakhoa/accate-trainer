@@ -1,6 +1,9 @@
 import { DRILL_STORAGE_KEY, createInitialDrillPersistedState, type DrillPersistedState } from '../../engine/drill';
 import type { CoachGradeSummary } from '../../engine';
 
+/** localStorage is small and read whole on every save, so only recent grades are kept */
+const MAX_SANDBOX_GRADES = 500;
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 function browserStore(): Store | null {
   try { return typeof window === 'undefined' ? null : window.localStorage; } catch { return null; }
@@ -42,7 +45,7 @@ export function appendSandboxGrade(grade: CoachGradeSummary, store: Store | null
     if (!existing || existing.version !== 1 || !Array.isArray(existing.attempts)) return;
     const sandboxGrades = gradesFromData(existing);
     if (sandboxGrades === null) return;
-    store?.setItem(DRILL_STORAGE_KEY, JSON.stringify({ ...existing, sandboxGrades: [...sandboxGrades, grade] }));
+    store?.setItem(DRILL_STORAGE_KEY, JSON.stringify({ ...existing, sandboxGrades: [...sandboxGrades, grade].slice(-MAX_SANDBOX_GRADES) }));
   } catch { /* Storage may be unavailable. */ }
 }
 export function saveProgressState(state: DrillPersistedState, reset = false): boolean {

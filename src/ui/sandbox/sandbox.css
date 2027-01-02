@@ -352,14 +352,6 @@
   color: var(--sb-text-muted);
 }
 
-.accate-sandbox .sb-seat__style-summary {
-  display: none;
-  margin: 0;
-  font-size: 0.76rem;
-  color: var(--sb-text-muted);
-  line-height: 1.35;
-}
-
 .accate-sandbox .sb-chip-pill {
   display: inline-flex;
   align-items: center;
@@ -502,40 +494,12 @@
   gap: 6px;
 }
 
-.accate-sandbox .sb-pot-display__main {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.accate-sandbox .sb-pot-value {
-  font-size: 1.55rem;
-  font-weight: 800;
-  color: var(--sb-accent);
-}
-
 .accate-sandbox .sb-pot-display__chips,
 .accate-sandbox .sb-side-pots {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
-}
-
-/* Playing Cards */
-.accate-sandbox .sb-board {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.accate-sandbox .sb-board-slot {
-  width: 58px;
-  height: 82px;
-  border-radius: 8px;
-  border: 1.5px dashed rgba(245, 238, 226, 0.24);
-  background: rgba(16, 24, 21, 0.25);
 }
 
 .accate-sandbox .sb-card {
@@ -681,11 +645,6 @@
   color: var(--sb-text-muted);
 }
 
-.accate-sandbox .sb-turn-status__bank {
-  font-size: 0.78rem;
-  color: var(--sb-text-muted);
-}
-
 /* Hero Console */
 .accate-sandbox .sb-hero-console,
 .accate-sandbox .sb-boundary-panel {
@@ -808,7 +767,7 @@
 .accate-sandbox .sb-staged-tray {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   gap: 6px;
 }
 
@@ -896,12 +855,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.accate-sandbox .sb-oot-prefix {
-  font-weight: 700;
-  color: var(--sb-accent);
-  font-size: 0.88rem;
 }
 
 .accate-sandbox .sb-console-banner {
@@ -1086,12 +1039,20 @@
 .accate-sandbox .sb-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  color: inherit;
   background: rgba(7, 12, 10, 0.78);
-  display: flex;
   align-items: center;
   justify-content: center;
   padding: 14px;
+}
+
+.accate-sandbox .sb-modal-backdrop[open] {
+  display: flex;
 }
 
 .accate-sandbox .sb-modal {
@@ -1116,15 +1077,15 @@
 
 .accate-sandbox .sb-modal__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--sb-border);
 }
 
 .accate-sandbox .sb-modal__header h2 {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 1.08rem;
 }
 
@@ -1407,7 +1368,7 @@
 
 /* Hand Review */
 .accate-sandbox .sb-review-outcome {
-  margin: 0;
+  margin: 4px 0 0;
   color: var(--sb-accent);
   font-size: 0.9rem;
   font-weight: 600;
@@ -1776,24 +1737,10 @@
     gap: 6px 10px;
   }
 
-  .accate-sandbox .sb-pot-value {
-    font-size: 1.25rem;
-  }
-
-  .accate-sandbox .sb-board {
-    flex-wrap: nowrap;
-    gap: 5px;
-  }
-
   .accate-sandbox .sb-card--lg {
     width: 48px;
     height: 68px;
     font-size: 0.88rem;
-  }
-
-  .accate-sandbox .sb-board-slot {
-    width: 48px;
-    height: 68px;
   }
 
   .accate-sandbox .sb-turn-status {
@@ -1806,10 +1753,6 @@
 
   .accate-sandbox .sb-turn-status__log {
     font-size: 0.77rem;
-  }
-
-  .accate-sandbox .sb-turn-status__bank {
-    font-size: 0.72rem;
   }
 
   /* Compact mobile Hero Console so board + essential actions stay on opening screen */
@@ -1884,11 +1827,6 @@
   .accate-sandbox .sb-validation-hint {
     font-size: 0.78rem;
     line-height: 1.3;
-  }
-
-  /* Chips and buttons follow the table; the number panel comes after them */
-  .accate-sandbox .sb-primary-stage > .sb-coach {
-    order: 1;
   }
 
   /* Fixed, not sticky: with the browser's address bar open the console starts below the first screen,
@@ -1986,10 +1924,6 @@
     display: flex;
   }
 
-  .accate-sandbox .sb-seat__style-summary {
-    display: block;
-  }
-
   .accate-sandbox .sb-exchange-selectors,
   .accate-sandbox .sb-exchange-grid {
     grid-template-columns: 1fr;
@@ -2026,19 +1960,10 @@
     padding: 7px 5px;
   }
 
-  .accate-sandbox .sb-board {
-    gap: 4px;
-  }
-
   .accate-sandbox .sb-card--lg {
     width: 44px;
     height: 62px;
     font-size: 0.78rem;
-  }
-
-  .accate-sandbox .sb-board-slot {
-    width: 44px;
-    height: 62px;
   }
 
   .accate-sandbox .sb-hero-console,
@@ -2080,25 +2005,6 @@
   .accate-sandbox .sb-card-strip {
     gap: 4px;
   }
-}
-.accate-sandbox .sb-coach { background: #173b31; color: #f5eee2; border: 1px solid #b79b6e; border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
-.accate-sandbox .sb-coach__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
-.accate-sandbox .sb-coach h2 { margin: 0; font-size: 1rem; }
-.accate-sandbox .sb-coach p { margin: 6px 0; }
-.accate-sandbox .sb-coach .sb-coach__prev { margin: 2px 0; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* color-scheme themes the parts CSS cannot reach: option list and number spinner */
-.accate-sandbox .sb-coach select, .accate-sandbox .sb-coach input { color-scheme: dark; min-height: 36px; color: var(--sb-text); background: var(--sb-bg); border: 1px solid var(--sb-border-strong); border-radius: 8px; padding: 5px 10px; font: inherit; font-variant-numeric: tabular-nums; }
-.accate-sandbox .sb-coach select:hover, .accate-sandbox .sb-coach input:hover { border-color: var(--sb-accent); }
-.accate-sandbox .sb-coach input[aria-invalid='true'] { border-color: var(--sb-warning); }
-.accate-sandbox .sb-coach__inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: start; }
-.accate-sandbox .sb-coach__field, .accate-sandbox .sb-coach__inputs label { display: grid; gap: 3px; }
-.accate-sandbox .sb-coach__inputs small { color: var(--sb-warning); line-height: 1.3; }
-.accate-sandbox .sb-coach__summary p { margin: 2px 0; }
-.accate-sandbox .sb-coach__summary details { margin-top: 2px; }
-.accate-sandbox .sb-coach__inputs input { width: 100%; min-width: 0; box-sizing: border-box; }
-.accate-sandbox .sb-pill-btn--wide {
-  padding: 6px 12px;
-  min-height: 44px;
 }
 
 .accate-sandbox .sb-pill-btn:disabled {
@@ -2146,7 +2052,6 @@
     grid-row: 1 / span 2;
   }
 
-  .accate-sandbox.accate-sandbox--3d .sb-primary-stage > .sb-coach,
   .accate-sandbox.accate-sandbox--3d .sb-primary-stage > .sb-hero-console,
   .accate-sandbox.accate-sandbox--3d .sb-primary-stage > .sb-boundary-panel {
     grid-column: 2;
@@ -2158,34 +2063,6 @@
 
   .accate-sandbox.accate-sandbox--3d .sb-seats-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .accate-sandbox .sb-coach {
-    padding: 8px 10px;
-    font-size: 0.85rem;
-  }
-
-  .accate-sandbox .sb-coach p {
-    margin: 3px 0;
-  }
-
-  /* 16px keeps iOS Safari from zooming the page when a field gets focus */
-  .accate-sandbox .sb-coach select,
-  .accate-sandbox .sb-coach input {
-    min-height: 44px;
-    font-size: 16px;
-  }
-
-  .accate-sandbox .sb-coach__inputs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .accate-sandbox .sb-coach__inputs small {
-    font-size: 0.72rem;
-    line-height: 1.2;
   }
 }
 
@@ -2209,6 +2086,16 @@
   inset: 0;
 }
 
+.accate-sandbox--clay > .accate-table3d-loading {
+  position: absolute;
+  inset: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
 .accate-sandbox--clay > .sb-notice {
   position: absolute;
   z-index: 20;
@@ -2219,19 +2106,9 @@
   background: var(--sb-panel);
 }
 
-.accate-sandbox--clay .sb-clay-boundary {
-  position: absolute;
-  z-index: 10;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
+.accate-sandbox .sb-modal > .sb-boundary-panel {
+  border: 0;
   overflow: auto;
-  background: rgba(7, 12, 10, 0.78);
-}
-
-.accate-sandbox--clay .sb-clay-boundary > * {
-  width: min(720px, 100%);
 }
 
 .accate-sandbox .sb-boundary-panel:has(> .sb-boundary-panel__close) {
@@ -2271,5 +2148,11 @@
 @media (hover: hover) and (pointer: fine) {
   .accate-sandbox .sb-boundary-panel__close:hover {
     background: rgba(255, 255, 255, 0.2);
+  }
+}
+
+@media (pointer: coarse) {
+  .accate-sandbox.accate-sandbox :is(.sb-btn, .sb-topbar__actions .sb-btn--sm, .sb-hero-utility .sb-btn, .sb-seats-panel__expand-all, [aria-label^='Xem chi tiết chip']) {
+    min-height: 44px;
   }
 }

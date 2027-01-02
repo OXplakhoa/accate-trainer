@@ -231,6 +231,10 @@ vi.mock('../../../src/ui/clayTable/coachUi', () => ({
     draw: vi.fn(),
   })),
 }));
+// The animal interactions need a real 3D scene and have nothing to do with the pot label.
+vi.mock('../../../src/ui/clayTable/protoAnimals', () => ({
+  makeAnimals: vi.fn(() => ({ dispose: vi.fn() })),
+}));
 vi.mock('../../../src/ui/clayTable/scene', () => ({
   KNOCK: [180, 315] as const,
   makeScene: vi.fn((_el: unknown, firstSpot: SceneTableSnapshot) => {

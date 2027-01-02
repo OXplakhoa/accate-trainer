@@ -21,12 +21,15 @@ import {
   type Pay,
 } from './change';
 import { SHELL } from './shell';
+import { makeAnimals } from './protoAnimals'; // PROTOTYPE
 import { uncalled, winLines } from './winReason';
 import * as G from '../sandbox/controller';
 import { buildSandboxTableView } from '../sandbox/tableView';
 import { toLiveSceneSnapshot } from '../liveSandbox3d/snapshot';
 import type { CoachLevel, SandboxSessionState } from '../sandbox/types';
 import type { ChipCounts, CoachAction, Denomination, HandTimelineEvent } from '../../engine';
+import { ROOMS, SEAT_NAMES_VI as NAME } from '../table3d/cast';
+import { keepKeyboardFocus } from '../table3d/keyboardFocus';
 import './clayTable.css';
 
 /** the table always draws a live hand, never the drill's bare demo spot */
@@ -55,18 +58,6 @@ export interface ClayTable {
   dispose(): void;
 }
 
-const NAME: Record<string, string> = {
-  hero: 'Bạn',
-  da: 'Đá',
-  ca: 'Cá',
-  cao: 'Cáo',
-  soi: 'Sói',
-  dien: 'Điên',
-  'dai-gia': 'Đại gia',
-  tho: 'Thỏ',
-  bay: 'Bẫy',
-  nong: 'Nóng',
-};
 const DENOMS = [5, 10, 50, 100] as const;
 type ActionEvent = Extract<HandTimelineEvent, { type: 'player-action' }>;
 const THUMB = import.meta.glob<string>('./assets/themes/*.jpg', {
@@ -75,16 +66,7 @@ const THUMB = import.meta.glob<string>('./assets/themes/*.jpg', {
   import: 'default',
 });
 const GROUPS: Record<string, [string, string][]> = {
-  phong: [
-    ['lounge', 'Nhung đỏ'],
-    ['cellar', 'Hầm rượu'],
-    ['train', 'Tàu đêm'],
-    ['cafe', 'Cà phê'],
-    ['mua', 'Mái hiên mưa'],
-    ['living', 'Phòng khách'],
-    ['rooftop', 'Hoàng hôn'],
-    ['viahe', 'Vỉa hè'],
-  ],
+  phong: ROOMS,
   so: [
     ['tat', 'Tắt'],
     ['tu', 'Tự tính'],
@@ -568,16 +550,22 @@ export async function mountClayTable(
     }
     return nextPlan;
   }
-  /** `make` runs after the shuffle, so a setting changed meanwhile is not undone by the new hand */
+  /**
+   * `make` runs after the shuffle, so a setting changed meanwhile is not undone by the new hand.
+   * If the owner loaded another hand or session during the shuffle, there is nothing left to deal.
+   */
   function deal(make: () => SandboxSessionState | null) {
+    const from = s;
     shuffling = true;
     coach.clear();
     paint();
+    spaceUp(); // Space still held down from the last hand must not count as held in the next one
     T.setPeek(false);
     snd.playMuck(0);
     T.shuffle(
       () => {
         shuffling = false;
+        if (!sameHand(from, s)) return paint();
         const next = make();
         if (!next) return paint();
         gate = nextFor = nextPlan = null;
@@ -773,6 +761,7 @@ export async function mountClayTable(
 
   let resultFor = '',
     live = false;
+  const keepFocus = keepKeyboardFocus(root, ['next', 'main'], signal);
   function paint() {
     const h = s.hand,
       v = G.getHeroActionValidation(s),
@@ -834,7 +823,7 @@ export async function mountClayTable(
           : min
             ? `min ${min}`
             : capped
-              ? `đã chạm cap ${h.streetCap}`
+              ? `cap ${h.streetCap}`
               : '';
       const all = wholeStack();
       $<HTMLButtonElement>('allin').disabled = !all;
@@ -843,7 +832,7 @@ export async function mountClayTable(
       $('allin-n').textContent = all
         ? String(all.chips)
         : (st?.streetContribution ?? 0) + sum(st?.stack) > h.streetCap
-          ? `vướng cap ${h.streetCap}`
+          ? `cap ${h.streetCap}`
           : '';
       $('fold-t').textContent = foldAsk ? 'Fold thật?' : 'Fold';
       $<HTMLButtonElement>('fold').disabled = !v.canFold;
@@ -917,6 +906,7 @@ export async function mountClayTable(
     const own = spot?.live?.seats.find((x) => x.id === 'hero');
     $('mine').hidden = !own;
     $('mine-n').textContent = String(sum(own?.stackChips));
+    keepFocus();
   }
   // ── action labels over heads ─────────────────────────────────────────
   const plates = new Map<string, HTMLElement>();
@@ -1035,12 +1025,42 @@ export async function mountClayTable(
         plate(id, el);
       }
   }
+  /* PROTOTYPE: stare, peanuts, showing a bluff */
+  const animals = makeAnimals({
+    T,
+    root,
+    stage: $('stage'),
+    reduced,
+    signal,
+    name: (id) => NAME[id] ?? id,
+    pan,
+    grumble: (id) => say(id, 'spied', pan(id), 200),
+    knock: (p, vol, r) => snd.playNut(p, vol, r),
+    flip: () => snd.playPeek(),
+    hiss: (p, ms, vol, whistle) => snd.playHiss(p, ms, vol, whistle),
+    clack: (vol, p) => snd.playChip(vol, p),
+    riffle: (n, p) => snd.playChipStack(n, p),
+    hand: () => (s.hand ? `${s.sessionSeed}:${s.handNumber}` : ''),
+    wonByFold() {
+      const o = s.hand?.outcome,
+        me = seatOf('hero');
+      if (o?.kind !== 'fold-win' || o.winnerId !== 'hero' || !me || $('result').hidden) return null;
+      return {
+        mine: me.holeCards,
+        board: s.hand!.board,
+        folded: s.hand!.seats.filter((x) => x.status === 'folded').map((x) => x.playerId),
+      };
+    },
+  });
   T.onFrame((now) => {
     step(now);
     syncPlates();
     drawBets(now);
     const W = host.clientWidth,
       H = host.clientHeight;
+    // the two round buttons in the top right corner; nothing else sits there once the panel is open
+    const corner = panelOpen() ? 0 : W < 761 ? 132 : 218,
+      cornerBottom = 64;
     const put: { el: HTMLElement; x: number; y: number; w: number; h: number; ok: boolean }[] = [];
     for (const [id, el] of plates) {
       const l = T.layout(id);
@@ -1057,10 +1077,8 @@ export async function mountClayTable(
         ? W > 900
           ? 316
           : 0
-        : (H < 520 || W > 760) && x + w > W - (W < 761 ? 76 : 218)
-          ? W < 761
-            ? 76
-            : 218
+        : H < 520 && x + w > W - corner
+          ? corner
           : 0;
       put.push({
         el,
@@ -1068,10 +1086,8 @@ export async function mountClayTable(
         h: el.offsetHeight + 4,
         x: Math.max(w, Math.min(W - w - right, x)),
         y: Math.max(
-          !panelOpen() && H >= 520 && W <= 760 && x + w > W - (W < 761 ? 76 : 218)
-            ? W < 761
-              ? 100
-              : 124
+          corner && H >= 520 && x + w > W - corner
+            ? cornerBottom + el.offsetHeight + 6
             : Math.max(44, el.offsetHeight + 6),
           y,
         ),
@@ -1089,7 +1105,10 @@ export async function mountClayTable(
         );
         if (!hit) break;
         const nx = hit.x + hit.w + p.w - 7,
-          lim = W - p.w - (panelOpen() && W > 900 ? 316 : 0);
+          lim =
+            W -
+            p.w -
+            (panelOpen() && W > 900 ? 316 : p.y - p.h < cornerBottom ? corner : 0);
         if (nx <= lim && nx - p.x < 70) p.x = nx;
         else p.y = hit.y + Math.max(hit.h, p.h);
       }
@@ -1584,6 +1603,7 @@ export async function mountClayTable(
         paint();
       } else {
         if (!sameHand(s, next)) {
+          foldAsk = allinAsk = false; // a "Fold thật?" from the old hand must not confirm a fold in this one
           coach.clear();
           heardHand = -1;
           turnKey = '';
@@ -1614,6 +1634,7 @@ export async function mountClayTable(
       lensWatch.disconnect();
       coach.clear();
       onTouch(() => {});
+      animals.dispose();
       T.dispose();
       stopVoices();
       stopSound();

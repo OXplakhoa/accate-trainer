@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SPOT, type LiveSceneDetails, type SceneTableSnapshot } from '../../../src/ui/drill3d/contract';
 import { DrillScene } from '../../../src/ui/drill3d/scene/DrillScene';
-import { FallbackScene } from '../../../src/ui/drill3d/scene/FallbackScene';
 import {
   getCharacterPoseKey,
   getLiveCharacterPose,
@@ -171,17 +170,6 @@ describe('drill3d pure scene motion and on-demand render planner', () => {
     const after = makeMotionState({ spot: makeLiveSpot({ pot: 120, live: { potChips: { 5: 4, 10: 0, 50: 2, 100: 0 } } }) });
     expect(planSceneMotion(before, after).needsRender).toBe(true);
     expect(planSceneMotion(after, { ...after }).needsRender).toBe(false);
-  });
-
-  it('renders all physical pot chips in the fallback', () => {
-    vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
-    const html = renderToStaticMarkup(createElement(FallbackScene, {
-      phase: 'decision', highlight: null,
-      spot: makeLiveSpot({ pot: 160, call: 0, live: { potChips: { 5: 12, 10: 10, 50: 0, 100: 0 } } }),
-    }));
-    expect((html.match(/fill="#b23b32"/g) ?? [])).toHaveLength(12);
-    expect((html.match(/fill="#206785"/g) ?? [])).toHaveLength(10);
-    vi.restoreAllMocks();
   });
 
   it('identifies Hero decision turn accurately', () => {
@@ -373,7 +361,7 @@ describe('drill3d pure scene motion and on-demand render planner', () => {
   });
 });
 
-describe('FallbackScene and DrillScene rendering parity', () => {
+describe('DrillScene labels', () => {
   beforeEach(() => {
     vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
   });
@@ -381,79 +369,11 @@ describe('FallbackScene and DrillScene rendering parity', () => {
     vi.restoreAllMocks();
   });
 
-  it('omits Drill wall-print frames behind characters in Live fallback while keeping Drill unchanged', () => {
-    const drillFallbackHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: DEMO_SPOT,
-        reducedMotion: false,
-      }),
-    );
-    expect(drillFallbackHtml).toContain('data-wall-prints="drill"');
-
-    const liveFallbackHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: makeLiveSpot(),
-        reducedMotion: false,
-      }),
-    );
-    expect(liveFallbackHtml).not.toContain('data-wall-prints="drill"');
-    // No decorative framed wall rects at y=34 / y=26 behind Cá, Cáo, Nóng heads
-    expect(liveFallbackHtml).not.toContain('x="92" y="34"');
-    expect(liveFallbackHtml).not.toContain('x="297" y="26"');
-    expect(liveFallbackHtml).not.toContain('x="502" y="34"');
-  });
-
-  it('renders 0 / 3 / 4 / 5 board cards in Live mode and replaces "?" on River', () => {
-    const preflopHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: makeLiveSpot({ board: [], live: { street: 'preflop' } }),
-      }),
-    );
-    expect(preflopHtml).not.toContain('>?</text>');
-
-    const flopHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: makeLiveSpot({ board: ['K♥', '8♦', '5♣'], live: { street: 'flop' } }),
-      }),
-    );
-    expect(flopHtml).toContain('>K</text>');
-    expect(flopHtml).toContain('>8</text>');
-    expect(flopHtml).toContain('>5</text>');
-    expect(flopHtml).not.toContain('>?</text>');
-
-    const turnHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: makeLiveSpot({ board: ['K♥', '8♦', '5♣', '2♠'], live: { street: 'turn' } }),
-      }),
-    );
-    expect(turnHtml).toContain('translate(182, 0)');
-    expect(turnHtml).toContain('>?</text>');
-
+  it('shows the river card instead of the empty slot', () => {
     const riverSpot = makeLiveSpot({
       board: ['K♥', '8♦', '5♣', '2♠', 'Q♣'],
       live: { street: 'river' },
     });
-    const riverFallbackHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: riverSpot,
-      }),
-    );
-    expect(riverFallbackHtml).toContain('translate(182, 0)');
-    expect(riverFallbackHtml).toContain('>Q</text>');
-    expect(riverFallbackHtml).not.toContain('>?</text>');
-
     const riverSceneHtml = renderToStaticMarkup(
       createElement(DrillScene, {
         phase: 'decision',
@@ -465,61 +385,5 @@ describe('FallbackScene and DrillScene rendering parity', () => {
     expect(riverSceneHtml).toContain('Q');
     expect(riverSceneHtml).not.toContain('drill3d-card--river-slot');
     expect(riverSceneHtml).not.toContain('drill3d-outs-tray');
-  });
-
-  it('keeps rival cards strictly face-down in Live fallback and respects reducedMotion', () => {
-    const liveCaActive = makeLiveSpot({
-      board: [],
-      heroCards: ['A♥', 'K♥'],
-      live: {
-        street: 'preflop',
-        occupiedRivals: ['ca', 'nong'],
-        activeRival: 'ca',
-        activePlayerName: 'Cá',
-      },
-    });
-
-    const motionHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: liveCaActive,
-        reducedMotion: false,
-      }),
-    );
-    // Cá leans slightly forward when active and reducedMotion is false
-    expect(motionHtml).toContain('translate(138, 141)');
-    // Occupied rivals (Cá & Nóng) have face-down card backs; unoccupied Cáo does not
-    expect(motionHtml).toContain('x="138" y="214"');
-    expect(motionHtml).toContain('x="470" y="218"');
-    expect(motionHtml).not.toContain('x="302" y="182"');
-
-    const reducedHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: liveCaActive,
-        reducedMotion: true,
-      }),
-    );
-    // Zero lean displacement when reducedMotion is enabled
-    expect(reducedHtml).toContain('translate(132, 134)');
-    expect(reducedHtml).not.toContain('translate(138, 141)');
-
-    // Between hands: all rival face-down cards are hidden
-    const idleHtml = renderToStaticMarkup(
-      createElement(FallbackScene, {
-        phase: 'decision',
-        highlight: null,
-        spot: makeLiveSpot({
-          board: [],
-          heroCards: [],
-          live: { street: null, occupiedRivals: ['ca', 'cao', 'nong'], activeRival: null, activePlayerName: null },
-        }),
-      }),
-    );
-    expect(idleHtml).not.toContain('x="138" y="214"');
-    expect(idleHtml).not.toContain('x="302" y="182"');
-    expect(idleHtml).not.toContain('x="470" y="218"');
   });
 });

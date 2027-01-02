@@ -227,6 +227,50 @@ export const table = {
   playShuffle() {
     D()?.hit('shuffle', 0.75, 0.2);
   },
+  /** PROTOTYPE: a peanut on wood or on a head */
+  playNut(pan = 0, vol = 0.5, rate = 1.6) {
+    D()?.hit('tick', vol, pan, 0, rate);
+    D()?.hit('knock', vol * 0.5, pan, 0, rate);
+  },
+  /** PROTOTYPE: steam let out, with a kettle's whistle if asked */
+  playHiss(pan = 0, ms = 300, vol = 0.3, whistle = false) {
+    const d = D();
+    if (!d) return;
+    const c = d.c,
+      t = c.currentTime,
+      s = ms / 1000,
+      buf = c.createBuffer(1, Math.ceil(c.sampleRate * s), c.sampleRate),
+      x = buf.getChannelData(0);
+    for (let i = 0; i < x.length; i++) x[i] = R() * 2 - 1;
+    const src = c.createBufferSource(),
+      f = c.createBiquadFilter(),
+      g = c.createGain(),
+      p = c.createStereoPanner();
+    src.buffer = buf;
+    f.type = 'bandpass';
+    f.frequency.value = 5200;
+    f.Q.value = 0.8;
+    p.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol * 0.5, t + Math.min(0.06, s * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + s);
+    src.connect(f).connect(g).connect(p).connect(d.fx);
+    src.start(t);
+    src.onended = () => p.disconnect();
+    if (!whistle) return;
+    const o = c.createOscillator(),
+      w = c.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(1150, t);
+    o.frequency.exponentialRampToValueAtTime(1980, t + s * 0.45);
+    o.frequency.exponentialRampToValueAtTime(1300, t + s);
+    w.gain.setValueAtTime(0.0001, t);
+    w.gain.exponentialRampToValueAtTime(vol * 0.16, t + s * 0.3);
+    w.gain.exponentialRampToValueAtTime(0.0001, t + s);
+    o.connect(w).connect(p);
+    o.start(t);
+    o.stop(t + s);
+  },
   playCheck(pan = 0) {
     D()?.hit('knock', 0.8, pan);
   },

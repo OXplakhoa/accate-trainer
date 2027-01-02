@@ -38,10 +38,6 @@ export function TournamentApp({
   active = true,
   audioUnlockRef,
   storage,
-  tableMode,
-  webglAvailable,
-  onTableModeChange,
-  onWebglFailed,
 }: TournamentAppProps) {
   const initialDefaultsRef = useRef<{
     readonly durationSeconds: SandboxSettings['tournamentTimerSeconds'];
@@ -110,10 +106,6 @@ export function TournamentApp({
         disableMidHandFeedback={true}
         storage={storage}
         active={active}
-        tableMode={tableMode}
-        webglAvailable={webglAvailable}
-        onTableModeChange={onTableModeChange}
-        onWebglFailed={onWebglFailed}
       />
     </div>
   );

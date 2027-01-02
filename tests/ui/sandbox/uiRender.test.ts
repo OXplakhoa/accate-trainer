@@ -36,7 +36,7 @@ describe('P4 Sandbox UI Rendering — B3, B5, C2, P5 Tournament Slots & Review',
     vi.restoreAllMocks();
   });
 
-  it('B3 & P5: SandboxApp renders all rival styles, pot/board, deal state attribute, and optional timerSlot', () => {
+  it('B3 & P5: the Tournament page renders all rival styles, deal state attribute, and optional timerSlot', () => {
     const html = renderToStaticMarkup(
       createElement(SandboxApp, {
         initialSeed: 'ui-render-seed-1',
@@ -44,7 +44,7 @@ describe('P4 Sandbox UI Rendering — B3, B5, C2, P5 Tournament Slots & Review',
           playerCount: 6,
           enabledRivalIds: ['da', 'ca', 'cao', 'soi', 'dien'],
         },
-        mode: 'sandbox',
+        mode: 'tournament',
         timerSlot: createElement('div', { className: 'test-timer' }, '20s'),
         storage: null,
       }),
@@ -73,7 +73,7 @@ describe('P4 Sandbox UI Rendering — B3, B5, C2, P5 Tournament Slots & Review',
           playerCount: 4,
           reducedMotion: true,
         },
-        mode: 'sandbox',
+        mode: 'tournament',
         storage: null,
       }),
     );
@@ -593,7 +593,7 @@ describe('P4 Sandbox UI Rendering — B3, B5, C2, P5 Tournament Slots & Review',
     expect(drillButtons.length).toBe(2);
   });
 
-  it('Mobile-first priority & 10-seat progressive detail: board and hero controls precede seats panel while preserving all styles & chip details', () => {
+  it('Mobile-first priority & 10-seat progressive detail: table and hero controls precede seats panel while preserving all styles & chip details', () => {
     const html10 = renderToStaticMarkup(
       createElement(SandboxApp, {
         initialSeed: 'ui-10-seat-priority',
@@ -601,17 +601,17 @@ describe('P4 Sandbox UI Rendering — B3, B5, C2, P5 Tournament Slots & Review',
           playerCount: 10,
           enabledRivalIds: [...RIVAL_IDS],
         },
-        mode: 'sandbox',
+        mode: 'tournament',
         storage: null,
       }),
     );
 
-    const boardIdx = html10.indexOf('class="sb-board"');
+    const tableIdx = html10.indexOf('class="accate-table3d-loading"');
     const actionBarIdx = html10.indexOf('class="sb-action-bar"');
     const seatsPanelIdx = html10.indexOf('class="sb-seats-panel"');
 
-    expect(boardIdx).toBeGreaterThan(-1);
-    expect(actionBarIdx).toBeGreaterThan(boardIdx);
+    expect(tableIdx).toBeGreaterThan(-1);
+    expect(actionBarIdx).toBeGreaterThan(tableIdx);
     expect(seatsPanelIdx).toBeGreaterThan(actionBarIdx);
 
     // Progressive detail controls and all 9 rival style labels remain present & accessible

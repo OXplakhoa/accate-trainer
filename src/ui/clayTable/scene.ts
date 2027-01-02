@@ -29,6 +29,7 @@ import { train } from './rooms/train';
 import { living } from './rooms/living';
 import { rooftop } from './rooms/rooftop';
 import { viahe } from './rooms/viahe';
+import { PACE, createPace } from './pace';
 import { setBack } from './backs';
 export const ROOMS: Record<string, () => Room> = {
   lounge,
@@ -125,7 +126,8 @@ export function makeScene(
   c.scene.add(plug);
   c.camera.far = 60;
   c.camera.near = 0.04;
-  c.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const sharpen = () => c.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  sharpen();
   const oval = c.roomAndTable.getObjectByName('OvalPokerTable')!,
     heroChair = c.roomAndTable.getObjectByName('HeroChair');
   if (heroChair) heroChair.visible = false; /* you sit in it, so it is never seen */
@@ -166,6 +168,9 @@ export function makeScene(
       }
     });
 
+  c.renderer.shadowMap.autoUpdate = false; /* draw() asks for shadows when they are due */
+  let shadeAt = -Infinity;
+
   function setRoom(id: string) {
     if (id === roomId) return;
     if (room) {
@@ -189,6 +194,8 @@ export function makeScene(
     s2.add(r.root);
     r.tick?.(0.5, 0.01);
     const old = env;
+    c.renderer.shadowMap.needsUpdate = true; /* the photograph wants this room's shadows */
+    shadeAt = -Infinity; /* and so does the next picture, which has the table in it */
     env = pm.fromScene(s2, 0.02, 0.1, 40);
     s2.remove(r.root);
     c.scene.environment = env.texture;
@@ -243,7 +250,6 @@ export function makeScene(
     const id = roomId;
     roomId = '';
     setRoom(id);
-    c.renderer.shadowMap.needsUpdate = true;
     lost = false;
     onGl('');
   });
@@ -594,8 +600,19 @@ export function makeScene(
       t.lerp(b.set(...n.t), u);
       fov += ((wide ? 74 : n.fov) - fov) * u;
     }
+    if (starU > 0.001) {
+      t.lerp(starAt, starU * 0.85);
+      p.lerp(b.copy(starAt), starU * starLean * 0.3);
+      fov *= 1 - starU * starLean * 0.42;
+    }
     return { p, t, fov };
   };
+  /* PROTOTYPE: the camera leans towards the one you stare at */
+  const starAt = V();
+  let starU = 0,
+    starT = 0,
+    starLean = 0;
+  const after: ((now: number) => void)[] = [];
   /** hold to look closer: at your own two cards, or at the board */
   const GLANCE: Record<'own' | 'board', Cam> = {
     own: { p: [0, 0.98, 1.72], t: [0, 0.1, 0.9], fov: 44 },
@@ -855,6 +872,7 @@ export function makeScene(
     push += (pushT - push) * s(1.6);
 
     gl = reduced ? glT : clamp(gl + (glT ? dt / 0.34 : -dt / 0.28), 0, 1);
+    starU += (starT - starU) * s(10);
     curX += (shiftX - curX) * s(7);
     curY += (shiftY - curY) * s(7);
     peekP = reduced ? peekT : clamp(peekP + (peekT ? dt / 0.62 : -dt / 0.5), 0, 1);
@@ -895,6 +913,7 @@ export function makeScene(
     } // one small dip when a whole stack lands
     c.applyCameraState();
     room?.cam?.(c.camera);
+    for (const f of after) f(now); // PROTOTYPE
     const folded = c.lastState.spot.live?.seats.find((x) => x.id === 'hero')?.status === 'folded',
       dealt = !!c.scene.userData.dealing && !!c.tabletop.hasActiveAnimations?.();
     const mine =
@@ -938,39 +957,67 @@ export function makeScene(
       staged.position.y = 0.012 + (reduced ? 0 : (1 - k * k) * 0.1);
       if (k >= 1) stagedAt = -1;
     }
+    if (now - shadeAt > 12) {
+      shadeAt = now;
+      c.renderer.shadowMap.needsUpdate = true;
+    } // shadows are the whole scene drawn once more: 60 to 80 a second is plenty
     rawRender();
     faded.visible = false;
   };
+  const due = createPace();
+  let awake = 0; /* drawn at the quick pace until then */
+  const wake = (ms = 1200) => {
+    awake = Math.max(awake, performance.now() + ms);
+  };
+  const moving = (now: number) =>
+    now < awake ||
+    Math.abs(yT - yaw) + Math.abs(pT - pitch) + Math.abs(pushT - push) > 0.004 ||
+    gl !== glT ||
+    peekP !== peekT ||
+    (held.visible && open !== openT) || // only steps while you hold cards: a fold in the middle leaves it short
+    shufAt >= 0 ||
+    gatherAt >= 0 ||
+    stagedAt >= 0 ||
+    !!c.tabletop.hasActiveAnimations?.();
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
     if (lost || W < 2) return;
-    draw(now);
+    if (due(now, !document.hasFocus() ? PACE.away : moving(now) ? PACE.moving : PACE.still)) draw(now);
   };
+  const stir = () => wake();
+  addEventListener('pointermove', stir, { passive: true });
+  addEventListener('pointerdown', stir, { passive: true });
   const size = () => {
     W = el.clientWidth;
     H = el.clientHeight;
+    sharpen(); // browser zoom changes the ratio in the middle of a game
     c.measureAndResize(true);
   };
   const watch = new ResizeObserver(size);
   watch.observe(el);
-  let drag: { x: number; y: number } | null = null;
+  let drag: { id: number; x: number; y: number } | null = null;
   el.addEventListener('pointerdown', (ev) => {
-    if (ev.button) return;
-    drag = { x: ev.clientX, y: ev.clientY };
+    if (ev.button || drag) return; // one finger turns the view; a second one is ignored
+    drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
     el.setPointerCapture(ev.pointerId);
   });
   el.addEventListener('pointermove', (ev) => {
-    if (!drag) return;
+    if (ev.pointerId !== drag?.id) return;
+    if (starT) {
+      // a hand is never quite still while it holds a stare
+      drag = { id: drag.id, x: ev.clientX, y: ev.clientY };
+      return;
+    }
     /* what you see follows your hand, in every view */ yT = clamp(
       yT + (ev.clientX - drag.x) * 0.0024,
       -1.1,
       1.1,
     );
     pT = clamp(pT - (ev.clientY - drag.y) * 0.0018, -0.45, 0.4);
-    drag = { x: ev.clientX, y: ev.clientY };
+    drag = { id: drag.id, x: ev.clientX, y: ev.clientY };
   });
-  const off = () => {
-    drag = null;
+  const off = (ev: PointerEvent) => {
+    if (ev.pointerId === drag?.id) drag = null;
   };
   el.addEventListener('pointerup', off);
   el.addEventListener('pointercancel', off);
@@ -978,6 +1025,7 @@ export function makeScene(
   // soft Blender meshes in place of the code-built ones
   const dressed = new Map<string, RivalFigure>();
   const dressAll = () => {
+    for (const id of [...dressed.keys()]) if (!c.characters.figures.has(id as RivalId)) dressed.delete(id);
     for (const [id, f] of c.characters.figures) {
       if (dressed.get(id) === f) continue;
       dressed.set(id, f);
@@ -1004,6 +1052,8 @@ export function makeScene(
     dispose() {
       gone = true;
       cancelAnimationFrame(raf);
+      removeEventListener('pointermove', stir);
+      removeEventListener('pointerdown', stir);
       clearTimeout(dead);
       watch.disconnect();
       if (room) disposeObject3DResources(room.root);
@@ -1020,6 +1070,23 @@ export function makeScene(
       c.dispose();
     },
     onFrame: (f: (n: number) => void) => frame.push(f),
+    /* PROTOTYPE */
+    proto: {
+      scene: c.scene,
+      camera: c.camera,
+      renderer: c.renderer,
+      fig,
+      /** something of yours is moving: keep the quick pace this long */
+      wake,
+      /** after the pose and the camera of this frame, before it is drawn */
+      after: (f: (n: number) => void) => after.push(f),
+      stare(at: THREE.Vector3 | null, lean: number) {
+        starT = at ? 1 : 0;
+        if (!at) return;
+        starAt.copy(at);
+        starLean = lean;
+      },
+    },
 
     get rivals() {
       return c.currentRivalOrder;

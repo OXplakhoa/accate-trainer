@@ -72,9 +72,9 @@ export function TournamentTimerWidget({ clockState }: TournamentTimerWidgetProps
         ? `Áp dụng ván sau: ${pendingTimerSeconds}s`
         : hasBindingOutOfTurn && status === 'idle'
           ? 'Tự chạy nếu cược giữ nguyên'
-          : `Mỗi lượt ${configuredDurationSeconds}s`;
+          : null;
 
-  const ariaLabel = `Đồng hồ Tournament: ${statusLabel}, còn ${displaySeconds} giây trên ${totalSeconds} giây. ${subLabel}`;
+  const ariaLabel = `Đồng hồ Tournament: ${statusLabel}, còn ${displaySeconds} giây trên ${totalSeconds} giây.${subLabel ? ` ${subLabel}` : ''}`;
 
   return (
     <div
@@ -93,7 +93,7 @@ export function TournamentTimerWidget({ clockState }: TournamentTimerWidgetProps
             {isUrgent && <span aria-hidden="true">! </span>}
             {statusLabel}
           </span>
-          <span className="tm-timer__sub">{subLabel}</span>
+          {subLabel !== null && <span className="tm-timer__sub">{subLabel}</span>}
         </div>
         <strong className="tm-timer__seconds sb-num">{displaySeconds}s</strong>
       </div>

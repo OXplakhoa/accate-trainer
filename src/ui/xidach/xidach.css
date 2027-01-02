@@ -1,0 +1,956 @@
+/* Xì dách clay table — reuses .clay-table dark-first visual language, fonts, colors, buttons and plates. */
+
+#root:has(.accate-xidach) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.accate-xidach {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #150c10;
+}
+
+.accate-xidach__host {
+  position: absolute;
+  inset: 0;
+}
+
+.accate-xidach > .accate-table3d-loading {
+  position: absolute;
+  inset: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:where(.xd-root, .xd-root *) {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.xd-root {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: #150c10;
+  --font: 'Alegreya Sans';
+  --surf: #2b191c;
+  --up: #40272a;
+  --line: #5a3a3b;
+  --ink: #f3e8dc;
+  --mute: #c9b0a4;
+  --accent: #c4492f;
+  --on: #fff6ee;
+  --focus: #f3e8dc;
+  --ok: #8fcf9a;
+  --bad: #ffad94;
+  --num: #ffd978;
+  --r: 12px;
+  color: var(--ink);
+  font:
+    500 16px/1.3 var(--font),
+    system-ui,
+    sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+:where(.xd-root) button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:where(.xd-root) button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+:where(.xd-root) button:disabled {
+  cursor: default;
+}
+
+:where(.xd-root) svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.xd-root [hidden] {
+  display: none !important;
+}
+
+.xd-root b,
+.xd-root strong,
+.xd-root span {
+  font-variant-numeric: tabular-nums;
+}
+
+#xd-app,
+#xd-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+}
+
+#xd-stage {
+  touch-action: none;
+  cursor: grab;
+}
+
+#xd-stage:active {
+  cursor: grabbing;
+}
+
+/* The renderer sizes its buffer by pixel ratio, so CSS must stretch it to the stage
+   (at 90% browser zoom the ratio is 0.9 and the canvas would fall short). */
+#xd-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#xd-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  color: var(--ink);
+  background: #150c10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease-out;
+}
+
+.xd-root[data-load='1'] #xd-loading,
+.xd-root[data-gl='lost'] #xd-loading,
+.xd-root[data-gl='dead'] #xd-loading {
+  opacity: 1;
+}
+
+/* ── Rival plates over heads ── */
+#xd-plates {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.xd-plate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #2b191ce8;
+  color: var(--ink);
+  white-space: nowrap;
+  font-size: 15px;
+  line-height: 1.15;
+  pointer-events: none;
+  transition:
+    border-color 140ms ease-out,
+    background-color 140ms ease-out,
+    transform 120ms ease-out;
+}
+
+.xd-plate__top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.xd-plate__name {
+  font-weight: 700;
+}
+
+.xd-plate__stack {
+  color: var(--num);
+  font-weight: 700;
+}
+
+.xd-plate__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.xd-plate__meta:empty {
+  display: none;
+}
+
+.xd-plate__dealer {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #5a3a22;
+  color: var(--num);
+  font-weight: 700;
+}
+
+.xd-plate__badge {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* What the rival is doing: drawing, thinking or standing */
+.xd-plate__act {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.xd-plate[data-on='1'] .xd-plate__act {
+  color: inherit;
+}
+
+.xd-plate[data-on='1'] {
+  background: var(--ink);
+  color: #2b191c;
+  border-color: var(--ink);
+}
+
+.xd-plate[data-on='1'] .xd-plate__stack,
+.xd-plate[data-on='1'] .xd-plate__meta {
+  color: #5b281c;
+}
+
+.xd-plate[data-tone='win'] {
+  border-color: var(--ok);
+}
+
+.xd-plate[data-tone='win'] .xd-plate__badge {
+  color: var(--ok);
+}
+
+.xd-plate[data-tone='lose'] {
+  border-color: var(--bad);
+}
+
+.xd-plate[data-tone='lose'] .xd-plate__badge {
+  color: var(--bad);
+}
+
+.xd-plate[data-tone='special'] {
+  border-color: var(--num);
+}
+
+.xd-plate[data-tone='special'] .xd-plate__badge {
+  color: var(--num);
+}
+
+.xd-plate[data-checkable='1'] {
+  pointer-events: auto;
+  cursor: pointer;
+  border-color: var(--accent);
+  background: #3d1f21f2;
+}
+
+.xd-plate[data-checkable='1']:hover {
+  background: #4e2729;
+}
+
+.xd-plate__check-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ── Top-right controls (Chance toggle + room sound) ── */
+#xd-top-right {
+  position: absolute;
+  right: 12px;
+  top: calc(12px + env(safe-area-inset-top));
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#xd-odds-toggle,
+#xd-snd {
+  min-height: 44px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+  box-shadow: 0 8px 20px -6px #000a;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out;
+}
+
+#xd-odds-toggle {
+  padding: 0 14px;
+}
+
+#xd-odds-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on);
+}
+
+#xd-snd {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+#xd-snd .off {
+  opacity: 0;
+}
+
+#xd-snd[aria-pressed='false'] .off {
+  opacity: 1;
+}
+
+/* ── Post-decision EV feedback line ── */
+#xd-ev-toast {
+  position: absolute;
+  left: 14px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 16;
+  max-width: min(360px, calc(50% - 170px));
+  padding: 8px 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 10px 24px -8px #000a;
+}
+
+#xd-ev-toast[data-good='1'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+#xd-ev-toast[data-good='0'] {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+/* ── Chance panel (toggled OFF by default) ── */
+#xd-odds {
+  width: min(600px, 100%);
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--ink);
+  font-size: 15px;
+  box-shadow: 0 12px 28px -8px #000b;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* With room beside the bar, the full table opens there so it never covers the hero's cards. */
+@media (min-width: 1240px) {
+  #xd-odds {
+    overflow: visible;
+  }
+
+  .xd-odds-full {
+    position: absolute;
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    width: min(380px, calc(50vw - 314px));
+    padding: 10px 12px 4px;
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+    background: var(--surf);
+    box-shadow: 0 12px 28px -8px #000b;
+  }
+}
+
+.xd-odds-head {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.xd-gauge {
+  flex: 1;
+  min-width: 0;
+}
+
+.xd-gauge p {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.xd-gauge b {
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.xd-gauge[data-tone='best'] b {
+  color: var(--ok);
+}
+
+.xd-rail {
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.xd-rail i {
+  display: block;
+  height: 100%;
+  background: var(--mute);
+  transform-origin: 0 0;
+}
+
+.xd-gauge[data-tone='best'] i {
+  background: var(--ok);
+}
+
+.xd-gauge[data-tone='bad'] i {
+  background: var(--bad);
+}
+
+#xd-odds-more {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--mute);
+}
+
+#xd-odds-more svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#xd-odds-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.xd-odds-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.xd-odds-table th,
+.xd-odds-table td {
+  padding: 5px 4px;
+  text-align: right;
+  border-top: 1px solid var(--line);
+}
+
+.xd-odds-table th:first-child,
+.xd-odds-table td:first-child {
+  text-align: left;
+}
+
+.xd-odds-table th {
+  color: var(--mute);
+  font-weight: 600;
+  border-top: 0;
+}
+
+/* ── Debug panel (in the style of protoPanel.ts, solid dark) ── */
+#xd-debug {
+  position: absolute;
+  left: 12px;
+  top: calc(64px + env(safe-area-inset-top));
+  z-index: 18;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+#xd-debug-toggle {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 8px 20px -6px #000a;
+}
+
+#xd-debug-toggle:hover {
+  background: var(--up);
+}
+
+#xd-debug-box {
+  width: 260px;
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--ink);
+  box-shadow: 0 14px 32px #000a;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+#xd-debug[data-open='0'] #xd-debug-box {
+  display: none;
+}
+
+#xd-debug[data-open='1'] #xd-debug-toggle {
+  display: none;
+}
+
+.xd-dbg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.xd-dbg-head span {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+.xd-dbg-head button {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--up);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#xd-debug-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.xd-dbg-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.xd-dbg-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--mute);
+  font-weight: 700;
+}
+
+.xd-dbg-label b {
+  color: var(--ink);
+}
+
+.xd-dbg-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.xd-dbg-seg button {
+  flex: 1 1 auto;
+  min-width: 40px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--up);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.xd-dbg-seg button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on);
+}
+
+/* ── Bottom dock & Hero bar ── */
+#xd-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px calc(14px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+#xd-dock > * {
+  pointer-events: auto;
+}
+
+#xd-rebuy {
+  padding: 6px 14px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surf);
+  color: var(--num);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+#xd-hero-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px -6px #000a;
+}
+
+#xd-hero-stack {
+  color: var(--num);
+}
+
+#xd-hero-role {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #5a3a22;
+  color: var(--num);
+  font-size: 14px;
+}
+
+#xd-hero-total {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--up);
+  color: var(--ink);
+  font-size: 16px;
+}
+
+#xd-hero-total[data-tone='special'] {
+  background: #5a3a22;
+  color: var(--num);
+}
+
+#xd-hero-total[data-tone='bust'] {
+  background: #522022;
+  color: var(--bad);
+}
+
+#xd-bet-bar,
+#xd-play-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  box-shadow: 0 14px 32px -8px #000b;
+}
+
+#xd-bet-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xd-chip {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  background:
+    radial-gradient(circle, var(--c) 0 56%, #0000 57%),
+    repeating-conic-gradient(from -11deg, #f4ede2 0 22deg, var(--c) 22deg 60deg);
+  box-shadow:
+    0 4px 0 -1px color-mix(in srgb, var(--c) 55%, #000),
+    0 7px 10px -2px #0008;
+  transition: transform 140ms ease-out;
+}
+
+.xd-chip.c5 {
+  --c: #b23b32;
+}
+.xd-chip.c10 {
+  --c: #206785;
+}
+.xd-chip.c20 {
+  --c: #2c6d4a;
+}
+.xd-chip.c50 {
+  --c: #96601a;
+}
+.xd-chip.c100 {
+  --c: #2c2638;
+}
+
+.xd-chip[aria-pressed='true'] {
+  outline: 3px solid var(--num);
+  outline-offset: 2px;
+  transform: translateY(-3px);
+}
+
+.xd-chip:disabled {
+  opacity: 0.35;
+}
+
+.xd-btn-primary,
+.xd-btn-sec,
+#xd-next {
+  min-height: 50px;
+  padding: 0 20px;
+  border-radius: var(--r);
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    transform 120ms ease-out,
+    background-color 140ms ease-out;
+}
+
+.xd-btn-primary,
+#xd-next {
+  background: var(--accent);
+  color: var(--on);
+}
+
+.xd-btn-sec {
+  background: var(--up);
+  color: var(--ink);
+}
+
+.xd-btn-primary:active:not(:disabled),
+.xd-btn-sec:active:not(:disabled),
+#xd-next:active {
+  transform: scale(0.97);
+}
+
+.xd-btn-primary:disabled,
+.xd-btn-sec:disabled {
+  opacity: 0.5;
+  color: var(--mute);
+}
+
+/* ── Round-end summary bar ── */
+#xd-result {
+  position: absolute;
+  left: 50%;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px 12px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surf);
+  box-shadow: 0 14px 34px -8px #000b;
+  width: max-content;
+  max-width: calc(100% - 24px);
+}
+
+.xd-result-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#xd-result-head {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+#xd-result[data-tone='win'] #xd-result-head {
+  color: var(--ok);
+}
+
+#xd-result[data-tone='lose'] #xd-result-head {
+  color: var(--bad);
+}
+
+#xd-result-detail {
+  font-size: 14px;
+  color: var(--mute);
+}
+
+/* ── Responsive adjustments (1280x720 & 390x844) ── */
+@media (max-width: 760px) {
+  #xd-ev-toast {
+    left: 50%;
+    bottom: calc(122px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    max-width: calc(100% - 24px);
+    font-size: 13px;
+  }
+
+  #xd-debug {
+    top: calc(12px + env(safe-area-inset-top));
+  }
+
+  #xd-bet-bar {
+    flex-direction: column;
+    width: 100%;
+    max-width: 366px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  #xd-bet-chips {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .xd-chip {
+    width: 44px;
+    height: 44px;
+    font-size: 14px;
+  }
+
+  #xd-deal {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  #xd-play-bar {
+    width: 100%;
+    max-width: 366px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  #xd-play-bar button {
+    flex: 1;
+    min-height: 46px;
+    padding: 0 10px;
+    font-size: 16px;
+  }
+
+  #xd-hero-bar {
+    font-size: 14px;
+    padding: 5px 12px;
+    gap: 8px;
+  }
+
+  #xd-hero-total {
+    font-size: 14px;
+  }
+
+  .xd-plate {
+    font-size: 13px;
+    padding: 4px 7px;
+  }
+
+  #xd-odds {
+    padding-left: 12px;
+  }
+
+  .xd-odds-head {
+    gap: 12px;
+  }
+
+  .xd-gauge p {
+    flex-direction: column;
+    gap: 0;
+    font-size: 13px;
+  }
+
+  #xd-odds-more {
+    margin-left: -8px;
+  }
+
+  #xd-result {
+    bottom: calc(54px + env(safe-area-inset-bottom));
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  #xd-result-head {
+    font-size: 17px;
+  }
+
+  #xd-next {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xd-root,
+  .xd-root * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -87,11 +87,11 @@ describe('P3 Drill — UI export, standalone rendering, and Sandbox initialSpot 
     const htmlSandbox = renderStaticWithFixedClock(
       createElement(DrillApp, {
         initialSpot: { hand: step13TurnC, heroId: 'C' },
+        defaultLevel: 2,
       }),
     );
     expect(htmlSandbox).toContain('Tình huống');
-    expect(htmlSandbox).toContain('Pot: 170 điểm');
-    expect(htmlSandbox).toContain('Cần Call:');
+    expect(htmlSandbox).toContain('Call 50');
 
     const d8 = buildD8TurnState();
     expect(checkHandInvariants(d8.beforeHeroBet).ok).toBe(true);
@@ -101,7 +101,6 @@ describe('P3 Drill — UI export, standalone rendering, and Sandbox initialSpot 
         defaultLevel: 2,
       }),
     );
-    expect(htmlD8).toContain('Pot: 300 điểm');
     expect(htmlD8).toContain('Check (0)');
   });
 
@@ -118,11 +117,10 @@ describe('P3 Drill — UI export, standalone rendering, and Sandbox initialSpot 
         onResetProgress: () => {},
       }),
     );
-    expect(emptyHtml).toContain('Chưa có lượt luyện tập nào được ghi nhận');
+    expect(emptyHtml).toContain('Chưa có lượt luyện tập nào');
     expect(emptyHtml).toContain('#1 · Đếm outs đúng');
     expect(emptyHtml).toContain('#4 · Quyết định đúng ở Spot rõ');
     expect(emptyHtml).toContain('#6 · Tốc độ trung vị câu đúng');
-    expect(emptyHtml).toContain('Chỉ tính trên câu đúng');
 
     let popState = markLessonCompleted(emptyState, 'outs');
     popState = recordCompletedAttempt(popState, {
@@ -188,10 +186,10 @@ describe('P3 Drill — UI export, standalone rendering, and Sandbox initialSpot 
     );
     expect(popHtml).toContain('Trình duyệt chặn storage');
     expect(popHtml).toContain('Bạn hay call/theo cược sai trước Điên');
-    expect(popHtml).toContain('1. Tiến bộ theo Cấp độ');
-    expect(popHtml).toContain('2. Tiến bộ theo Khái niệm');
-    expect(popHtml).toContain('3. Tiến bộ theo từng Nhân vật Rival');
-    expect(popHtml).toContain('4. Xu hướng theo Thời gian');
+    expect(popHtml).toContain('Theo cấp độ');
+    expect(popHtml).toContain('Theo khái niệm');
+    expect(popHtml).toContain('Theo từng Rival');
+    expect(popHtml).toContain('Theo thời gian');
 
     const lessonHtml = renderStaticWithFixedClock(
       createElement(LessonView, {

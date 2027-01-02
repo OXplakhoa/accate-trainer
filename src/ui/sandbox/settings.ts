@@ -47,7 +47,6 @@ export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = Object.freeze({
   reducedMotion: false,
   audio: DEFAULT_AUDIO_SETTINGS,
   terminology: 'en-standard',
-  pauseOnImportantSpot: false,
   botSpeedMs: 700,
 });
 
@@ -265,16 +264,6 @@ export function sanitizeSettings(raw: unknown): {
     }
   }
 
-  // pauseOnImportantSpot
-  let pauseOnImportantSpot = DEFAULT_SANDBOX_SETTINGS.pauseOnImportantSpot;
-  if (raw['pauseOnImportantSpot'] !== undefined) {
-    if (typeof raw['pauseOnImportantSpot'] === 'boolean') {
-      pauseOnImportantSpot = raw['pauseOnImportantSpot'];
-    } else {
-      recovered = true;
-    }
-  }
-
   // botSpeedMs
   let botSpeedMs = DEFAULT_SANDBOX_SETTINGS.botSpeedMs;
   if (raw['botSpeedMs'] !== undefined) {
@@ -304,7 +293,6 @@ export function sanitizeSettings(raw: unknown): {
       reducedMotion,
       audio,
       terminology,
-      pauseOnImportantSpot,
       botSpeedMs,
     }),
     recoveredFromCorrupt: recovered,
@@ -381,4 +369,32 @@ export function hasTableRuleChanges(a: SandboxSettings, b: SandboxSettings): boo
     a.allowOutOfTurn !== b.allowOutOfTurn ||
     a.tournamentTimerSeconds !== b.tournamentTimerSeconds
   );
+}
+
+/**
+ * Sandbox and Tournament stay mounted side by side and share one stored record, so each of them
+ * writes only what changed in it and leaves the other's choices alone.
+ */
+export function mergeChangedSettings(
+  before: SandboxSettings,
+  after: SandboxSettings,
+  stored: SandboxSettings,
+): SandboxSettings {
+  const changed = <T extends object>(from: T, to: T): Partial<T> =>
+    Object.fromEntries(
+      Object.entries(to).filter(([key, value]) => from[key as keyof T] !== value),
+    ) as Partial<T>;
+  // a player count is only valid together with the players it was picked with
+  const table =
+    before.playerCount !== after.playerCount ||
+    !sameRivalList(before.enabledRivalIds, after.enabledRivalIds)
+      ? after
+      : stored;
+  return {
+    ...stored,
+    ...changed(before, after),
+    playerCount: table.playerCount,
+    enabledRivalIds: table.enabledRivalIds,
+    audio: { ...stored.audio, ...changed(before.audio, after.audio) },
+  };
 }
